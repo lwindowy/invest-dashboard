@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated_at": "2026-12-11T02:41+09:00",
+ "updated_at": "2026-12-11T04:40+09:00",
  "by": "Claude 예약 작업 (구독)",
  "items": {
   "c8c869c2c6cf": {
@@ -20030,6 +20030,450 @@
    "event": "safe pro app",
    "reason": "삼성이 주인공이 아닌 홍보 기사",
    "classified_at": "2026-12-11T02:41+09:00"
+  },
+  "eaf2aa1bf7f3": {
+   "ticker": "IREN",
+   "title": "Nebius Drops 7% and Is Down 34% in a Month as Nscale’s Paused West Virginia Data Center Puts AI Cloud Funding in Focus",
+   "url": "https://finance.yahoo.com/technology/ai/articles/nebius-drops-7-down-34-180327685.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-11T03:03+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "neocloud funding stress",
+   "reason": "네비우스 기사이며 아이렌이 주인공이 아님",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "eff51e8bf77a": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab Is Big Enough for the S&P 500. Here's the 1 Rule Keeping Its Stock Out.",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/rocket-lab-big-enough-p-192202856.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-11T04:22+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "rklb sp500 rule",
+   "reason": "S&P 500 편입 관련 해설 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "86dd51305add": {
+   "ticker": "CRWV",
+   "title": "Stock market today: Dow falls 1,400 points, S&P 500 and Nasdaq tank as Fed, AI angst return",
+   "url": "https://finance.yahoo.com/markets/live/stock-market-today-cpi-report-weighs-on-dow-nasdaq-sinks-with-jensen-huangs-congressional-hearing-in-focus-161819073.html",
+   "publisher": "Yahoo Finance",
+   "at": "2026-12-11T04:35+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "market selloff dec10",
+   "reason": "시장 전체 시황 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "325fda843c96": {
+   "ticker": "CRWV",
+   "title": "Elon Musk Just Warned That AI Data Center Money Is Running Out. Are Nebius and CoreWeave Stocks in Trouble?",
+   "url": "https://finance.yahoo.com/technology/ai/articles/elon-musk-just-warned-ai-192239358.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-11T04:22+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "musk dc debt warning",
+   "reason": "머스크 발언 관련 전망 기사, 두 종목 나열",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "d691b5d5ccc2": {
+   "ticker": "CRWV",
+   "title": "Musk Says the Data Center Debt Crisis Is “Already Here.” That’s Bad News for CoreWeave and Nebius",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/musk-says-data-center-debt-182453237.html",
+   "publisher": "TIKR",
+   "at": "2026-12-11T03:24+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "musk dc debt warning",
+   "reason": "머스크 발언 관련 전망 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "550d0f23e802": {
+   "ticker": "NBIS",
+   "title": "Elon Musk Just Warned That AI Data Center Money Is Running Out. Are Nebius and CoreWeave Stocks in Trouble?",
+   "url": "https://finance.yahoo.com/technology/ai/articles/elon-musk-just-warned-ai-192239358.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-11T04:22+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "musk dc debt warning",
+   "reason": "머스크 발언 관련 전망 기사, 두 종목 나열",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "ab600541c093": {
+   "ticker": "NBIS",
+   "title": "Nebius Drops 7% and Is Down 34% in a Month as Nscale’s Paused West Virginia Data Center Puts AI Cloud Funding in Focus",
+   "url": "https://finance.yahoo.com/technology/ai/articles/nebius-drops-7-down-34-180327685.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-11T03:03+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nbis nscale funding drop",
+   "reason": "주가 하락 원인 설명 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "80a9e1dcfcd0": {
+   "ticker": "NBIS",
+   "title": "Nebius Sinks 7% as Nvidia Flags Neocloud Financing Delays: Cramer Says “The Winnowing Out Is Beginning”",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nebius-sinks-7-nvidia-flags-174032600.html",
+   "publisher": "TIKR",
+   "at": "2026-12-11T02:40+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nbis nscale funding drop",
+   "reason": "주가 하락 원인 설명 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "5b020f89a4ff": {
+   "ticker": "NVDA",
+   "title": "Elon Musk Just Warned That AI Data Center Money Is Running Out. Are Nebius and CoreWeave Stocks in Trouble?",
+   "url": "https://finance.yahoo.com/technology/ai/articles/elon-musk-just-warned-ai-192239358.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-11T04:22+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "musk dc debt warning",
+   "reason": "제목에 엔비디아가 없고 다른 종목이 주인공",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "f2653f56d890": {
+   "ticker": "NVDA",
+   "title": "Nvidia’s 'Kabuki Theater’ Threatens Jensen Huang: What Prediction Markets Say?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-kabuki-theater-threatens-jensen-191521368.html",
+   "publisher": "Benzinga Prediction Markets",
+   "at": "2026-12-11T04:15+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nvda huang prediction",
+   "reason": "예측시장 해설 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "69989c9bd8ff": {
+   "ticker": "NVDA",
+   "title": "Nvidia CEO Huang lays out sweeping export controls in statement to House Intelligence Committee",
+   "url": "https://finance.yahoo.com/technology/article/nvidia-ceo-huang-lays-out-sweeping-export-controls-in-statement-to-house-intelligence-committee-191504873.html",
+   "publisher": "Yahoo Finance",
+   "at": "2026-12-11T04:15+09:00",
+   "importance": 2,
+   "type": "규제",
+   "event": "nvda huang export controls",
+   "reason": "CEO가 의회에 수출 통제 관련 진술서를 낸 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "810907c784f3": {
+   "ticker": "NVDA",
+   "title": "Nvidia Stock Falls Anew After Disclosure Of Risks",
+   "url": "https://finance.yahoo.com/m/1f3f78c1-bbcf-3b99-ae32-5090e5dbe508/nvidia-stock-falls-anew-after.html",
+   "publisher": "Investor's Business Daily",
+   "at": "2026-12-11T04:14+09:00",
+   "importance": 3,
+   "type": "규제",
+   "event": "nvda risk disclosure filing",
+   "reason": "위험 공시 후 주가 하락을 다룬 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "33f1b2b678a4": {
+   "ticker": "NVDA",
+   "title": "Applied Materials Stocks Fall 4.35% as Nvidia Filing Revives Export Control Fears",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/applied-materials-stocks-fall-4-191017636.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-11T04:10+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "nvda risk disclosure filing",
+   "reason": "어플라이드 머티리얼즈가 주인공인 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "957569721e4f": {
+   "ticker": "NVDA",
+   "title": "NVIDIA Falls 5% and Is Down 30% in a Month as Bloomberg Says Nscale’s Cash Crunch Is Hitting Market Sentiment",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-falls-5-down-30-190648487.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-11T04:06+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nvda nscale selloff",
+   "reason": "주가 하락 원인 설명 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "94c3626b7b1d": {
+   "ticker": "NVDA",
+   "title": "Market Chatter: Nvidia to Retain Ownership of Computers Supplied to Regional Cloud Service Providers",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/market-chatter-nvidia-retain-ownership-190218432.html",
+   "publisher": "MT Newswires",
+   "at": "2026-12-11T04:02+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "nvda retain ownership",
+   "reason": "지역 클라우드 업체 공급 방식에 관한 시장 소문 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "8d1bae12c9fa": {
+   "ticker": "PLTR",
+   "title": "Fastly vs. Palantir Technologies: Which Stock Is a Better Buy for 2027?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/fastly-vs-palantir-technologies-stock-185444511.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-11T03:54+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "pltr vs fastly",
+   "reason": "종목 비교·매수 해설 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "67f656dc38f8": {
+   "ticker": "PLTR",
+   "title": "Palantir Doubles Down on Its Fastest-Growing Business",
+   "url": "https://finance.yahoo.com/news/palantir-doubles-down-fastest-growing-181403368.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-11T03:14+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "pltr fastest growing biz",
+   "reason": "사업 방향 해설 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "ec8ec79b18c9": {
+   "ticker": "SPCX",
+   "title": "SpaceX Arizona Facility Buildout Approval Is The ‘Largest Earnings And Valuation Driver’ For SPCX Stock, Jefferies Says",
+   "url": "https://finance.yahoo.com/technology/ai/articles/spacex-arizona-facility-buildout-approval-183940824.html",
+   "publisher": "Stocktwits",
+   "at": "2026-12-11T03:39+09:00",
+   "importance": 3,
+   "type": "규제",
+   "event": "spcx arizona approval",
+   "reason": "애널리스트가 애리조나 시설 승인을 주가 요인으로 지목",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "af9d92c9aba9": {
+   "ticker": "SPCX",
+   "title": "Amazon's rocket deals show why catching up to SpaceX's Starlink will be so hard",
+   "url": "https://finance.yahoo.com/technology/article/amazons-rocket-deals-show-why-catching-up-to-spacexs-starlink-will-be-so-hard-180122383.html",
+   "publisher": "Yahoo Finance",
+   "at": "2026-12-11T03:01+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "amazon vs starlink",
+   "reason": "경쟁 구도 해설 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "dd3625591cc9": {
+   "ticker": "SPCX",
+   "title": "How Jeff Bezos’ Blue Origin Plans to Challenge SpaceX in 2027",
+   "url": "https://finance.yahoo.com/technology/articles/jeff-bezos-blue-origin-plans-180007314.html",
+   "publisher": "Benzinga Prediction Markets",
+   "at": "2026-12-11T03:00+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "blue origin 2027",
+   "reason": "경쟁사 계획 해설 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "e5e93cffae94": {
+   "ticker": "SPCX",
+   "title": "How Jeff Bezos’ Blue Origin Plans to Challenge SpaceX in 2027",
+   "url": "https://finance.yahoo.com/technology/articles/jeff-bezos-blue-origin-plans-180007403.html",
+   "publisher": "Benzinga Private Markets",
+   "at": "2026-12-11T03:00+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "blue origin 2027",
+   "reason": "경쟁사 계획 해설 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "056434539ed2": {
+   "ticker": "SPCX",
+   "title": "SpaceX Stock Is Down 14% Since Its Public Debut. Is It a Buy for 2027?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/spacex-stock-down-14-since-173102616.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-11T02:31+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "spcx stock debut decline",
+   "reason": "상장 후 주가 움직임·매수 해설 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "1d6ace7698fb": {
+   "ticker": "IONQ",
+   "title": "Nvidia Stock (NVDA) Gains a New Bull in Canaccord as “Risk/Reward Skews Positively” After Recent Selloff",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-stock-nvda-gains-bull-183000875.html",
+   "publisher": "TipRanks",
+   "at": "2026-12-11T03:30+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "nvda canaccord bull",
+   "reason": "엔비디아 기사이며 아이온큐가 주인공 아님",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "63b2aeae48d8": {
+   "ticker": "IONQ",
+   "title": "1 Reason IonQ Could Be the Best Quantum Computing Stock to Own for the Next Decade",
+   "url": "https://finance.yahoo.com/technology/articles/1-reason-ionq-could-best-173502322.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-11T02:35+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "ionq decade bull",
+   "reason": "장기 전망 해설 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "50204639f9d8": {
+   "ticker": "TSLA",
+   "title": "Musk Says Tesla Plans a Driverless Model Y for Six or Seven, With No Steering Wheel. Cybercab Seats Two",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/musk-says-tesla-plans-driverless-185005071.html",
+   "publisher": "TIKR",
+   "at": "2026-12-11T03:50+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "tsla driverless model y",
+   "reason": "자율주행 모델Y 계획 관련 발언 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "30c597132652": {
+   "ticker": "TSLA",
+   "title": "Tesla’s Robotaxi Says Miami “Cybercab Rides Start” Dec. 10. Its First Cybercab City Outside Texas Should Worry Uber",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tesla-robotaxi-says-miami-cybercab-183925666.html",
+   "publisher": "TIKR",
+   "at": "2026-12-11T03:39+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "tsla miami cybercab",
+   "reason": "마이애미 사이버캡 운행 개시 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "a25c7aa69dfd": {
+   "ticker": "TSLA",
+   "title": "Tesla, Matthews International End Dispute Over Dry Battery Electrode Technology – MATW Stock Jumps 20%",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tesla-matthews-international-end-dispute-174810475.html",
+   "publisher": "Stocktwits",
+   "at": "2026-12-11T02:48+09:00",
+   "importance": 2,
+   "type": "소송",
+   "event": "tsla matthews dispute",
+   "reason": "건식 전극 기술 분쟁 종결 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "53c5fa27fa37": {
+   "ticker": "AMD",
+   "title": "AI Server Forecast Cut “by 21%” per Bloomberg. Cue the AI Cliff.",
+   "url": "https://finance.yahoo.com/technology/ai/articles/ai-server-forecast-cut-21-190626352.html",
+   "publisher": "TIKR",
+   "at": "2026-12-11T04:06+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "ai server forecast cut",
+   "reason": "제목에 AMD 없고 업계 전망 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "5b164362205a": {
+   "ticker": "AMD",
+   "title": "AMD Has Doubled This Year but Is Still 32% Below Its Record. Is the Pullback a Gift?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/amd-doubled-still-32-below-181729287.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-11T03:17+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "amd pullback",
+   "reason": "주가 움직임 해설 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "4e21fcf86cf0": {
+   "ticker": "AMD",
+   "title": "Lisa Su Puts “Godmother Of AI” Fei-Fei Li In Charge Of AMD Research, As Cathie Wood Adds $10.83 Million More AMD Stock",
+   "url": "https://finance.yahoo.com/technology/ai/articles/lisa-su-puts-godmother-ai-173513717.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-11T02:35+09:00",
+   "importance": 3,
+   "type": "경영진 변동",
+   "event": "amd feifei li research",
+   "reason": "리사 수가 AMD 연구 조직 책임자로 페이페이 리를 임명",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "c3f29ca20e35": {
+   "ticker": "AMD",
+   "title": "Nvidia’s “75 Percent, 70 Percent Gross Margins” Invite Competition, per Dan Greenhouse. Good News for AMD",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-75-percent-70-percent-161242688.html",
+   "publisher": "TIKR",
+   "at": "2026-12-11T01:12+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nvda margin competition",
+   "reason": "경쟁 환경 해설 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "2773552155d3": {
+   "ticker": "005930.KS",
+   "title": "Micron Sees Supply Growth “in the Low 20s” for 2027 and 2028, Yet Tighter Than 2026. Bernstein Has a Problem",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/micron-sees-supply-growth-low-180624037.html",
+   "publisher": "TIKR",
+   "at": "2026-12-11T03:06+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "micron supply growth",
+   "reason": "마이크론 관련 기사, 이 회사가 주인공 아님",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "f3b7ebf2e1de": {
+   "ticker": "000660.KS",
+   "title": "Micron Sees Supply Growth “in the Low 20s” for 2027 and 2028, Yet Tighter Than 2026. Bernstein Has a Problem",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/micron-sees-supply-growth-low-180624037.html",
+   "publisher": "TIKR",
+   "at": "2026-12-11T03:06+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "micron supply growth",
+   "reason": "마이크론 관련 기사, 이 회사가 주인공 아님",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "d99818f2a28f": {
+   "ticker": "000660.KS",
+   "title": "SanDisk Slides 5% as a Report Says China’s YMTC Plans 4 New Factories, Adding to Fears That a Wave of New Memory Supply Could Cool Prices",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/sandisk-slides-5-report-says-170240651.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-11T02:02+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "sandisk ymtc",
+   "reason": "샌디스크 관련 기사, 이 회사가 주인공 아님",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "afcba696ab57": {
+   "ticker": "000660.KS",
+   "title": "Nvidia Just Committed $390 Billion to Suppliers, Mainly for Memory and Capacity. Here’s What That Means for Micron",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-just-committed-390-billion-164128155.html",
+   "publisher": "TIKR",
+   "at": "2026-12-11T01:41+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "nvda supplier commitments",
+   "reason": "마이크론 관련 해설, 이 회사가 주인공 아님",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "bf59da237027": {
+   "ticker": "000660.KS",
+   "title": "Neoclouds and chip stocks decline as market digests AI financing concerns, hawkish Fed signals",
+   "url": "https://finance.yahoo.com/markets/article/chip-stock-declines-as-market-digests-hawkish-fed-133138667.html",
+   "publisher": "Yahoo Finance",
+   "at": "2026-12-11T00:29+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "neocloud chip decline",
+   "reason": "시장 전체 시황 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
+  },
+  "474aefdf7d87": {
+   "ticker": "000660.KS",
+   "title": "UBS flags 3 memory stocks to buy after massive pullback",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/ubs-flags-3-memory-stocks-134336631.html",
+   "publisher": "Investing.com",
+   "at": "2026-12-10T22:43+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "ubs memory picks",
+   "reason": "여러 종목 나열 기사",
+   "classified_at": "2026-12-11T04:40+09:00"
   }
  },
  "monthly": {
@@ -20037,26 +20481,25 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "오픈AI 데이터센터 임대를 최대 1050억 달러까지 보증한다는 보도가 나옴",
+     "text": "젠슨 황 CEO가 하원 정보위원회에 수출 통제 관련 진술서를 냈다",
      "sources": [
-      "9c4ee190203d"
+      "69989c9bd8ff"
      ]
     },
     {
-     "text": "공급업체에 3900억 달러를 약정했다는 내용이 10-Q 해설로 소개됨",
+     "text": "엔비디아가 위험 공시를 낸 뒤 주가가 다시 떨어졌다는 보도가 나왔다",
      "sources": [
-      "5f6018fec8d3"
+      "810907c784f3"
      ]
     },
     {
-     "text": "젠슨 황의 CEO 복귀와 보수 변경, 청문회가 주목받음",
+     "text": "지역 클라우드 업체에 공급한 컴퓨터의 소유권을 엔비디아가 유지한다는 시장 소문이 전해졌다",
      "sources": [
-      "ff295fbfd6f7",
-      "cec6409f61f7"
+      "94c3626b7b1d"
      ]
     }
    ],
-   "updated_at": "2026-12-11T02:45+09:00"
+   "updated_at": "2026-12-10T19:45+09:00"
   },
   "IONQ": {
    "month": "2026-12",
@@ -20086,25 +20529,25 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "포트벤드 카운티에서 1,345에이커를 사 태양광 공장을 추진한다고 보도됨",
+     "text": "머스크가 여섯~일곱 명이 탈 수 있는 운전대 없는 자율주행 모델Y를 계획 중이라고 말했다",
      "sources": [
-      "714670340216"
+      "50204639f9d8"
      ]
     },
     {
-     "text": "독일 교통장관이 FSD의 EU 승인 가능성을 언급했다고 알려짐",
+     "text": "로보택시가 마이애미에서 사이버캡 운행을 12월 10일 시작한다고 밝혔다",
      "sources": [
-      "9caa74599d3a"
+      "30c597132652"
      ]
     },
     {
-     "text": "한 애널리스트가 목표가를 375달러로 낮춤",
+     "text": "테슬라와 매튜스 인터내셔널이 건식 전극 기술 분쟁을 끝냈다",
      "sources": [
-      "b12f0113f9ba"
+      "a25c7aa69dfd"
      ]
     }
    ],
-   "updated_at": "2026-12-11T02:45+09:00"
+   "updated_at": "2026-12-10T19:45+09:00"
   },
   "005930.KS": {
    "month": "2026-12",
