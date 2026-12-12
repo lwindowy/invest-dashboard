@@ -21,7 +21,7 @@ def read(url):
 
 def quarter(today):
     # 분기말 45일 경과 후 전환. 제출 초기에 일부 기업만 비교하는 문제를 줄인다.
-    day = today - dt.timedelta(days=45)
+    day = today - dt.timedelta(days=44)  # 분기말 다음 날이 새 분기 첫날
     return day.year * 4 + (day.month - 1) // 3 - 1
 
 
