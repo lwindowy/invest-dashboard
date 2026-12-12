@@ -1862,6 +1862,166 @@
       '<p>현재와 미래의 예상 EPS를 비교하는 가정입니다. 투자 기간 필터와 독립적으로 계산하고 배당은 제외합니다. 기본값은 3년, 현재가 유지, 본인 제외 같은 세부 업종 3곳 이상의 선행 PER 중앙값입니다. 비교 기업이 부족하면 고정 배수를 고르세요.</p>' +
       '<p>미래 배수에 따라 결과가 달라지므로 실제 시장 전망이나 호재가 반영된 비율로 읽을 수 없습니다. ±20%는 민감도 비교용입니다.</p></details></section>';
   }
+  // 가격 위치는 두 시나리오 사이의 거리이며 사건의 확률이 아니다.
+  function scenarioModel(c, a) {
+    if (!c || !(c.cap > 0 && c.price > 0 && c.shares > 0)) return {error:'가격 또는 시가총액 자료가 없습니다.'};
+    var cash = c.fcf > 0 && Number.isFinite(c.netCash);
+    if (!cash && !(c.sales > 0)) return {error:'양수 FCF와 순현금 자료 또는 최근 4분기 매출이 필요합니다.'};
+    var g = a.g, w = a.width, r = a.rate, m = a.mult;
+    if (![g,w,r,m].every(Number.isFinite) || w <= 0 || g-w <= -100 || g+w > 200 || r <= 4 || r > 50 || (!cash && m <= 0))
+      return {error:'성장률 범위는 −100% 초과~200% 이하, 간격은 양수, 할인율은 4% 초과~50% 이하, PSR은 양수로 입력하세요.'};
+    function values(rate) {
+      return [g-w,g,g+w].map(function (v) {
+        var value = cash ? dcfValue(c.fcf,v/100,v/200,0.03,rate/100) + c.netCash :
+          c.sales * Math.pow((1+v/100)/(1+rate/100),5) * m;
+        return value / c.shares;
+      });
+    }
+    function position(v) { return 100*(c.price-v[0])/(v[2]-v[0]); }
+    var all = [values(r-1),values(r),values(r+1)];
+    if (all.some(function (v) { return !(v[2] > v[0] && v[0] > 0 && v.every(Number.isFinite)); }))
+      return {error:'유효한 양수 주당가치 범위를 구할 수 없습니다. 부채와 성장 가정을 확인하세요.'};
+    var implied = null;
+    if (cash) {
+      var lo = -0.5, hi = 1.5, target = c.cap - c.netCash;
+      function ev(x) { return dcfValue(c.fcf,x,x,0.03,r/100); }
+      if (target >= ev(lo) && target <= ev(hi)) {
+        for (var z=0; z<60; z++) { var mid=(lo+hi)/2; if (ev(mid)<target) lo=mid; else hi=mid; }
+        implied=50*(lo+hi);
+      }
+    } else implied=100*(Math.pow(c.cap/(c.sales*m),1/5)*(1+r/100)-1);
+    return {cash:cash, values:all[1], implied:implied, positions:all.map(position), growth:[g-w,g,g+w]};
+  }
+  function estimateReview(s) {
+    var log=s.eps_log || [], er=(s.fund || {}).earnings || {}, nd=er.next_detail || {};
+    var rows=log.filter(function (v) { return v.event === nd.kst; }), latest=rows[rows.length-1];
+    var summary=Number.isFinite(nd.eps_estimate) ? esc(nd.kst) + ' 예정 · 예상 EPS ' + fmt(nd.eps_estimate,2) : '다음 EPS 전망 미확인';
+    function delta(days) {
+      if (!latest || latest.day!==(s.fund || {}).fetched || s.stale || s.fund.stale) return '최신 기록 대기';
+      var back=rows.filter(function (v) { var age=(Date.parse(latest.day)-Date.parse(v.day))/86400000; return age>=days && age<=days+7; }).pop();
+      return back ? signed(latest.eps-back.eps,2,'')+' ('+esc(back.day)+' 대비)' : '기록 부족';
+    }
+    var past=(er.history || []).filter(function (v) { return Number.isFinite(v.eps_actual); }).slice(0,4).map(function (v) {
+      var saved=log.filter(function (x) { return x.event===v.kst && x.day<v.kst; }).pop();
+      var est=saved ? saved.eps : v.eps_estimate;
+      if (!Number.isFinite(est)) return '';
+      return '<li>'+esc(v.kst)+' · '+(saved ? esc(saved.day)+' 기록' : 'Yahoo 과거 예상')+' '+fmt(est,2)+' → 실제 '+fmt(v.eps_actual,2)+' · 차이 '+signed(v.eps_actual-est,2,'')+'</li>';
+    }).join('');
+    return '<details class="eps-review"><summary>EPS 전망 변화와 실적 복기</summary><p>'+summary+(latest ? ' · '+esc(latest.day)+' 관측' : '')+'</p>' +
+      '<p>30일 변화 '+delta(30)+' · 90일 변화 '+delta(90)+'</p><p>같은 발표 예정일의 EPS 차이입니다. 예정일이 바뀌면 비교를 새로 시작합니다. 기준일 이전 7일 이내의 가장 가까운 기록을 씁니다.</p>' +
+      (past ? '<ul>'+past+'</ul>' : '<p>비교할 실적이 없습니다.</p>')+'</details>';
+  }
+  function scenarioView(c, a, s) {
+    var result=scenarioModel(c,a);
+    if (result.error) return '<p class="hint">'+result.error+'</p>';
+    var pos=result.positions, low=Math.min.apply(null,pos), high=Math.max.apply(null,pos);
+    var hist=c.hist, ready=hist && Number.isFinite(hist.percentile);
+    var limited=!result.cash || !ready || !Number.isFinite(c.g3) || (s.fund || {}).stale || !c.end ||
+      Date.parse(DATA.generated_at)-Date.parse(c.end)>180*86400000;
+    var reason=[];
+    if (!result.cash) reason.push('매출 배수 의존');
+    if (!ready) reason.push('과거 배수 비교 부족');
+    if (!Number.isFinite(c.g3)) reason.push('매출 성장 이력 부족');
+    if (s.stale || (s.fund || {}).stale || !c.end || Date.parse(DATA.generated_at)-Date.parse(c.end)>180*86400000) reason.push('재무 기준일 확인 필요');
+    if (s.stale) limited=true;
+    if (high-low>30) {limited=true;reason.push('할인율에 민감');}
+    return '<div class="range45"><b>현재가 '+price(c.price,c.cur)+'</b><span>가정 내 위치 '+fmt(pos[1],1)+'% · 범위 '+fmt(low,1)+'~'+fmt(high,1)+'%</span></div>'+
+      '<div class="cases45">'+result.values.map(function (v,i) { return '<div>'+['보수','기준','낙관'][i]+' · '+signed(result.growth[i],1,'%')+'<strong>'+price(v,c.cur)+'</strong>현재가 대비 '+signed(100*(v/c.price-1),1,'%')+'</div>'; }).join('')+'</div>'+
+      '<p>보수 가격이 0%, 낙관 가격이 100%입니다. 범위는 할인율 ±1%p를 적용한 결과입니다. '+(pos[1]<0?'현재가는 보수 가정보다 낮습니다.':pos[1]>100?'현재가는 낙관 가정보다 높습니다.':'')+' 성공 확률이 아닙니다.</p>'+
+      '<p><b>'+(result.cash?'역DCF · 10년간 필요한 연간 FCF 성장률':'5년간 필요한 연간 매출 성장률')+'</b> '+(result.implied==null?'−50~150% 계산 범위 밖':signed(result.implied,1,'%'))+'</p>'+
+      '<p>추정 신뢰도 <b>'+(limited?'제한적':'보통')+'</b> · '+(reason.length?reason.join(' / '):'현금흐름과 과거 배수 비교 가능')+'</p>'+
+      '<p>최대 5년 '+(result.cash?'PER':'PSR')+' 위치 · '+(ready?fmt(hist.current,1)+'배 / 중앙값 '+fmt(hist.median,1)+'배 · '+fmt(hist.percentile,0)+'백분위 ('+esc(hist.from)+' ~ '+esc(hist.asof)+')':'비교 이력 부족')+'</p>';
+  }
+  function scenarioContext(s,j) {
+    var c=calcCtx(s,j);
+    if (!c || c.cur!==s.currency) return null;
+    c.periods=(j.financials || {}).quarterly || [];
+    c.sales=((j.financials || {}).ttm || {}).revenue;
+    c.cash=c.fcf>0 && Number.isFinite(c.netCash);
+    c.hist=((j.valuation_history || {}).metrics || []).find(function (m) { return m.key===(c.cash?'pe':'ps'); });
+    return c;
+  }
+  function priorReview(c) {
+    var key='scenario45.'+c.ticker, history=[];
+    try { history=JSON.parse(store.get(key,'[]')); } catch (err) {}
+    if (!Array.isArray(history)) history=[];
+    return history.filter(function (x) {return x && x.currency===c.cur && Number.isFinite(x.value) && Number.isFinite(x.base);});
+  }
+  function priorRows(c) {
+    return priorReview(c).slice().reverse().map(function (v) {
+      var elapsed=(Date.parse(c.end)-Date.parse(v.end))/86400000;
+      var key=v.kind==='FCF'?'fcf':'revenue';
+      var quarters=c.periods.filter(function (q) { return q.end>v.end; }).slice(0,4);
+      var days=quarters.length===4 ? (Date.parse(quarters[3].end)-Date.parse(v.end))/86400000 : 0;
+      var actual=days>=350 && days<=380 && quarters.every(function (q) { return Number.isFinite(q[key]); }) ?
+        quarters.reduce(function (sum,q) { return sum+q[key]; },0) : elapsed>=350 && elapsed<=380 ? (v.kind==='FCF'?c.fcf:c.sales) : null;
+      var error=Number.isFinite(actual) ? '실제 '+money(actual,c.cur)+' · 오차 '+signed((actual/v.value-1)*100,1,'%') :
+        elapsed>380 ? '해당 결산 자료 부족' : '1년 뒤 같은 분기 자료 대기';
+      return '<li>'+esc(v.day)+' · '+esc(v.kind)+' '+signed(v.g,1,'%')+' 가정 · 예상 '+money(v.value,c.cur)+' · '+error+'</li>';
+    }).join('');
+  }
+  function scenarioDialog(t) {
+    var s=DATA.stocks[t];
+    if (!s) return;
+    var dialog=$('scenario45');
+    if (!dialog) {
+      dialog=document.createElement('dialog'); dialog.id='scenario45';
+      dialog.setAttribute('aria-label','선반영 시나리오');
+      document.body.appendChild(dialog);
+      dialog.addEventListener('close',function () { dialog.innerHTML=''; });
+    }
+    dialog.innerHTML='<div class="sc-head"><h2>'+esc(t)+' · 선반영 시나리오</h2><form method="dialog"><button class="btn small">닫기</button></form></div><div class="sc-main">재무 자료 확인 중…</div>'+estimateReview(s);
+    var main=dialog.querySelector('.sc-main'), key=t+DATA.generated_at;
+    dialog.showModal();
+    function draw(j) {
+      if (!main.isConnected) return;
+      var c=scenarioContext(s,j);
+      if (!c || (!c.cash && !(c.sales>0))) { main.innerHTML='<p>가치 계산에 필요한 재무 자료가 부족합니다. 아래에서 EPS 기록을 확인하세요.</p>';return; }
+      c.ticker=t;
+      var ps=c.hist && c.hist.median>0 ? c.hist.median : null;
+      function input(k,label,value) { return '<label>'+label+'<input type="number" step="any" inputmode="decimal" name="'+k+'" value="'+value+'"></label>'; }
+      main.innerHTML='<p><b>'+(c.cash?'FCF 기준 10년 DCF':'매출 기준 5년 PSR')+'</b> · '+esc(c.end)+' 종료 4분기 '+money(c.cash?c.fcf:c.sales,c.cur)+'</p>'+
+        '<div class="sc-fields">'+input('g','기준 연성장률 (%)',c.def.g1)+input('width','상하 간격 (%p)',5)+input('rate','할인율 (%)',10)+
+        (c.cash?'':input('mult','5년 뒤 PSR (배)',ps || ''))+'</div><div class="sc-output" aria-live="polite"></div>'+
+        '<details><summary>가정과 자료 출처</summary><p>기준 성장률은 과거 3년 매출 성장률을 반올림해 0~30%로 제한한 예시입니다. 자료가 없으면 10%입니다. 간격 5%p와 할인율 10%는 변경할 수 있습니다.</p>'+
+        '<p>'+(c.cash?'1~5년 FCF 성장률에 입력값을 적용하고 6~10년에는 절반으로 낮춥니다. 영구 성장률은 3%입니다. 순현금을 더한 뒤 추정 주식 수로 나눕니다. 역DCF는 10년간 동일한 성장률을 가정합니다.':
+        '양수 FCF와 순현금 자료가 모두 있어야 역DCF를 계산합니다. 여기서는 5년 뒤 매출에 PSR을 곱해 현재로 할인합니다. '+(ps?'PSR 기본값은 과거 중앙값입니다.':'과거 중앙값이 없어 PSR을 직접 입력해야 합니다.')+' 추가 증자와 자금 조달 위험은 별도로 확인하세요.')+'</p>'+
+        '<p>추정 주식 수는 일정하다고 가정합니다. 신뢰도는 자료와 가정의 한계를 표시합니다. 할인율 변화로 위치가 30%p 넘게 바뀌거나 재무 기준일이 180일을 넘으면 제한적으로 표시합니다. 기준은 임시값입니다. SEC·Yahoo Finance · '+esc(s.asof)+' 주가 기준.</p></details>'+
+        '<button class="btn small" data-record45>1년 뒤 복기용으로 저장</button><p class="sc-msg">이 브라우저에만 저장합니다. 하루 한 건, 최근 30건까지 보관합니다.</p><ul class="sc-prior">'+priorRows(c)+'</ul>';
+      function update() {
+        var a={mult:1};
+        main.querySelectorAll('input').forEach(function (el) { a[el.name]=el.valueAsNumber; });
+        main.querySelector('.sc-output').innerHTML=scenarioView(c,a,s);
+        main.querySelector('[data-record45]').disabled=!!scenarioModel(c,a).error || !c.end;
+        return a;
+      }
+      main.addEventListener('input',update);
+      main.querySelector('[data-record45]').onclick=function () {
+        var a=update(), day=DATA.generated_at.slice(0,10), base=c.cash?c.fcf:c.sales;
+        if (scenarioModel(c,a).error || !c.end) return;
+        var log=priorReview(c).filter(function (x) { return x.day!==day; });
+        log.push({day:day,currency:c.cur,end:c.end,kind:c.cash?'FCF':'매출',g:a.g,base:base,value:base*(1+a.g/100)});
+        var raw=JSON.stringify(log.slice(-30)), id='scenario45.'+t;
+        store.set(id,raw);
+        main.querySelector('.sc-msg').textContent=store.get(id,'')===raw?'저장했습니다. 1년 후 같은 분기의 최근 4분기 합계와 비교합니다.':'저장하지 못했습니다. 브라우저의 저장 권한을 확인하세요.';
+        main.querySelector('.sc-prior').innerHTML=priorRows(c);
+      };
+      update();
+    }
+    if (AIF[key]) {draw(AIF[key]);return;}
+    fetch(aiUrl(t)+'?t='+Date.now(),{cache:'no-store'}).then(function (r) {if (!r.ok) throw Error();return r.json();})
+      .then(function (j) { if (j.ticker!==t) throw Error(); AIF[key]=j; draw(j); })
+      .catch(function () {main.textContent='재무 자료를 불러오지 못했습니다. 닫고 다시 열어 주세요.';});
+  }
+  document.addEventListener('click',function (ev) {
+    var b=ev.target.closest('[data-scenario45]');
+    if (b) scenarioDialog(b.dataset.scenario45 || $('pick45').value);
+  });
+  function scenarioPicker() {
+    return '<div class="picker45"><label>관심 종목 <select id="pick45">'+Object.keys(DATA.stocks).map(function (t) {
+      return '<option value="'+esc(t)+'">'+esc(t)+' · '+esc(DATA.stocks[t].name)+'</option>';
+    }).join('')+'</select></label><button type="button" class="btn small" data-scenario45>선반영 시나리오 열기</button></div>';
+  }
   function opportunities() {
     var groups = (DATA.industry || {}).groups || {}, keys = Object.keys(research).filter(function (k) { return groups[k]; });
     if (!keys.length) return '<p class="empty">산업 데이터가 없습니다.</p>';
@@ -1905,9 +2065,9 @@
         '<div class="op-stats">' + metric('매출 성장', r.rev_growth, '%') + metric('3개월', m.m3, '%') + metric('업종 대비', x.gap, '%p') + metric('선행 PER', sfVal(r,'fpe'), '배') + '</div>' +
         (x.lag ? '<b class="op-tag">매출 증가 · 업종 대비 부진</b>' : '') +
         (th ? '<p><a href="' + link + '">투자 논리 점검판 →</a> ' + esc(th.question) + ' · ' + esc(th.updated) + '</p>' : '') +
-        hurdleCard(x) + reviewCandidate(x,s) + '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
+        hurdleCard(x) + (s ? '<button class="btn small" type="button" data-scenario45="'+esc(t)+'">선반영 시나리오</button>' : '') + reviewCandidate(x,s) + '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
     }).join('');
-    return '<section class="card"><div class="card-head"><h2>투자 기회 발굴</h2><a href="#screener">조건 스크리너 →</a></div><div class="seg wrap">' +
+    return '<section class="card"><div class="card-head"><h2>투자 기회 발굴</h2><a href="#screener">조건 스크리너 →</a></div>' + scenarioPicker() + '<div class="seg wrap">' +
       keys.map(function (k) { return '<button class="btn small" data-sector-key="' + k + '" aria-pressed="' + (k === e.group) + '">' + esc(groups[k].name) + '</button>'; }).join('') +
       '</div>' + flowPanel(group,guide,byTicker) + '<div class="op-pick">' +
       select('period','투자 기간',horizons.map(function (h) { return h[0] + ' ' + h[1]; }),0) + select('risk','위험 등급',riskNames,0) +

@@ -618,3 +618,31 @@ a.cchip:hover { border-color: var(--sub); }
 .eps-cases b { display:block; font-size:13px; margin-top:4px; }
 @media(max-width:800px) { .eps-inputs { grid-template-columns:repeat(2,minmax(0,1fr)); } .eps-inputs select { font-size:13px; padding:3px; } }
 @media(max-width:370px) { .eps-inputs { grid-template-columns:1fr; } }
+
+.picker45,.sc-head,.range45 { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+.picker45 { margin:12px 0; padding:12px; background:var(--bg); border-radius:10px; justify-content:flex-start; }
+.picker45 label { min-width:0; }
+.picker45 select,.sc-fields input { max-width:100%; padding:8px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--ink); font-size:16px; }
+#scenario45 { width:min(740px,calc(100vw - 24px)); padding:0 18px 14px; font-size:14px; line-height:1.55; overflow:auto; word-break:keep-all; overflow-wrap:anywhere; }
+.sc-head { position:sticky; top:0; background:var(--card); padding:14px 0; border-bottom:1px solid var(--line); }
+.sc-head h2 { margin:0; font-size:17px; }
+.sc-fields,.cases45 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:12px 0; }
+.sc-fields label,.cases45>div { font-size:13px; color:var(--sub); }
+.sc-fields input { display:block; width:100%; margin-top:4px; }
+.cases45 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.cases45>div { background:var(--bg); padding:10px; border-radius:9px; }
+.cases45 strong { display:block; font-size:18px; color:var(--ink); margin:4px 0; }
+.cases45>div:nth-child(2) { outline:1px solid var(--sub); }
+#scenario45 details { border-top:1px solid var(--line); padding:12px 0; }
+#scenario45 summary { cursor:pointer; font-weight:600; }
+#scenario45 ul { padding-left:18px; }
+#scenario45 p { margin:10px 0; }
+.sc-msg,.sc-prior { color:var(--sub); font-size:13px; }
+.op-item [data-scenario45] { margin-bottom:8px; }
+@media(max-width:620px) {
+  .sc-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .cases45 { grid-template-columns:1fr; }
+  .cases45>div { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; }
+  .cases45 strong { font-size:15px; }
+  .picker45 select { width:100%; }
+}
