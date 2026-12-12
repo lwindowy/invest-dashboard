@@ -32,6 +32,7 @@ import profiles
 import financials
 import screener
 import sp500map
+import hidden
 import sec
 import thesis
 
@@ -1532,6 +1533,10 @@ def main():
         warn("S&P 500 지도", exc)
         if prev_map:
             (out.parent / "map.json").write_text(json.dumps(prev_map, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    try:
+        hidden.update(out.parent, today, warn, bool(args.prev))
+    except Exception as exc:
+        warn("숨은 기회", exc)
     try:
         n_ai = ai_export.write(data, fin, out.parent / "ai")
     except Exception as exc:
