@@ -1775,6 +1775,55 @@
       '<p><b>재점검</b> ' + check + '</p><small>' + date + '</small></details>';
     function signedOrDash(v) { return Number.isFinite(v) ? signed(v,1,'%') : '–'; }
   }
+  // 업종별로 검증할 가설. 종목 편입만으로 납품 관계를 추정하지 않는다.
+  var flowRules = {
+    'AI 칩 설계': ['클라우드 사업자', '추론 비용과 연산 처리량', '같은 전력으로 더 많은 요청을 처리하는 칩과 설계 도구', '자체 칩 전환으로 외부 주문이 줄 수 있습니다.', '신규 고객 채택과 데이터센터 매출총이익률'],
+    '메모리': ['가속기·서버 제조사', '고대역폭 메모리의 수율과 고객 인증', '인증을 통과하고 물량을 제때 공급하는 기업', '증설 물량이 한꺼번에 나오면 가격이 하락할 수 있습니다.', '인증 완료, 출하량과 평균 판매가격'],
+    '파운드리·장비': ['칩 설계사와 반도체 제조사', '선단 공정과 첨단 패키징 생산능력', '양산 수율이 높은 위탁 생산사와 장비 공급사', '신규 공장 가동이 늦어지면 장비 인도도 밀릴 수 있습니다.', '가동률, 장비 수주와 실제 인도'],
+    '서버·네트워크': ['데이터센터 운영사', '서버 간 통신 속도와 전력 소모', '고속 연결 장비와 서버 통합 공급사', '장비 표준화로 공급사의 가격 결정력이 약해질 수 있습니다.', '고속 제품 매출 비중과 매출총이익률'],
+    '데이터센터 설비': ['센터 개발사와 운영사', '고밀도 랙의 냉각과 전력 분배', '납기를 맞출 수 있는 냉각·전력 설비 업체', '착공이 연기되면 수주가 매출로 이어지지 않을 수 있습니다.', '수주 취소, 납기와 매출 전환'],
+    '전력': ['센터 개발사와 전력회사', '계통 연결과 안정적인 전력 확보', '연결 가능한 발전 자산과 송배전 설비 공급사', '인허가 지연이나 비용 부담으로 계약이 미뤄질 수 있습니다.', '전력 구매계약 체결과 실제 공급 개시일'],
+    '클라우드': ['AI 개발사와 기업 고객', '즉시 쓸 수 있는 연산 용량', '전력과 장비를 확보하고 사용 계약까지 맺은 사업자', '임대 단가가 하락하면 감가상각과 이자 부담이 커집니다.', '가동률, 유료 사용액과 이자비용'],
+    'AI 소프트웨어': ['기업의 IT·업무 부서', '보안과 업무 시스템 통합', '기존 고객을 유료 AI 사용자로 전환하는 업체', '기본 기능으로 묶여 추가 요금을 받기 어려울 수 있습니다.', '유료 전환율, 계약 갱신과 추론 비용'],
+    '우주 기업': ['정부 조달 기관과 통신 사업자', '발사 일정과 위성의 적기 인도', '반복 발사와 위성 양산을 수행하는 기업', '시험 지연과 재작업이 계약 수익을 줄일 수 있습니다.', '실제 발사 횟수, 고객 인도와 대금 수령'],
+    '양자컴퓨터 기업': ['연구기관과 기업 연구개발 부서', '오류율과 실제 계산 비용', '고객이 반복 구매할 계산 서비스를 제공하는 기업', '연구 과제 종료 후 유료 계약이 이어지지 않을 수 있습니다.', '반복 계약, 보조금 제외 매출과 현금 소진'],
+    '전기차': ['차량 구매자와 법인 차량 운영사', '총소유비용과 충전 접근성', '가격을 낮춰도 대당 이익을 지킬 수 있는 제조사', '할인이 출하량만 늘리고 이익을 줄일 수 있습니다.', '인도량, 재고와 대당 이익'],
+    '바이오텍': ['개발 제휴를 검토하는 제약사', '경쟁약 대비 임상적 이점 입증', '유효성과 안전성을 함께 입증할 수 있는 개발사', '통계적 차이가 실제 치료 이점으로 이어지지 않을 수 있습니다.', '주요 평가변수의 효과 크기, 중단율과 계약 선급금'],
+    '제약': ['보험자·병원과 의약품 구매 조직', '급여 적용과 안정적 공급', '급여 등재 후 반복 처방과 공급을 유지하는 기업', '할인과 리베이트가 늘어 순매출이 둔화될 수 있습니다.', '급여 범위, 처방량과 할인 후 순매출']
+  };
+  function flowName(row) { return row.name.replace(/^\d+\.\s*/, ''); }
+  function spendSummary() {
+    var cx = DATA.capex || {}, last = (cx.totals || []).slice(-1)[0];
+    if (!last || !Number.isFinite(last.total) || !(cx.companies || []).length) return '<p class="hint">설비투자 자료가 없습니다.</p>';
+    var items = cx.companies.map(function (c) {
+      return '<div><span>' + esc(c.name) + '</span><b>' + money((c.quarters || {})[last.period], 'USD') + '</b></div>';
+    }).join('');
+    return '<details class="flow-cost"><summary>' + esc(last.period) + ' 분기 · 빅테크 ' + cx.companies.length + '개사 설비투자 <b>' +
+      money(last.total,'USD') + '</b>' + (Number.isFinite(last.yoy_pct) ? ' · 전년 대비 ' + signed(last.yoy_pct,1,'%') : '') +
+      '</summary>' + items + '<p class="hint">회사 전체 설비투자입니다. AI 전용 지출이나 개별 공급사의 수주액으로 해석할 수 없습니다. 오라클은 가까운 분기로 맞췄습니다. ' +
+      esc(cx.source || '') + ' · ' + esc(cx.fetched || DATA.generated_at.slice(0,10)) + '</p></details>';
+  }
+  function flowPanel(group, guide, byTicker) {
+    var active = explore.lane;
+    var buttons = group.rows.map(function (row,i) {
+      var covered = row.members.map(function (m) { return byTicker[m.symbol]; }).filter(function (r) {
+        return r && !r.stale && [r.rev_growth,r.op_margin,r.fcf_yield].every(Number.isFinite);
+      });
+      var passing = covered.filter(function (r) { return r.rev_growth > 0 && r.op_margin > 0 && r.fcf_yield > 0; }).length;
+      return '<button type="button" class="btn small" data-flow="' + i + '" aria-pressed="' + (i === active) + '">' +
+        esc(flowName(row)) + ' <b>' + (covered.length ? passing + '/' + covered.length : '–') + '</b></button>';
+    }).join('');
+    var row = group.rows[active], rule = row && flowRules[flowName(row)];
+    var labels = rule ? ['지출 주체','병목','수혜 조건','반론','확인 지표'] : ['주요 주체','병목','반론','재점검'];
+    var lines = rule || guide.slice(1);
+    return '<div class="flow-panel"><h3>어디에 돈이 쓰일까?</h3>' +
+      (explore.group === 'ai_chain' ? spendSummary() : '') +
+      '<div class="seg wrap"><button type="button" class="btn small" data-flow="-1" aria-pressed="' + (active === -1) + '">전체</button>' + buttons + '</div>' +
+      '<p class="hint">업종을 누르면 아래 후보도 바뀝니다. 숫자는 매출 증가·영업흑자·FCF 양수를 모두 충족한 기업 수 / 세 지표가 있는 기업 수입니다. 다른 필터 적용 전 기준이며 –는 자료 부족입니다.</p>' +
+      '<div class="op-guide"><h3>' + (rule ? esc(flowName(row)) + ' · 검토 가설' : guide[0]) + '</h3>' +
+      lines.map(function (v,i) { return '<div><b>' + labels[i] + '</b><span>' + esc(v) + '</span></div>'; }).join('') +
+      '</div><p class="hint">후보는 산업 탭의 구성 종목입니다. 실제 납품 관계와 계약 규모는 별도로 확인하세요.</p></div>';
+  }
   function opportunities() {
     var groups = (DATA.industry || {}).groups || {}, keys = Object.keys(research).filter(function (k) { return groups[k]; });
     if (!keys.length) return '<p class="empty">산업 데이터가 없습니다.</p>';
@@ -1817,9 +1866,7 @@
     }).join('');
     return '<section class="card"><div class="card-head"><h2>투자 기회 발굴</h2><a href="#screener">조건 스크리너 →</a></div><div class="seg wrap">' +
       keys.map(function (k) { return '<button class="btn small" data-sector-key="' + k + '" aria-pressed="' + (k === e.group) + '">' + esc(groups[k].name) + '</button>'; }).join('') +
-      '</div><div class="op-guide"><h3>' + guide[0] + '</h3>' + guide.slice(1).map(function (v,i) {
-        return '<div><b>' + ['주요 주체','병목','반론','재점검'][i] + '</b><span>' + v + '</span></div>';
-      }).join('') + '</div><div class="op-pick">' + select('lane','세부 업종',['전체'].concat(group.rows.map(function (row) { return row.name; })), -1) +
+      '</div>' + flowPanel(group,guide,byTicker) + '<div class="op-pick">' +
       select('period','투자 기간',horizons.map(function (h) { return h[0] + ' ' + h[1]; }),0) + select('risk','위험 등급',riskNames,0) +
       select('focus','추가 검토 조건',['전체','매출 증가 · 영업흑자 · FCF 양수','선행 PER이 업종 중앙값 미만','매출 증가 · FCF 음수'],0) +
       '</div>' + (e.period ? '<p class="hint">' + periodRule(e.period) + '</p>' : '') +
@@ -1841,13 +1888,15 @@
     document.querySelector('[data-explore="' + field + '"]').focus({preventScroll:true});
   });
   document.addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-sector-key],[data-lag],[data-op-reset],[data-retry-scr]');
+    var b = ev.target.closest('[data-flow],[data-sector-key],[data-lag],[data-op-reset],[data-retry-scr]');
     if (!b) return;
-    if (b.dataset.sectorKey) { explore.group = b.dataset.sectorKey; explore.lane = -1; }
+    if (b.hasAttribute('data-flow')) explore.lane = Number(b.dataset.flow);
+    else if (b.dataset.sectorKey) { explore.group = b.dataset.sectorKey; explore.lane = DATA.industry.groups[explore.group].rows.length === 1 ? 0 : -1; }
     else if (b.hasAttribute('data-lag')) explore.lag = !explore.lag;
     else if (b.hasAttribute('data-retry-scr')) { scrErr = null; loadScr(); }
     else Object.assign(explore, {lane:-1, period:0, risk:0, focus:0, lag:false});
     refreshOpportunities();
+    if (b.hasAttribute('data-flow')) document.querySelector('[data-flow="' + explore.lane + '"]').focus({preventScroll:true});
   });
   function loadScr() {
     if ((!$('scr') && !$('opportunities')) || SCR || scrLoading) return;
