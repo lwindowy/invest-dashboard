@@ -1730,7 +1730,51 @@
     ev: ['출하량 증가가 가격 인하 비용을 상쇄할까?', '소비자의 구매 비용과 제조사의 가격 정책, 정부 지원 조건을 함께 봅니다.', '배터리 원가와 충전 접근성 중 무엇이 구매를 제한할까요?', '할인에 의존한 판매 증가는 대당 이익을 줄일 수 있습니다.', '다음 분기 인도량이 늘 때 재고와 자동차 부문 이익률이 악화되는지 확인하세요.'],
     bio: ['임상 성과가 보험 적용과 반복 처방으로 이어질까?', '허가 기관, 보험자, 처방 의사가 각각 요구하는 근거를 구분합니다.', '경쟁약 대비 효과와 안전성, 생산 능력, 보험 적용 중 무엇이 보급을 제한할까요?', '허가 후에도 급여 범위가 좁거나 공급이 부족하면 매출이 기대에 못 미칠 수 있습니다.', '다음 임상 발표에서 주요 평가변수와 중단율을, 출시 후에는 순매출과 처방 추이를 확인하세요.']
   };
-  var explore = {group: 'ai_chain', lane: -1, period: 0, risk: 0, lag: false};
+  var explore = {group: 'ai_chain', lane: -1, period: 0, risk: 0, focus: 0, lag: false};
+  // 같은 세부 업종의 다른 회사만 비교한다. 화면 필터를 바꿔도 표본은 유지한다.
+  function peerPrice(row, r, byTicker) {
+    var values = row.members.map(function (m) {
+      var p = byTicker[m.symbol];
+      return p && p !== r && !p.stale && p.fpe > 0 ? p.fpe : null;
+    }).filter(Number.isFinite).sort(function (a,b) { return a-b; });
+    var n = values.length, mid = Math.floor(n/2);
+    var median = n < 3 ? null : n % 2 ? values[mid] : (values[mid-1] + values[mid])/2;
+    return {count:n, median:median, gap:median && !r.stale && Number.isFinite(r.fpe) && r.fpe > 0 ? 100*(r.fpe/median-1) : null};
+  }
+  function reviewCandidate(x, stock) {
+    var r = x.r, p = x.price;
+    var next = stock && stock.fund && stock.fund.earnings && stock.fund.earnings.next;
+    var date = next && next >= DATA.generated_at.slice(0,10) ? esc(next) + ' 실적 발표 예정 · 일정 변경 가능' : '다음 실적 발표 때 확인 · 일정 미확인';
+    var why, counter, check;
+    if (!r.ticker || r.stale || ![r.rev_growth,r.op_margin,r.fcf_yield].every(Number.isFinite)) {
+      why = '성장과 수익성 판단 보류';
+      counter = '최신 매출 성장률, 영업이익률, FCF 수익률 중 확인되지 않은 값이 있습니다.';
+      check = '최근 실적 공시에서 빠진 숫자를 먼저 확인하세요.';
+    } else if (x.cash) {
+      why = x.lag ? '매출 증가와 현금 창출에도 주가는 업종보다 부진' : '매출 증가 · 영업흑자 · 잉여현금흐름 양수';
+      counter = '영업흑자여도 이익률이 낮아지는 중이거나 일시적인 운전자본 회수로 현금이 늘었을 수 있습니다.';
+      check = '매출 성장률, 영업이익률, FCF 중 하나라도 0 이하가 되면 세 조건을 충족한다는 가설을 다시 보세요.';
+    } else if (r.rev_growth <= 0) {
+      why = '매출 성장 정체 또는 감소';
+      counter = '수요 둔화와 일회성 매출의 기저 효과를 구분해야 합니다.';
+      check = '전년 동기 대비 매출이 다시 증가하는지, 주력 사업의 판매량과 단가가 어떻게 달라졌는지 확인하세요.';
+    } else if (r.op_margin <= 0) {
+      why = '매출은 늘었지만 영업흑자 미달';
+      counter = '매출이 늘어도 원가와 판관비 부담이 더 크면 손익분기점이 멀어질 수 있습니다.';
+      check = '영업이익률이 현재 ' + signed(r.op_margin,1,'%') + '에서 개선되는지, 운영자금 조달에 신주 발행이 필요한지 확인하세요.';
+    } else {
+      why = '매출 증가와 영업흑자에도 FCF는 0 이하';
+      counter = '성장 투자와 본업의 현금 회수 지연은 같은 현금 부족으로 보일 수 있습니다.';
+      check = '영업현금흐름과 설비투자를 분리하고, 투자가 줄어도 FCF가 회복되지 않는지 확인하세요.';
+    }
+    var valuation = p.median == null ? '비교 가능한 다른 기업 ' + p.count + '곳 · 최소 3곳 필요' :
+      '다른 ' + p.count + '곳의 선행 PER 중앙값 ' + fmt(p.median,1) + '배' + (p.gap == null ? ' · 이 종목은 비교 불가' : ' · 이 종목은 중앙값 대비 ' + signed(p.gap,1,'%'));
+    return '<details class="op-review"><summary>근거와 반론 보기</summary><p><b>' + why + '</b></p>' +
+      '<p>영업이익률 ' + signedOrDash(r.op_margin) + ' · FCF 수익률 ' + signedOrDash(r.fcf_yield) + '</p>' +
+      '<p><b>가격 비교</b> ' + valuation + '</p><p><b>반론</b> ' + counter + '</p>' +
+      '<p><b>재점검</b> ' + check + '</p><small>' + date + '</small></details>';
+    function signedOrDash(v) { return Number.isFinite(v) ? signed(v,1,'%') : '–'; }
+  }
   function opportunities() {
     var groups = (DATA.industry || {}).groups || {}, keys = Object.keys(research).filter(function (k) { return groups[k]; });
     if (!keys.length) return '<p class="empty">산업 데이터가 없습니다.</p>';
@@ -1743,10 +1787,14 @@
       row.members.forEach(function (m) {
         var r = byTicker[m.symbol] || {}, avg = row.avg || {};
         var gap = avg.m3_n >= 2 && Number.isFinite(m.m3) && Number.isFinite(avg.m3) ? m.m3 - avg.m3 : null;
-        list.push({m:m, r:r, lane:row.name, gap:gap, lag:gap !== null && gap < 0 && r.rev_growth > 0 && !r.stale});
+        var price = peerPrice(row, r, byTicker);
+        var cash = !r.stale && r.rev_growth > 0 && r.op_margin > 0 && r.fcf_yield > 0;
+        list.push({m:m, r:r, lane:row.name, gap:gap, price:price, cash:cash, lag:gap !== null && gap < 0 && r.rev_growth > 0 && !r.stale});
       });
     });
-    var base = list.filter(function (x) { return fitsPeriod(x.r, e.period) && (!e.risk || screenRisk(x.r) === e.risk); });
+    var base = list.filter(function (x) { var match = [true, x.cash, x.price.gap != null && x.price.gap < 0,
+        !x.r.stale && x.r.rev_growth > 0 && x.r.fcf_yield < 0];
+      return match[e.focus] && fitsPeriod(x.r, e.period) && (!e.risk || screenRisk(x.r) === e.risk); });
     var lag = base.filter(function (x) { return x.lag; });
     var shown = e.lag ? lag : base;
     function select(k, label, labels, offset) {
@@ -1765,7 +1813,7 @@
         '<div class="op-stats">' + metric('매출 성장', r.rev_growth, '%') + metric('3개월', m.m3, '%') + metric('업종 대비', x.gap, '%p') + metric('선행 PER', sfVal(r,'fpe'), '배') + '</div>' +
         (x.lag ? '<b class="op-tag">매출 증가 · 업종 대비 부진</b>' : '') +
         (th ? '<p><a href="' + link + '">투자 논리 점검판 →</a> ' + esc(th.question) + ' · ' + esc(th.updated) + '</p>' : '') +
-        '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
+        reviewCandidate(x,s) + '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
     }).join('');
     return '<section class="card"><div class="card-head"><h2>투자 기회 발굴</h2><a href="#screener">조건 스크리너 →</a></div><div class="seg wrap">' +
       keys.map(function (k) { return '<button class="btn small" data-sector-key="' + k + '" aria-pressed="' + (k === e.group) + '">' + esc(groups[k].name) + '</button>'; }).join('') +
@@ -1773,11 +1821,12 @@
         return '<div><b>' + ['주요 주체','병목','반론','재점검'][i] + '</b><span>' + v + '</span></div>';
       }).join('') + '</div><div class="op-pick">' + select('lane','세부 업종',['전체'].concat(group.rows.map(function (row) { return row.name; })), -1) +
       select('period','투자 기간',horizons.map(function (h) { return h[0] + ' ' + h[1]; }),0) + select('risk','위험 등급',riskNames,0) +
+      select('focus','추가 검토 조건',['전체','매출 증가 · 영업흑자 · FCF 양수','선행 PER이 업종 중앙값 미만','매출 증가 · FCF 음수'],0) +
       '</div>' + (e.period ? '<p class="hint">' + periodRule(e.period) + '</p>' : '') +
       '<div class="op-line"><b>후보 ' + shown.length + ' / ' + list.length + '</b><button class="btn small" data-lag aria-pressed="' + e.lag + '">매출 증가 · 업종 대비 부진 ' + lag.length + '</button></div>' +
       (!SCR ? '<p class="hint">' + (scrErr ? '재무 자료를 불러오지 못해 주가만 표시합니다. <button class="btn small" data-retry-scr>다시 받기</button>' : '재무 자료를 불러오는 중입니다.') + '</p>' : '') +
       '<div class="op-grid">' + (cards || '<p class="empty">해당 후보가 없습니다. <button class="btn small" data-op-reset>조건 초기화</button></p>') + '</div>' +
-      '<p class="src">출처 · Yahoo Finance 및 산업 탭 구성 종목. 업종 대비는 3개월 수익률에서 같은 줄의 종목 단순 평균을 뺀 값입니다. 유효한 종목이 2개 미만이면 표시하지 않습니다. 매출 성장은 최근 분기 전년 대비입니다. 선행 PER은 양수만 표시합니다. 기간과 위험 기준은 스크리너와 같습니다.</p>' +
+      '<p class="src">출처 · Yahoo Finance 및 산업 탭 구성 종목. 업종 대비는 3개월 수익률에서 같은 줄의 종목 단순 평균을 뺀 값입니다. 유효한 종목이 2개 미만이면 표시하지 않습니다. 매출 성장은 최근 분기 전년 대비입니다. 선행 PER은 같은 세부 업종에서 본인을 뺀 3곳 이상의 양수 값으로 중앙값을 구합니다. 이전 값은 비교와 추가 조건에서 제외합니다. 낮은 배수에는 성장 기대 차이도 반영됩니다. 기간과 위험 기준은 스크리너와 같습니다.</p>' +
       '<p class="hint">맹점 점검 · 가격 부진은 이익 악화나 높은 기대를 반영할 수도 있습니다. 시장 관심도와 선반영 비율은 이 자료만으로 알 수 없습니다.</p></section>';
   }
   SECTIONS.opportunities = function () { return '<div id="opportunities">' + opportunities() + '</div>'; };
@@ -1797,7 +1846,7 @@
     if (b.dataset.sectorKey) { explore.group = b.dataset.sectorKey; explore.lane = -1; }
     else if (b.hasAttribute('data-lag')) explore.lag = !explore.lag;
     else if (b.hasAttribute('data-retry-scr')) { scrErr = null; loadScr(); }
-    else Object.assign(explore, {lane:-1, period:0, risk:0, lag:false});
+    else Object.assign(explore, {lane:-1, period:0, risk:0, focus:0, lag:false});
     refreshOpportunities();
   });
   function loadScr() {

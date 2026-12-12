@@ -581,3 +581,15 @@ a.cchip:hover { border-color: var(--sub); }
 #opportunities a { color:var(--ink); text-decoration-color:var(--sub); text-underline-offset:3px; }
 #opportunities a:hover { color:var(--s1); }
 .op-item p { font-size:13px; line-height:1.55; }
+
+.op-review { border-top:1px solid var(--line); padding:10px 0; margin:4px 0 6px; }
+.op-review summary { cursor:pointer; font-size:13px; font-weight:600; }
+.op-review p { margin:8px 0; }
+.op-review p b { margin-right:4px; }
+.op-review[open] { border-bottom:1px solid var(--line); }
+.op-grid { align-items:start; }
+.op-pick label:last-child { grid-column:1/-1; }
+@media(min-width:1000px) {
+  .op-pick { grid-template-columns:1fr 1fr 1fr 1.5fr; }
+  .op-pick label:last-child { grid-column:auto; }
+}
