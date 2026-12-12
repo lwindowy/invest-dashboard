@@ -2750,7 +2750,99 @@
   function scanSource(pool) {
     return SMAP.asof+' 종가 · S&P 500 지도 '+pool.length+'개 · GICS 업종 · Yahoo Finance·SEC · 재무 일치 '+pool.filter(function (x){return x.r;}).length+'개'+(SCR?' ('+SCR.fetched+' 수집)':scrErr?' · 스크리너 로딩 실패':' · 재무 로딩 중');
   }
+  const discover = {active:false, data:null, loading:false, error:false, scope:'new', signal:'both', base:'large', query:'', limit:12};
+  async function loadDiscovery() {
+    if (discover.data || discover.loading) return;
+    discover.loading=true;
+    discover.error=false;
+    try {
+      const res=await fetch('data/hidden.json?t='+Date.now(), {cache:'no-store'});
+      if (!res.ok) throw Error();
+      const data=await res.json();
+      if (!data.rows?.length) throw Error();
+      discover.data=data;
+    } catch { discover.error=true; }
+    finally { discover.loading=false; if (discover.active) drawScan(); }
+  }
+  function signals(r) {
+    const accel=r.prior!=null && r.growth>=10 && Math.round(100*(r.growth-r.prior))>=500;
+    const turn=r.old<0 && r.op>0;
+    const narrow=r.old<0 && r.op<0 && r.op>r.old;
+    const improve=r.old!=null && r.op!=null && r.op>r.old;
+    return {accel,turn,narrow,both:accel && improve,all:true};
+  }
+  function discoveryResults() {
+    const d=discover, saved=scanSaved(), query=d.query.trim().toUpperCase();
+    const members=SMAP?.universe?.rows;
+    if (d.scope==='new' && !members?.length) return smapErr ?
+      '<p>지수 구성 확인 실패 · 전체 기업을 선택하거나 <button class="btn small" data-scan-retry>다시 받기</button></p>' : '지수 구성 확인 중…';
+    const index=new Set((members || []).map(x=>Number(x.cik)));
+    const rows=d.data.rows.filter(r=>
+      (d.scope!=='new' || (!index.has(r.cik) && !DATA.stocks[r.t])) &&
+      (d.scope!=='saved' || saved.includes(r.t)) &&
+      (d.base==='all' || r.base>=10000000) && signals(r)[d.signal] &&
+      (!query || (r.t+' '+r.name).toUpperCase().includes(query))
+    ).sort((a,b)=>b.growth-a.growth || a.t.localeCompare(b.t));
+    const cash=v=>v==null?'자료 없음':Math.abs(v)<10000?fmt(v,0)+' 달러':money(v,'USD');
+    const cards=rows.slice(0,d.limit).map(r=>{
+      const flags=signals(r), keep=saved.includes(r.t);
+      const url='https://www.sec.gov/Archives/edgar/data/'+Number(r.cik)+'/'+encodeURIComponent(r.acc.replace(/-/g,''))+'/'+encodeURIComponent(r.acc)+'-index.html';
+      return '<article class="op-item"><div class="card-head"><h3>'+esc(r.t)+' <small>'+esc(r.exchange)+'</small></h3>'+
+        '<button class="btn small" data-discover-save="'+esc(r.t)+'" aria-pressed="'+keep+'">'+(keep?'★ 보관 중':'☆ 보관')+'</button></div>'+
+        '<b>'+esc(r.name)+'</b><p>'+(flags.accel?pill('성장 가속','good',true):'')+
+        (flags.turn?pill('흑자 전환','good',true):flags.narrow?pill('적자 축소','warn',true):r.op<0?pill('영업 적자','warn',true):'')+
+        (r.base<10000000?pill('낮은 비교 기준','warn',true):'')+'</p>'+
+        '<p>매출 성장률 · 전년 동기 대비<br><b>'+(r.prior==null?'자료 없음':signed(r.prior,2,'%'))+' → '+signed(r.growth,2,'%')+'</b></p>'+
+        '<p>매출 '+cash(r.base)+' → '+cash(r.sales)+'<br>영업이익 '+cash(r.old)+' → '+cash(r.op)+'</p>'+
+        '<small>전년 동기 → '+esc(r.end)+' 종료 분기</small><p>'+
+        (r.op<0?'적자가 지속될 때 현금은 얼마나 버틸 수 있나요?':'인수나 일회성 매출을 제외해도 성장이 이어지나요?')+'</p>'+
+        '<a target="_blank" rel="noopener noreferrer" href="'+url+'">SEC 공시 확인 ↗</a></article>';
+    }).join('');
+    return '<p aria-live="polite"><b>'+fmt(rows.length,0)+'개 기업</b> · 매출 성장률 높은 순</p><div class="op-grid">'+
+      (cards || '<p>조건에 맞는 기업이 없습니다. 범위와 신호를 전체로 바꿔 보세요.</p>')+'</div>'+
+      (rows.length>d.limit?'<button class="btn" data-discover-more>12개 더 보기</button>':'');
+  }
+  function discoveryBody() {
+    const d=discover, data=d.data;
+    if (!data) return d.error?'<p>SEC 비교 자료를 받지 못했습니다. <button class="btn" data-discover-retry>다시 받기</button></p>':'SEC 비교 자료를 불러오는 중…';
+    function select(key,title,options) {
+      return '<label>'+title+'<select data-discover="'+key+'">'+Object.entries(options).map(([k,v])=>
+        '<option value="'+k+'"'+(d[key]===k?' selected':'')+'>'+v+'</option>').join('')+'</select></label>';
+    }
+    return '<h2>숨은 기회 · 미국 상장사</h2><p>'+esc(data.quarter)+' · SEC 수집 '+esc(data.fetched)+' · '+fmt(data.listed,0)+'곳 중 매출 비교 가능 '+fmt(data.rows.length,0)+'곳</p>'+
+      '<div class="scan-question">매출 성장이 빨라지고 영업이익도 개선됐나요? 지수 밖 기업부터 살펴보세요. 시장 관심도와 저평가 여부는 별도 확인이 필요합니다.</div>'+
+      '<div class="scan-filters discover-filters">'+select('scope','범위',{new:'S&P 500·관심 종목 제외',all:'전체 비교 기업',saved:'보관한 기업'})+
+      select('signal','실적 신호',{both:'성장 가속 + 영업이익 개선',accel:'성장 가속',turn:'흑자 전환',narrow:'적자 축소',all:'전체 신호'})+
+      select('base','전년 동기 매출',{large:'1천만 달러 이상',all:'작은 매출 포함'})+
+      '<label>결과 내 검색<input id="discover-query" type="search" placeholder="티커 또는 기업명" value="'+esc(d.query)+'"></label></div>'+
+      '<details class="scan-help"><summary>선별 기준과 맹점</summary><p>성장 가속은 분기 매출이 전년 동기보다 10% 이상 늘고, 이 성장률이 직전 분기보다 5%p 이상 높아진 경우입니다. 영업이익은 전년 동기와 비교합니다. 필터는 보관함에도 적용됩니다.</p>'+
+      '<p>SEC가 분류한 미국 거래소 4곳의 기업 중 같은 미국 회계기준 매출 항목으로 비교 가능한 기업만 포함합니다. 한 기업의 여러 증권 중 첫 티커만 표시됩니다. 매출 기준이 작거나 인수 효과가 크면 성장률이 과장될 수 있습니다. 수치는 탐색용이며 수익률 예측이 아닙니다.</p></details>'+
+      '<div id="discover-status" role="status"></div><div id="discover-results">'+discoveryResults()+'</div>';
+  }
+  function updateDiscovery() {
+    if ($('discover-results')) $('discover-results').innerHTML=discoveryResults();
+  }
+  document.addEventListener('input',e=>{
+    if (e.target.id==='discover-query') { discover.query=e.target.value; discover.limit=12; updateDiscovery(); }
+  });
+  document.addEventListener('change',e=>{
+    const key=e.target.dataset.discover;
+    if (key) { discover[key]=e.target.value; discover.limit=12; updateDiscovery(); }
+  });
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-discover-more],[data-discover-save],[data-discover-retry]');
+    if (!b) return;
+    if (b.hasAttribute('data-discover-retry')) { loadDiscovery();drawScan();return; }
+    if (b.dataset.discoverSave) {
+      const t=b.dataset.discoverSave, a=scanSaved(), add=!a.includes(t);
+      const raw=JSON.stringify(add?a.concat(t):a.filter(v=>v!==t));
+      store.set('scanSaved.v1',raw);
+      $('discover-status').textContent=store.get('scanSaved.v1','')===raw?t+(add?' 보관 완료':' 보관 해제'):'브라우저에 저장할 수 없습니다.';
+    } else discover.limit+=12;
+    updateDiscovery();
+  });
   function scanBody() {
+    if (discover.active) return discoveryBody();
     if (!SMAP) return '<p class="hint">'+(smapErr?'S&P 500 자료를 받지 못했습니다. <button class="btn small" data-scan-retry>다시 받기</button>':'S&P 500 구성 종목을 불러오는 중입니다.')+'</p>';
     var pool=scanPool(SMAP,DATA,SCR), theme=scanThemes[scan.theme];
     function pick(k,label,a) {
@@ -2784,11 +2876,14 @@
   function scanUpdate() {
     if ($('scan-results') && SMAP) $('scan-results').innerHTML=scanResults(scanPool(SMAP,DATA,SCR));
   }
-  function switchScan(on) {
+  function switchScan(view) {
+    const on=view!=='old';
+    discover.active=view==='hidden';
+    if (discover.active) loadDiscovery();
     scan.active=on;
     $('scan-panel').hidden=!on;
     $('opportunities').hidden=on;
-    document.querySelectorAll('[data-scan-view]').forEach(function (b) {b.setAttribute('aria-pressed',String((b.dataset.scanView==='new')===on));});
+    document.querySelectorAll('[data-scan-view]').forEach(function (b) {b.setAttribute('aria-pressed',String(b.dataset.scanView===view));});
     if (on) {drawScan();loadMap();}
   }
   document.addEventListener('input',function (ev) {
@@ -2806,7 +2901,7 @@
   document.addEventListener('click',function (ev) {
     var b=ev.target.closest('[data-scan-view],[data-scan-theme],[data-scan-more],[data-scan-save],[data-scan-reset],[data-scan-retry]');
     if (!b) return;
-    if (b.dataset.scanView) {switchScan(b.dataset.scanView==='new');return;}
+    if (b.dataset.scanView) {switchScan(b.dataset.scanView);return;}
     if (b.hasAttribute('data-scan-retry')) {smapErr=null;drawScan();loadMap();return;}
     if (b.hasAttribute('data-scan-more')) {scan.limit+=12;scanUpdate();return;}
     if (b.dataset.scanSave) {
@@ -2825,7 +2920,8 @@
   });
   SECTIONS.opportunities = function () {
     return '<div class="seg wrap scan-nav"><button type="button" class="btn" data-scan-view="old" aria-pressed="'+!scan.active+'">기존 산업 분석</button>'+
-      '<button type="button" class="btn" data-scan-view="new" aria-pressed="'+scan.active+'">새 후보 탐색 · S&amp;P 500</button></div>'+
+      '<button type="button" class="btn" data-scan-view="new" aria-pressed="'+(scan.active && !discover.active)+'">새 후보 탐색 · S&amp;P 500</button>'+
+      '<button type="button" class="btn" data-scan-view="hidden" aria-pressed="'+discover.active+'">숨은 기회 · 미국 상장사</button></div>'+
       '<section id="scan-panel" class="card"'+(scan.active?'':' hidden')+'>'+(scan.active?scanBody():'')+'</section>'+
       '<div id="opportunities"'+(scan.active?' hidden':'')+'>'+opportunities()+'</div>';
   };
