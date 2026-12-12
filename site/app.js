@@ -1544,7 +1544,56 @@
     { name: '낙폭 과대', f: [['from_high', '<=', -30]] },
     { name: '추세 강함', f: [['vs_ma200', '>=', 0], ['r3m', '>=', 10]] }
   ];
-  var scrP = { f: [['rev_growth', '>=', 20], ['fpe', '<=', 35]], sort: 'market_cap', desc: true, only: 'all' };
+  // 같은 종목이 여러 기간의 검토 조건을 충족할 수 있다.
+  var horizons = [
+    ['전체', '', []],
+    ['단기', '3~6개월', [['r3m', 0], ['vs_ma200', 0]]],
+    ['중기', '6개월~1년', [['rev_growth', 10], ['op_margin', 0]]],
+    ['장기', '1~3년', [['rev_growth', 10], ['fcf_yield', 0]]],
+    ['초장기', '3~5년 이상', [['roe', 15], ['op_margin', 15], ['fcf_yield', 0]]]
+  ];
+  var riskNames = ['전체', '저위험', '중위험', '고위험', '초고위험', '자료 부족'];
+  function screenRisk(r) {
+    if (![r.op_margin, r.fcf_yield, r.beta].every(Number.isFinite)) return 5;
+    var flags = Number(r.op_margin < 0) + Number(r.fcf_yield < 0) + Number(Math.abs(r.beta) >= 1.5);
+    return flags ? flags + 1 : Math.abs(r.beta) <= 1 && r.op_margin > 0 && r.fcf_yield > 0 ? 1 : 2;
+  }
+  function fitsPeriod(r, h) {
+    return horizons[h][2].every(function (test) {
+      var v = r[test[0]];
+      return Number.isFinite(v) && (test[1] === 0 ? v > 0 : v >= test[1]);
+    });
+  }
+  function periodRule(h) {
+    return horizons[h][2].map(function (test) {
+      return sfMeta(test[0])[1] + ' ' + test[1] + '%' + (test[1] ? ' 이상' : ' 초과');
+    }).join(' · ');
+  }
+  function discovery(rows) {
+    function group(field, labels, counts) {
+      return '<div class="discover ' + field + '">' + labels.map(function (label, i) {
+        return '<button type="button" data-discover="' + field + '" data-choice="' + i +
+          '" aria-pressed="' + (scrP[field] === i) + '">' + label + ' <b>' + counts[i] + '</b>' +
+          (field === 'period' ? '<small>' + (horizons[i][1] || '모든 기간') + '</small>' : '') + '</button>';
+      }).join('') + '</div>';
+    }
+    var p = scrP.period, risk = scrP.risk;
+    var pc = horizons.map(function (_, i) {
+      return rows.filter(function (r) { return (!risk || screenRisk(r) === risk) && fitsPeriod(r, i); }).length;
+    });
+    var rc = riskNames.map(function (_, i) {
+      return rows.filter(function (r) { return (!i || screenRisk(r) === i) && fitsPeriod(r, p); }).length;
+    });
+    return '<h3 class="sub">투자 기간</h3>' + group('period', horizons.map(function (h) { return h[0]; }), pc) +
+      '<p class="hint">' + (p ? periodRule(p) + ' 조건을 모두 충족한 후보입니다.' : '한 종목이 여러 기간에 해당할 수 있습니다. 전체에는 어느 기간에도 해당하지 않는 종목도 포함됩니다.') + '</p>' +
+      '<h3 class="sub">위험 등급</h3>' + group('risk', riskNames, rc) +
+      '<details class="discover-help"><summary>기간과 위험 등급은 어떻게 정하나요?</summary>' +
+      horizons.slice(1).map(function (h, i) { return '<p><b>' + h[0] + '</b>　' + periodRule(i + 1) + '</p>'; }).join('') +
+      '<p>기간은 현재 지표로 검토할 후보를 찾기 위한 예시입니다. 기간별 수익률이나 적정 보유 기간을 예측하지 않습니다. 필요한 지표가 없으면 해당 기간에서 제외합니다.</p>' +
+      '<p>영업이익률 음수, FCF 수익률 음수, 베타 절댓값 1.5 이상을 각각 한 건으로 셉니다. 3건은 초고위험, 2건은 고위험입니다. 두 수익성 지표가 모두 양수이고 베타 절댓값이 1 이하면 저위험, 그 외는 중위험입니다. 하나라도 누락되면 자료 부족입니다.</p>' +
+      '<p>대시보드에서 정한 비교 기준입니다. 부채 만기, 주가 수준, 임상 실패 등은 반영하지 않아 저위험도 큰 손실이 날 수 있습니다.</p></details>';
+  }
+  var scrP = { period: 0, risk: 0, f: [], sort: 'market_cap', desc: true, only: 'all' };
   try { scrP = Object.assign(scrP, JSON.parse(store.get('scrPrefs', '{}'))); } catch (e) {}
   function scrSave() { store.set('scrPrefs', JSON.stringify(scrP)); }
   function sfMeta(k) { return SF.filter(function (x) { return x[0] === k; })[0]; }
@@ -1697,13 +1746,17 @@
       var ok = f.every(function (x) { var v = sfVal(r, x[0]); return v == null || (x[1] === '>=' ? v >= x[2] : v <= x[2]); });
       if (ok && f.some(function (x) { return sfVal(r, x[0]) == null; })) missing++;
     });
+    var controls = discovery(hit);
+    var period = scrP.period, risk = scrP.risk;
+    hit = hit.filter(function (r) { return fitsPeriod(r, period) && (!risk || screenRisk(r) === risk); });
     var key = scrP.sort, desc = scrP.desc;
     hit.sort(function (a, b) {
       var x = sfVal(a, key), y = sfVal(b, key);
       if (x == null) return 1; if (y == null) return -1;
       return desc ? y - x : x - y;
     });
-    var cols = ['market_cap'];
+    var cols = horizons[period][2].map(function (test) { return test[0]; });
+    ['op_margin', 'fcf_yield', 'beta', 'market_cap'].forEach(function (k) { if (!cols.includes(k)) cols.push(k); });
     f.forEach(function (x) { if (cols.indexOf(x[0]) < 0) cols.push(x[0]); });
     ['pe', 'fpe', 'rev_growth', 'op_margin', 'r1m', 'from_high'].forEach(function (k) { if (cols.length < 9 && cols.indexOf(k) < 0) cols.push(k); });
     if (cols.indexOf(key) < 0) cols.push(key);
@@ -1719,23 +1772,23 @@
     var only = '<div class="seg">' + [['all', '전체'], ['ndx', '나스닥 100'], ['watch', '관심 종목']].map(function (o) {
       return '<button type="button" class="btn small" data-sonly="' + o[0] + '" aria-pressed="' + (scrP.only === o[0]) + '">' + o[1] + '</button>';
     }).join('') + '</div>';
-    var head = '<div class="ctr scr th" style="--cols:' + cols.length + '"><span>종목</span>' + cols.map(function (k) {
+    var head = '<div class="ctr scr th" style="--cols:' + cols.length + '"><span>종목 · 위험 등급</span>' + cols.map(function (k) {
       return '<button type="button" class="sortbtn" data-ssort="' + k + '">' + esc(sfMeta(k)[1]) + (k === key ? (desc ? ' ▼' : ' ▲') : '') + '</button>';
     }).join('') + '</div>';
     var body = hit.map(function (r) {
       var link = r.watch ? '<a href="#stocks/' + encodeURIComponent(r.ticker) + '">' : '<a href="https://finance.yahoo.com/quote/' + encodeURIComponent(r.ticker) + '" target="_blank" rel="noopener">';
       return '<div class="ctr scr" style="--cols:' + cols.length + '"><span>' + link + '<b>' + esc(r.ticker) + '</b></a>' + (r.watch ? ' ★' : '') + (r.stale ? ' <small>이전 값</small>' : '') +
-        '<small>' + esc(r.name || '') + '</small></span>' + cols.map(function (k) { return '<span>' + sfFmt(r, k) + '</span>'; }).join('') + '</div>';
+        '<small>' + esc(r.name || '') + '</small><small class="risk-label">' + riskNames[screenRisk(r)] + '</small></span>' + cols.map(function (k) { return '<span>' + sfFmt(r, k) + '</span>'; }).join('') + '</div>';
     }).join('');
     var u = SCR.universe || {};
-    var scrCsv = csvBtn('scr', ['티커', '이름', '섹터', '업종', '관심 종목', '나스닥 100', '주가', '기준일'].concat(SF.map(function (m) { return m[1] + (m[2] === '%' ? ' (%)' : m[2] === 'x' ? ' (배)' : ''); })),
-      hit.map(function (r) { return [r.ticker, r.name, r.sector, r.industry, r.watch ? 'O' : '', r.ndx ? 'O' : '', r.price, r.asof].concat(SF.map(function (m) { return r[m[0]]; })); }), 'screener_results');
+    var scrCsv = csvBtn('scr', ['티커', '이름', '섹터', '업종', '관심 종목', '나스닥 100', '주가', '기준일', '해당 기간', '위험 등급'].concat(SF.map(function (m) { return m[1] + (m[2] === '%' ? ' (%)' : m[2] === 'x' ? ' (배)' : ''); })),
+      hit.map(function (r) { return [r.ticker, r.name, r.sector, r.industry, r.watch ? 'O' : '', r.ndx ? 'O' : '', r.price, r.asof, horizons.slice(1).map(function (h, i) { return fitsPeriod(r, i + 1) ? h[0] : ''; }).filter(Boolean).join(' / '), riskNames[screenRisk(r)]].concat(SF.map(function (m) { return r[m[0]]; })); }), 'screener_results');
     return '<section class="card" aria-label="조건 스크리너"><div class="card-head"><h2>조건 스크리너</h2>' + only + '</div>' +
-      '<p class="hint">조건을 고르면 바로 걸러집니다. 고른 조건은 이 브라우저에 저장됩니다.</p>' +
-      '<h3 class="sub">예시 조건</h3>' + presets + '<h3 class="sub">조건</h3>' + frows +
+      controls + '<div class="card-head"><p class="hint">숫자는 다른 조건을 적용한 종목 수입니다. 선택은 이 브라우저에 저장됩니다.</p><button type="button" class="btn small" data-clear-screen>전체 초기화</button></div>' +
+      '<h3 class="sub">예시 조건</h3>' + presets + (f.length ? '<h3 class="sub">추가 조건 ' + f.length + '개</h3>' + frows : ' ') +
       '<button type="button" class="btn small" data-sf-add>+ 조건 추가</button></section>' +
       '<section class="card" aria-label="스크리너 결과"><div class="card-head"><h2>결과 ' + hit.length + '개 <small>/ ' + pool.length + '개 중</small></h2>' + (hit.length ? scrCsv : '') + '</div>' +
-      (missing ? '<p class="hint">값이 없거나(데이터 없음) 적자라 배수가 뜻이 없어 판단하지 못한 종목 ' + missing + '개는 결과에서 뺐습니다.</p>' : '') +
+      (missing ? '<p class="hint">기간·위험 등급 적용 전, 추가 조건의 지표가 없거나 배수를 계산할 수 없는 종목 ' + missing + '개는 결과에서 뺐습니다.</p>' : '') +
       (hit.length ? '<div class="scroll-x"><div class="ctable wide">' + head + body + '</div></div>' : '<p class="empty">조건에 맞는 종목이 없습니다.</p>') +
       '<p class="src">대상: 나스닥 100(' + esc(u.source || '') + (u.asof ? ', ' + esc(u.asof) + ' 기준' : '') + ') + 관심 종목(미국). ★ = 관심 종목(누르면 종목 화면), 나머지는 Yahoo 페이지로 열립니다. ' +
       '숫자는 Yahoo Finance 종목 요약 값(Yahoo 정의)이고, 수익률·고점 대비·200일선은 일봉으로 직접 계산했습니다. 하루 한 번 받습니다(' + md(SCR.fetched) + ' 수집' + (SCR.failed ? ', 실패 ' + SCR.failed + '개는 이전 값' : '') + '). ' +
@@ -1750,9 +1803,11 @@
     scrRedraw();
   });
   document.addEventListener('click', function (ev) {
-    var b = ev.target.closest && ev.target.closest('[data-sp],[data-sf-del],[data-sf-add],[data-sonly],[data-ssort]');
+    var b = ev.target.closest && ev.target.closest('[data-discover],[data-clear-screen],[data-sp],[data-sf-del],[data-sf-add],[data-sonly],[data-ssort]');
     if (!b || !SCR) return;
-    if (b.dataset.sp != null) scrP.f = SP[Number(b.dataset.sp)].f.map(function (x) { return x.slice(); });
+    if (b.dataset.discover) scrP[b.dataset.discover] = Number(b.dataset.choice);
+    else if (b.hasAttribute('data-clear-screen')) Object.assign(scrP, {period: 0, risk: 0, only: 'all', f: [], sort: 'market_cap', desc: true});
+    else if (b.dataset.sp != null) scrP.f = SP[Number(b.dataset.sp)].f.map(function (x) { return x.slice(); });
     else if (b.dataset.sfDel != null) scrP.f.splice(Number(b.dataset.sfDel), 1);
     else if (b.dataset.sfAdd != null) scrP.f.push(['pe', '<=', 30]);
     else if (b.dataset.sonly) scrP.only = b.dataset.sonly;
