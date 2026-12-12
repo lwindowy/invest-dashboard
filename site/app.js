@@ -1730,7 +1730,7 @@
     ev: ['출하량 증가가 가격 인하 비용을 상쇄할까?', '소비자의 구매 비용과 제조사의 가격 정책, 정부 지원 조건을 함께 봅니다.', '배터리 원가와 충전 접근성 중 무엇이 구매를 제한할까요?', '할인에 의존한 판매 증가는 대당 이익을 줄일 수 있습니다.', '다음 분기 인도량이 늘 때 재고와 자동차 부문 이익률이 악화되는지 확인하세요.'],
     bio: ['임상 성과가 보험 적용과 반복 처방으로 이어질까?', '허가 기관, 보험자, 처방 의사가 각각 요구하는 근거를 구분합니다.', '경쟁약 대비 효과와 안전성, 생산 능력, 보험 적용 중 무엇이 보급을 제한할까요?', '허가 후에도 급여 범위가 좁거나 공급이 부족하면 매출이 기대에 못 미칠 수 있습니다.', '다음 임상 발표에서 주요 평가변수와 중단율을, 출시 후에는 순매출과 처방 추이를 확인하세요.']
   };
-  var explore = {group: 'ai_chain', lane: -1, period: 0, risk: 0, focus: 0, lag: false};
+  var explore = {years:1, rate:0, exit:0, order:0, group: 'ai_chain', lane: -1, period: 0, risk: 0, focus: 0, lag: false};
   // 같은 세부 업종의 다른 회사만 비교한다. 화면 필터를 바꿔도 표본은 유지한다.
   function peerPrice(row, r, byTicker) {
     var values = row.members.map(function (m) {
@@ -1824,6 +1824,44 @@
       lines.map(function (v,i) { return '<div><b>' + labels[i] + '</b><span>' + esc(v) + '</span></div>'; }).join('') +
       '</div><p class="hint">후보는 산업 탭의 구성 종목입니다. 실제 납품 관계와 계약 규모는 별도로 확인하세요.</p></div>';
   }
+  // 현재 선행 EPS를 기준으로 미래에도 같은 방식의 선행 PER을 적용하는 시나리오.
+  var epsYears = [1,3,5], priceRates = [0,5,10,15], exitMultiples = [null,10,15,20,25,30,40,50];
+  function impliedGrowth(fpe, exit, years, rate) {
+    if (![fpe,exit,years,rate].every(Number.isFinite) || fpe <= 0 || exit <= 0 || years <= 0 || rate <= -100) return null;
+    return 100 * (Math.pow(fpe / exit, 1 / years) * (1 + rate / 100) - 1);
+  }
+  function hurdleCard(x) {
+    var e = explore, r = x.r, p = x.price;
+    if (x.required == null) {
+      var reason = !r.ticker ? '스크리너 자료 없음' : r.stale ? '이전 재무 값' :
+        !(r.fpe > 0) ? '양수인 선행 PER 없음' : '비교 기업 ' + p.count + '곳 · 고정 배수 선택 가능';
+      return '<p class="hint">역산 보류 · ' + reason + '</p>';
+    }
+    var years = epsYears[e.years], rate = priceRates[e.rate];
+    var multiple = exitMultiples[e.exit] || p.median;
+    var cases = [0.8,1,1.2].map(function (factor) {
+      var pe = factor * multiple;
+      return '<div>' + fmt(pe,1) + '배<b>' + signed(impliedGrowth(r.fpe,pe,years,rate),1,'%') + '</b></div>';
+    }).join('');
+    return '<details class="eps-case"><summary>필요 EPS 성장률 <b>연 ' + signed(x.required,1,'%') + '</b></summary>' +
+      '<p>현재 선행 PER ' + fmt(r.fpe,1) + '배 → ' + years + '년 뒤 ' + fmt(multiple,1) + '배 (' +
+      (e.exit ? '직접 선택' : '동종 ' + p.count + '곳 중앙값') + '). ' + (rate ? '주가 연 ' + rate + '% 상승 가정' : '현재 주가 유지 가정') + '</p>' +
+      '<p>미래 PER이 기준보다 20% 낮거나 높다면</p><div class="eps-cases">' + cases + '</div>' +
+      '<p>' + (x.required < -0.049 ? '이 가정에서는 EPS가 줄어도 설정한 주가에 도달합니다. 실제로 배수가 높아질 근거를 확인하세요.' :
+      '주식 수가 늘어날 때도 주당이익이 이 속도로 증가할 수 있는지 확인하세요.') + '</p></details>';
+  }
+  function hurdlePanel(select,shown) {
+    var count = shown.filter(function (x) { return x.required != null; }).length;
+    return '<section class="eps-panel"><h3>주가에 담긴 성장 기대 <small>역산 가능 ' + count + ' / ' + shown.length + '</small></h3>' +
+      '<p>설정한 주가에 도달하려면 주당이익(EPS)이 매년 얼마나 변해야 할까요?</p>' +
+      '<div class="eps-inputs">' + select('years','역산 기간',epsYears.map(function (v) { return v + '년'; }),0) +
+      select('rate','연간 주가 변화',['현재가 유지','+5%','+10%','+15%'],0) +
+      select('exit','미래 선행 PER',exitMultiples.map(function (v) { return v ? v + '배' : '동종 기업 중앙값'; }),0) +
+      select('order','후보 정렬',['기본 순서','필요 성장률 낮은 순','필요 성장률 높은 순'],0) + '</div>' +
+      '<details><summary>계산 방법과 한계</summary><p>필요 연간 성장률 = (현재 선행 PER ÷ 미래 선행 PER)^(1 ÷ 연수) × (1 + 연간 주가 변화율) − 1</p>' +
+      '<p>현재와 미래의 예상 EPS를 비교하는 가정입니다. 투자 기간 필터와 독립적으로 계산하고 배당은 제외합니다. 기본값은 3년, 현재가 유지, 본인 제외 같은 세부 업종 3곳 이상의 선행 PER 중앙값입니다. 비교 기업이 부족하면 고정 배수를 고르세요.</p>' +
+      '<p>미래 배수에 따라 결과가 달라지므로 실제 시장 전망이나 호재가 반영된 비율로 읽을 수 없습니다. ±20%는 민감도 비교용입니다.</p></details></section>';
+  }
   function opportunities() {
     var groups = (DATA.industry || {}).groups || {}, keys = Object.keys(research).filter(function (k) { return groups[k]; });
     if (!keys.length) return '<p class="empty">산업 데이터가 없습니다.</p>';
@@ -1838,7 +1876,8 @@
         var gap = avg.m3_n >= 2 && Number.isFinite(m.m3) && Number.isFinite(avg.m3) ? m.m3 - avg.m3 : null;
         var price = peerPrice(row, r, byTicker);
         var cash = !r.stale && r.rev_growth > 0 && r.op_margin > 0 && r.fcf_yield > 0;
-        list.push({m:m, r:r, lane:row.name, gap:gap, price:price, cash:cash, lag:gap !== null && gap < 0 && r.rev_growth > 0 && !r.stale});
+        var required = r.stale ? null : impliedGrowth(r.fpe,exitMultiples[e.exit] || price.median,epsYears[e.years],priceRates[e.rate]);
+        list.push({required:required, m:m, r:r, lane:row.name, gap:gap, price:price, cash:cash, lag:gap !== null && gap < 0 && r.rev_growth > 0 && !r.stale});
       });
     });
     var base = list.filter(function (x) { var match = [true, x.cash, x.price.gap != null && x.price.gap < 0,
@@ -1846,6 +1885,10 @@
       return match[e.focus] && fitsPeriod(x.r, e.period) && (!e.risk || screenRisk(x.r) === e.risk); });
     var lag = base.filter(function (x) { return x.lag; });
     var shown = e.lag ? lag : base;
+    if (e.order) shown.sort(function (a,b) {
+      if (a.required == null || b.required == null) return Number(a.required == null) - Number(b.required == null);
+      return (e.order === 1 ? 1 : -1) * (a.required - b.required);
+    });
     function select(k, label, labels, offset) {
       return '<label>' + label + '<select data-explore="' + k + '">' + labels.map(function (v,i) {
         return '<option value="' + (i + offset) + '"' + (e[k] === i + offset ? ' selected' : '') + '>' + esc(v) + '</option>';
@@ -1862,7 +1905,7 @@
         '<div class="op-stats">' + metric('매출 성장', r.rev_growth, '%') + metric('3개월', m.m3, '%') + metric('업종 대비', x.gap, '%p') + metric('선행 PER', sfVal(r,'fpe'), '배') + '</div>' +
         (x.lag ? '<b class="op-tag">매출 증가 · 업종 대비 부진</b>' : '') +
         (th ? '<p><a href="' + link + '">투자 논리 점검판 →</a> ' + esc(th.question) + ' · ' + esc(th.updated) + '</p>' : '') +
-        reviewCandidate(x,s) + '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
+        hurdleCard(x) + reviewCandidate(x,s) + '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
     }).join('');
     return '<section class="card"><div class="card-head"><h2>투자 기회 발굴</h2><a href="#screener">조건 스크리너 →</a></div><div class="seg wrap">' +
       keys.map(function (k) { return '<button class="btn small" data-sector-key="' + k + '" aria-pressed="' + (k === e.group) + '">' + esc(groups[k].name) + '</button>'; }).join('') +
@@ -1870,7 +1913,7 @@
       select('period','투자 기간',horizons.map(function (h) { return h[0] + ' ' + h[1]; }),0) + select('risk','위험 등급',riskNames,0) +
       select('focus','추가 검토 조건',['전체','매출 증가 · 영업흑자 · FCF 양수','선행 PER이 업종 중앙값 미만','매출 증가 · FCF 음수'],0) +
       '</div>' + (e.period ? '<p class="hint">' + periodRule(e.period) + '</p>' : '') +
-      '<div class="op-line"><b>후보 ' + shown.length + ' / ' + list.length + '</b><button class="btn small" data-lag aria-pressed="' + e.lag + '">매출 증가 · 업종 대비 부진 ' + lag.length + '</button></div>' +
+      hurdlePanel(select,shown) + '<div class="op-line"><b>후보 ' + shown.length + ' / ' + list.length + '</b><button class="btn small" data-lag aria-pressed="' + e.lag + '">매출 증가 · 업종 대비 부진 ' + lag.length + '</button></div>' +
       (!SCR ? '<p class="hint">' + (scrErr ? '재무 자료를 불러오지 못해 주가만 표시합니다. <button class="btn small" data-retry-scr>다시 받기</button>' : '재무 자료를 불러오는 중입니다.') + '</p>' : '') +
       '<div class="op-grid">' + (cards || '<p class="empty">해당 후보가 없습니다. <button class="btn small" data-op-reset>조건 초기화</button></p>') + '</div>' +
       '<p class="src">출처 · Yahoo Finance 및 산업 탭 구성 종목. 업종 대비는 3개월 수익률에서 같은 줄의 종목 단순 평균을 뺀 값입니다. 유효한 종목이 2개 미만이면 표시하지 않습니다. 매출 성장은 최근 분기 전년 대비입니다. 선행 PER은 같은 세부 업종에서 본인을 뺀 3곳 이상의 양수 값으로 중앙값을 구합니다. 이전 값은 비교와 추가 조건에서 제외합니다. 낮은 배수에는 성장 기대 차이도 반영됩니다. 기간과 위험 기준은 스크리너와 같습니다.</p>' +
@@ -1894,7 +1937,7 @@
     else if (b.dataset.sectorKey) { explore.group = b.dataset.sectorKey; explore.lane = DATA.industry.groups[explore.group].rows.length === 1 ? 0 : -1; }
     else if (b.hasAttribute('data-lag')) explore.lag = !explore.lag;
     else if (b.hasAttribute('data-retry-scr')) { scrErr = null; loadScr(); }
-    else Object.assign(explore, {lane:-1, period:0, risk:0, focus:0, lag:false});
+    else Object.assign(explore, {years:1, rate:0, exit:0, order:0, lane:-1, period:0, risk:0, focus:0, lag:false});
     refreshOpportunities();
     if (b.hasAttribute('data-flow')) document.querySelector('[data-flow="' + explore.lane + '"]').focus({preventScroll:true});
   });
