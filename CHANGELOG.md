@@ -1,5 +1,10 @@
 # 변경 기록
 
+## 2026-12-12 — 산업 탭에서 런던 상장 KAP를 미국 종목으로 오인하던 문제 수정
+
+- NLR 보유 목록에서 종목 코드가 KAP이고 회사명에 Kazatomprom이 포함된 경우에만 미국 종목 후보에서 제외합니다. [운용사 보유 목록](https://www.vaneck.com/us/en/investments/uranium-nuclear-energy-etf-nlr/overview/)과 [런던거래소](https://www.londonstockexchange.com/en/quote/equity/KAP/nac-kazatomprom-jsc)에서 상장 시장을 확인했습니다.
+- 시세 요청과 산업 묶음 계산에 같은 기준을 적용합니다. 이전 보유 목록을 재사용할 때도 적용되며 원본 목록과 관심 종목은 그대로입니다.
+
 ## 2026-12-12 — 종목별 뉴스 제목을 한국어로
 
 - 뉴스 분류 예약 작업이 기사마다 한국어 제목(`title_ko`)도 쓰도록 지시문(`config/ai_tasks/news_classify.md`)에 칸을 더했습니다. 예약 작업 설정 자체는 바꾸지 않았습니다(사용자 결정).

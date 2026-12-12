@@ -1040,6 +1040,13 @@ def industry_cfg(config):
 US_SYMBOL = re.compile(r"^[A-Z]{1,5}$")   # 미국 상장 종목(해외 거래소 접미사·숫자 코드는 뺀다)
 
 
+def is_us_holding(symbol, name):
+    # NLR의 런던 상장 카자톰프롬 GDR은 Yahoo 보유 목록에 접미사 없이 KAP로 온다.
+    if symbol == "KAP" and "kazatomprom" in name.casefold():
+        return False
+    return bool(US_SYMBOL.fullmatch(symbol))
+
+
 def industry_holdings(config, prev, today):
     """산업 묶음이 기준으로 삼는 ETF의 상위 보유 종목. 하루 한 번만 받고, 실패하면 이전에 받은 목록을 쓴다."""
     old = ((prev or {}).get("industry") or {}).get("holdings") or {}
@@ -1109,7 +1116,7 @@ def build_industry(ctx):
                     for sym, nm, w in h.get("items", []):
                         if len(added) >= r.get("top", 5):
                             break
-                        if sym in have or not US_SYMBOL.match(sym) or sym not in ctx["yahoo"]:
+                        if sym in have or not is_us_holding(sym, nm) or sym not in ctx["yahoo"]:
                             continue
                         m = stats(sym, names.get(sym) or short(nm) or sym)
                         m["from_etf"], m["weight"] = etf, w
@@ -1345,7 +1352,7 @@ def main():
     symbols |= {symbol for g in config["heatmap"]["groups"] for symbol, _ in g["items"]}
     symbols |= {t for g in industry_cfg(config).values() for r in g["rows"] for t, _ in r["tickers"] + r.get("etfs", [])}
     holdings = industry_holdings(config, prev, dt.datetime.now(KST).date())
-    symbols |= {sym for h in holdings.values() for sym, _, _ in h.get("items", []) if US_SYMBOL.match(sym)}
+    symbols |= {sym for h in holdings.values() for sym, nm, _ in h.get("items", []) if is_us_holding(sym, nm)}
     fred_ids = {c["id"] for c in series.values() if c["source"] == "fred"}
     fred_ids |= {i for c in series.values() for i in c.get("needs", [])}
     fred_ids |= {regime["rates"]["fred"], regime["credit"]["fred"], senti["fred_hy"]}
