@@ -793,6 +793,20 @@ def stock_news(entry, old, long_name=None):
     return {"source": "Yahoo Finance", "fetched": dt.datetime.now(KST).isoformat(timespec="minutes"), "items": picked}
 
 
+def estimate_log(old, fund, today):
+    """발표 예정일이 같은 관측치만 비교할 수 있도록 하루 한 건을 보관한다."""
+    cutoff = (today - dt.timedelta(days=400)).isoformat()
+    history = [v for v in (old or {}).get("eps_log", []) if v["day"] >= cutoff]
+    if not fund or fund.get("stale") or fund.get("fetched") != today.isoformat():
+        return history
+    row = (fund.get("earnings") or {}).get("next_detail") or {}
+    value, event = row.get("eps_estimate"), row.get("kst")
+    day = today.isoformat()
+    if not event or event <= day or not isinstance(value, (float, int)) or not math.isfinite(value):
+        return history
+    return [v for v in history if v["day"] != day] + [{"day": day, "event": event, "eps": value}]
+
+
 def stock_detail(entry, market, row, ctx, old):
     """종목 한 장 요약에 필요한 값. 가격 계열은 매번, 재무 계열은 하루 한 번 갱신한다."""
     bars = ctx["yahoo"][entry["ticker"]]
@@ -813,6 +827,7 @@ def stock_detail(entry, market, row, ctx, old):
     except Exception as exc:
         warn(f"재무 {entry['ticker']}", exc)
         detail["fund"] = {**old_fund, "stale": True} if old_fund else None
+    detail["eps_log"] = estimate_log(old, detail["fund"], ctx["today"])
     detail["news"] = stock_news(entry, (old or {}).get("news"), (detail["fund"] or {}).get("long_name"))
     return detail
 
