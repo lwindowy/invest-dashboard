@@ -1,4 +1,7 @@
 """거래소 상장사 중 SEC 분기 매출을 같은 기준으로 비교할 수 있는 기업."""
+import csv
+import io
+import zipfile
 import datetime as dt
 import json
 import math
@@ -51,7 +54,7 @@ def build(today, get=read):
     op, old = frame(OP, q, get), frame(OP, q-4, get)
     rows = []
     for cik, (name, ticker, exchange) in companies.items():
-        for frames in sales:
+        for tag, frames in zip(SALES, sales):
             a, b, c, d = [frames[i].get(cik) for i in (0, 4, 1, 5)]
             if a and b and a["val"] >= 0 and b["val"] > 0 and comparable(a, b, 365):
                 break
@@ -69,11 +72,48 @@ def build(today, get=read):
             return None
 
         rows.append(dict(cik=cik, name=name, t=ticker, exchange=exchange, end=a["end"],
-                         sales=a["val"], base=b["val"], growth=growth, prior=prior,
+                         tag=tag, sales=a["val"], base=b["val"], growth=growth, prior=prior,
                          op=profit(op,a), old=profit(old,b), acc=a["accn"]))
     if not rows:
         raise ValueError("비교 가능한 기업 없음")
     return dict(fetched=today.isoformat(), quarter=label(q), listed=len(companies), rows=rows)
+
+
+def industries(data, prev, warn):
+    """분기별 SEC 제출 기업 목록에서 업종만 읽고, 이미 받은 분류는 재사용한다."""
+    q = data["quarter"]
+    if prev and prev.get("sicQuarter") == q:
+        data.update(sic=prev["sic"], sicQuarter=q)
+        return
+    url = "https://www.sec.gov/files/dera/data/financial-statement-data-sets/" + q.lower() + ".zip"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={
+                "User-Agent": "personal-dashboard-bot/1.0"}), timeout=30) as response:
+            content = response.read()
+        with zipfile.ZipFile(io.BytesIO(content)) as archive, archive.open("sub.txt") as stream:
+            companies = {str(int(r["cik"])): r["sic"].zfill(4)
+                         for r in csv.DictReader(io.TextIOWrapper(stream, encoding="latin1"), delimiter="\t")
+                         if r["sic"].isdigit() and r["cik"].isdigit()}
+        if not companies:
+            raise ValueError("SEC 업종 정보 없음")
+        data.update(sic=companies, sicQuarter=q)
+    except Exception as exc:
+        warn("SEC 업종 분류", exc)
+        if prev and prev.get("sic"):
+            data.update(sic=prev["sic"], sicQuarter=prev.get("sicQuarter"))
+
+
+def correct_scope(data):
+    # Circle 2026Q3 10-Q 손익계산서. 계약 매출에는 준비금 수익이 빠진다.
+    # https://www.sec.gov/Archives/edgar/data/1876042/000187604226000311/crcl-20260930.htm
+    for r in data["rows"]:
+        if r["cik"] != 1876042:
+            continue
+        if r["acc"] == "0001876042-26-000311":
+            r.update(sales=864888000, base=739759000, tag="combined",
+                     growth=round(100*(864888/739759-1), 2), prior=None)
+        else:
+            r.update(prior=None, tag="partial")
 
 
 def update(folder, today, warn, reuse):
@@ -84,11 +124,13 @@ def update(folder, today, warn, reuse):
         except Exception as exc:
             warn("이전 숨은 기회 자료", exc)
     data = prev
-    if not prev or prev.get("fetched") != today.isoformat():
+    if not prev or prev.get("fetched") != today.isoformat() or not prev.get("rows", [{}])[0].get("tag"):
         try:
             data = build(today)
         except Exception as exc:
             warn("숨은 기회 SEC", exc)
     if data:
+        correct_scope(data)
+        industries(data, prev, warn)
         (folder / "hidden.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"),
                                                        allow_nan=False), encoding="utf-8")

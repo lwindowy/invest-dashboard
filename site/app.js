@@ -740,7 +740,7 @@
       newsBox = box('최근 뉴스', newsFilters() + (nw.items.length ? newsRows(nw.items, false) : '<p class="empty">최근 뉴스가 없습니다.</p>'),
         '제목을 누르면 원문이 열립니다. 기사는 영어이고, 시간은 한국 시간입니다. 출처: ' + esc(nw.source) + ' · ' + md(nw.fetched) + ' ' + esc((nw.fetched || '').slice(11, 16)) + ' 수집' + (nw.stale ? ' (이전 값)' : '') + '. ' + aiStamp());
     }
-    return head + '<div class="hyp-stock">'+hypothesisButton(s.ticker)+payoffButton(s.ticker)+researchButton(s.ticker)+'</div>' + profileBox(s) + thesisBox(s) + monthBox(s) + '<div id="qwarn"></div><div class="grid2">' + priceBox + tech + '</div>' + check + charts + multiBox +
+    return head + '<div class="hyp-stock">'+hypothesisButton(s.ticker)+payoffButton(s.ticker)+businessButton(s.ticker)+researchButton(s.ticker)+'</div>' + profileBox(s) + thesisBox(s) + monthBox(s) + '<div id="qwarn"></div><div class="grid2">' + priceBox + tech + '</div>' + check + charts + multiBox +
       '<div class="grid2">' + base + val + '</div>' + valHistBox + calcBox + qualityBox + finBox + debtBox + trend + earn + analyst + shortBox + newsBox + (sc ? '<div class="grid2">' + filingsBox + insiderBox + '</div>' : '');
   }
   // ───────── 장기 재무 (SEC) — 종목별 AI용 파일(data/ai/티커.json)을 읽어 그린다 ─────────
@@ -2461,7 +2461,7 @@
   function scenarioPicker() {
     return '<div class="picker45"><label>관심 종목 <select id="pick45">'+Object.keys(DATA.stocks).map(function (t) {
       return '<option value="'+esc(t)+'">'+esc(t)+' · '+esc(DATA.stocks[t].name)+'</option>';
-    }).join('')+'</select></label><button type="button" class="btn small" data-scenario45>선반영 시나리오 열기</button><button type="button" class="btn small" data-hyp="">가설 추적 열기</button>' + payoffButton('') + researchButton('') + '<button type="button" class="btn small" data-ct-open="">전체 촉매 추적 →</button></div><div id="hyp-list">'+hypothesisAgenda()+'</div>';
+    }).join('')+'</select></label><button type="button" class="btn small" data-scenario45>선반영 시나리오 열기</button><button type="button" class="btn small" data-hyp="">가설 추적 열기</button>' + payoffButton('') + businessButton('') + researchButton('') + '<button type="button" class="btn small" data-ct-open="">전체 촉매 추적 →</button></div><div id="hyp-list">'+hypothesisAgenda()+'</div>';
   }
   function opportunities() {
     var groups = (DATA.industry || {}).groups || {}, keys = Object.keys(research).filter(function (k) { return groups[k]; });
@@ -2504,7 +2504,7 @@
       var link = s ? '#stocks/' + encodeURIComponent(t) : 'https://finance.yahoo.com/quote/' + encodeURIComponent(t);
       return '<article class="op-item"><div class="op-line"><span>' + esc(x.lane) + '</span><span>' + riskNames[screenRisk(r)] + '</span></div>' +
         '<h3><a href="' + link + '"' + (s ? '' : ' target="_blank" rel="noopener"') + '>' + esc(t) + ' · ' + esc(m.name || t) + ' ↗</a></h3>' +
-        '<div class="op-stats">' + metric('매출 성장', r.rev_growth, '%') + metric('3개월', m.m3, '%') + metric('업종 대비', x.gap, '%p') + metric('선행 PER', sfVal(r,'fpe'), '배') + '</div>' +
+        businessCard(t)+'<div class="op-stats">' + metric('매출 성장', r.rev_growth, '%') + metric('3개월', m.m3, '%') + metric('업종 대비', x.gap, '%p') + metric('선행 PER', sfVal(r,'fpe'), '배') + '</div>' +
         (x.lag ? '<b class="op-tag">매출 증가 · 업종 대비 부진</b>' : '') +
         (th ? '<p><a href="' + link + '">투자 논리 점검판 →</a> ' + esc(th.question) + ' · ' + esc(th.updated) + '</p>' : '') +
         (s ? catalystShortcut(t,s,todayKst) + hypothesisButton(t) : '') + hurdleCard(x) + (s ? payoffButton(t) + '<button class="btn small" type="button" data-scenario45="'+esc(t)+'">선반영 시나리오</button>' : '') + reviewCandidate(x,s) + '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
@@ -2733,7 +2733,7 @@
       return '<article class="op-item"><div class="op-line"><span>'+esc(SECTOR_KO[x.s] || x.s)+' · '+esc(scanNames[x.i] || x.i)+'</span>'+
         '<button type="button" class="btn small" data-scan-save="'+esc(x.t)+'" aria-label="'+esc(x.t)+' 후보 보관" aria-pressed="'+savedNow+'">'+(savedNow?'★ 보관 중':'☆ 보관')+'</button></div>'+
         '<h3><a href="'+link+'"'+(DATA.stocks[x.t]?'':' target="_blank" rel="noopener"')+'>'+esc(x.t)+' · '+esc(x.n)+' ↗</a></h3>'+
-        '<small>시가총액 '+money(x.cap,'USD')+(x.known?' · 기존 목록':'')+'</small>'+
+        businessCard(x.t)+'<small>시가총액 '+money(x.cap,'USD')+(x.known?' · 기존 목록':'')+'</small>'+
         '<div class="op-stats">'+[['1주',x.w],['1개월',x.m],['업종 대비',x.gap,'%p'],['연초 이후',x.y]].map(function (v) {
           return '<div>'+v[0]+'<strong class="'+dir(v[1])+'">'+pct(v[1],v[2])+'</strong></div>';
         }).join('')+'</div>'+
@@ -2750,7 +2750,186 @@
   function scanSource(pool) {
     return SMAP.asof+' 종가 · S&P 500 지도 '+pool.length+'개 · GICS 업종 · Yahoo Finance·SEC · 재무 일치 '+pool.filter(function (x){return x.r;}).length+'개'+(SCR?' ('+SCR.fetched+' 수집)':scrErr?' · 스크리너 로딩 실패':' · 재무 로딩 중');
   }
-  const discover = {active:false, data:null, loading:false, error:false, scope:'new', signal:'both', base:'large', query:'', limit:12};
+  const filingNotes = {
+    "VIVK": [
+      "원유 공급·거래 확대가 매출을 키웠습니다. 터미널 사업에는 특수관계자와 맺은 최소 물량 약정도 있습니다.",
+      "거래량 증가와 저장 시설 수요가 맞물리면 같은 물량에서 운송·보관료까지 얻을 수 있습니다.",
+      "단순 중개보다 물류망을 함께 운영하는 편이 유리한지는 거래 단위당 매출총이익으로 확인해야 합니다.",
+      "거래액만 커지고 현금 회수가 늦어진다면 성장 가설이 약해집니다. 매출채권과 영업현금흐름을 대조하세요.",
+      "https://www.sec.gov/Archives/edgar/data/1450704/000182912626012700/vivakor_10q.htm"
+    ],
+    "ZYME": [
+      "Jazz의 Ziihera 미국 적응증 승인에 따른 단계별 기술료 2억 5천만 달러가 분기 매출 대부분입니다.",
+      "승인 이후 실제 판매가 늘어야 일회성 기술료가 지속적인 로열티로 이어집니다.",
+      "직접 판매사와 달리 파트너의 영업망을 쓰지만 판매 확대와 수익 배분은 계약에 달려 있습니다.",
+      "다음 분기에는 승인 기술료를 빼고 로열티가 늘었는지, 파트너가 발표한 판매 실적과 일치하는지 확인하세요.",
+      "https://www.sec.gov/Archives/edgar/data/1937653/000193765326000068/zyme-20260930.htm"
+    ],
+    "CRCL": [
+      "USDC 준비금 수익은 감소했습니다. 기타 매출에는 ARC 토큰 사전 판매 수익 1억 8,180만 달러가 포함됩니다.",
+      "결제와 정산에 쓰이는 잔액이 늘어도 금리 하락으로 준비금 수익이 줄 수 있습니다.",
+      "거래소 등 유통 파트너에 지급한 비용을 뺀 뒤 남는 수익이 커져야 유통망이 경쟁력으로 이어집니다.",
+      "기타 매출 증가율은 626.78%지만 준비금 수익을 합치면 약 17%입니다. 토큰 판매를 제외한 반복 수익을 확인하세요.",
+      "https://www.sec.gov/Archives/edgar/data/1876042/000187604226000311/crcl-20260930.htm"
+    ],
+    "XNCR": [
+      "항체 기술 제휴에서 분기 로열티 8,752만 달러와 단계별 기술료 2,900만 달러를 인식했습니다.",
+      "여러 제휴사가 제품을 상용화하면 연구 성과가 여러 매출원으로 이어질 수 있습니다.",
+      "단일 신약 판매사보다 수익원이 분산되는지는 제품별 로열티 집중도와 계약 잔여 기간에 달려 있습니다.",
+      "한 제품의 정산이나 특정 기술료를 빼면 연구비를 감당할 수 없는지 확인하세요.",
+      "https://www.sec.gov/Archives/edgar/data/1326732/000132673226000063/xncr-20260930.htm"
+    ],
+    "FF": [
+      "바이오연료 부문에서 판매량과 제품 구성 변화, 판매가격 상승이 함께 매출을 높였습니다.",
+      "정책이 수요를 뒷받침해도 원료 가격이 더 빨리 오르면 생산자 이익은 줄어듭니다.",
+      "같은 연료를 파는 업체보다 원료를 싸게 확보하고 설비를 꾸준히 돌릴 수 있어야 합니다.",
+      "판매가격이 정상화될 때도 단위당 마진이 유지되는지, 정책 혜택을 제외한 수익은 어떤지 확인하세요.",
+      "https://www.sec.gov/Archives/edgar/data/1337298/000143774926035902/ff20260930_10q.htm"
+    ],
+    "AGIO": [
+      "PYRUKYND와 AQVESME를 전문 유통사와 약국 등에 판매합니다. 분기 매출은 제품 순매출로 구성됩니다.",
+      "치료 대상 환자의 진단과 보험 접근성이 개선돼야 실제 처방으로 이어집니다.",
+      "다른 치료 선택지보다 처방이 유지되는지와 신규 환자 확보 비용이 중요합니다.",
+      "초기 유통 재고만 늘었을 수 있습니다. 재주문과 실제 투약 환자 증가를 비교하세요.",
+      "https://www.sec.gov/Archives/edgar/data/1439222/000143922226000131/agio-20260930.htm"
+    ],
+    "RHLD": [
+      "Husky 거래 이후 연결 매출이 확대됐습니다. 지주사 자체는 GPGI와 Husky에서 관리 수수료를 받습니다.",
+      "추가 사업을 관리할 때 수수료가 늘어나는 구조라면 관리 대상 확대가 수익원이 됩니다.",
+      "인수 규모보다 기존 관리 계약을 유지하면서 새 계약을 확보하는 비용이 경쟁력을 가릅니다.",
+      "연결 매출과 지주사에 귀속되는 관리 수수료를 구분하고, 수수료 증가가 본사 비용 증가를 넘는지 보세요.",
+      "https://www.sec.gov/Archives/edgar/data/2039497/000110465926123904/rhld-20260930x10q.htm"
+    ],
+    "EROC": [
+      "데이터센터 등에 분산형 전력 설비를 공급합니다. 대형 고객 발전기 프로젝트가 제품 매출을 끌어올렸습니다.",
+      "전력망 연결을 기다리는 고객은 가동을 앞당기기 위해 임시 전원에 비용을 지불할 수 있습니다.",
+      "대체 전원과 비교해 설치 기간과 전력 공급 신뢰성이 유리해야 후속 운영 계약도 따낼 수 있습니다.",
+      "대형 프로젝트 종료 후 신규 수주와 운영 서비스 매출이 줄면 일시적인 설비 판매일 가능성이 있습니다.",
+      "https://www.sec.gov/Archives/edgar/data/2110029/000119312526458698/eroc-20260930.htm"
+    ],
+    "SITM": [
+      "AI·데이터센터용 타이밍 부품 수요가 늘었고, 인수한 사업의 제품 매출 8,630만 달러도 더해졌습니다.",
+      "고속 전송 장비가 늘면서 정밀한 시간 동기화 수요가 증가하면 부품 공급사가 수혜를 볼 수 있습니다.",
+      "대체 부품과 비교한 안정성과 고객 설계 채택이 다음 세대 제품까지 이어져야 교체 비용이 생깁니다.",
+      "인수분을 뺀 매출과 제품 구성, 매출총이익률을 함께 보세요. 판매 단가가 떨어지면 경쟁우위를 다시 점검해야 합니다.",
+      "https://www.sec.gov/Archives/edgar/data/1451809/000145180926000077/sitm-20260930.htm"
+    ],
+    "URGN": [
+      "Jelmyto와 Zusduri 판매가 매출을 만듭니다. 매출 인식은 주로 두 거래처와의 계약을 통해 이뤄집니다.",
+      "의료기관이 치료를 도입한 뒤 실제 환자에게 계속 사용해야 유통사 주문이 반복됩니다.",
+      "다른 치료 방식과 비교한 의료진의 도입 부담과 반복 사용 여부가 중요합니다.",
+      "유통사 주문과 실제 사용량이 벌어지는지, 매출 연동 지급 의무를 제하고 현금이 얼마나 남는지 확인하세요.",
+      "https://www.sec.gov/Archives/edgar/data/1668243/000143774926034780/urgn20260930_10q.htm"
+    ],
+    "SUN": [
+      "연료 유통과 정제 사업을 운영합니다. Parkland 인수로 정제 부문 이익과 운영비가 함께 늘었습니다.",
+      "공급망 통합으로 운송비를 낮추면 연료 판매량이 정체돼도 이익이 늘 수 있습니다.",
+      "유통망 밀도가 낮은 경쟁사보다 물류비와 재고 부담을 줄일 수 있는지 확인해야 합니다.",
+      "인수 효과를 제외한 판매량과 단위당 마진이 약해지고 이자 부담이 커지는지 확인하세요.",
+      "https://www.sec.gov/Archives/edgar/data/1552275/000155227526000096/sun-20260930.htm"
+    ],
+    "SUNC": [
+      "Sunoco의 Class D 지분을 보유하고 Sunoco를 연결합니다. SUN과 동일한 사업 실적이 나타날 수 있습니다.",
+      "연료 유통 사업이 성장해도 지분 구조에 따라 최종적으로 받는 현금이 달라집니다.",
+      "SUN과 별도 경쟁사로 비교하면 같은 사업을 두 번 셉니다. 두 증권의 분배 권리와 비용을 비교하세요.",
+      "연결 매출 증가가 지분에 귀속되는 현금 분배 증가로 이어지지 않으면 가설을 재검토하세요.",
+      "https://www.sec.gov/Archives/edgar/data/2089661/000208966126000080/sunc-20260930.htm"
+    ]
+  };
+  // 업종별 검토 가설. 개별 기업의 사실로 취급하지 않는다.
+  const industryChecks = [
+    [/^283/,'제약·바이오','보험 적용과 실제 처방이 제품 판매로 얼마나 이어지나요?','경쟁 치료제 대비 환자 유지율과 판매 파트너의 협상력을 비교하세요.','기술료가 사라진 뒤에도 제품 판매와 로열티가 연구비를 감당하는지 보세요.'],
+    [/^737/,'소프트웨어·정보서비스','신규 계약이 유료 사용량과 재계약으로 이어지나요?','경쟁 제품으로 이전하는 비용과 기존 고객의 추가 구매를 비교하세요.','할인과 구축 용역을 제외하면 반복 매출이 둔화하는지 보세요.'],
+    [/^3674/,'반도체','최종 고객의 설계 채택이 양산 주문으로 이어지나요?','같은 성능에서 전력 소모, 수율, 납기와 인증 기간을 비교하세요.','고객 재고 축적이나 인수 효과가 빠져도 판매량과 마진이 유지되는지 보세요.'],
+    [/^38/,'정밀·의료기기','장비 보급이 소모품과 유지보수 주문을 만드나요?','도입 후 다른 장비로 교체할 때 드는 교육·인증 비용을 비교하세요.','설치 대수만 늘고 가동률과 소모품 주문이 줄면 가설이 약해집니다.'],
+    [/^(35|36|37|34)/,'기계·전자·운송장비','고객의 증설 계획이 실제 발주와 인도로 이어지나요?','납기와 불량률, 유지보수망에서 경쟁사보다 유리한지 확인하세요.','수주 취소와 재고 증가가 함께 나타나는지 보세요.'],
+    [/^(10|12|13|14|29|33)/,'자원·에너지·소재','가격 상승과 실제 판매량 증가를 분리해 보세요.','생산 원가와 운송비를 같은 단위로 환산해 경쟁사와 비교하세요.','가격 하락기에도 유지 투자비를 제하고 현금이 남는지 보세요.'],
+    [/^28/,'화학','고객 생산량이 늘 때 같은 소재를 다시 구매하나요?','대체 소재의 인증 기간과 원료 가격 전가 능력을 비교하세요.','원료 가격이 오를 때 단위당 이익이 줄어드는지 확인하세요.'],
+    [/^(49|48|4[0-7])/,'통신·운송·기반시설','시설을 먼저 확보하면 장기 계약을 따낼 수 있나요?','경쟁망 대비 연결 비용과 가동률을 비교하세요.','증설 비용과 이자가 계약 수익보다 빠르게 늘어나는지 확인하세요.'],
+    [/^(65|6798)/,'부동산','새로운 공간 수요가 임대료 인상으로 이어지나요?','같은 지역의 경쟁 자산과 공실률과 갱신 조건을 비교하세요.','신규 매입을 제외한 임대수익과 차환 비용을 대조하세요.'],
+    [/^(60|61|62|63|64|67)/,'금융·보험·지주','고객 자산이나 거래가 늘면서 수수료 또는 이자 수익이 커지나요?','고객 확보 비용과 조달 비용, 위험 부담의 차이를 확인하세요.','일회성 처분이익과 금리 효과를 제외하고 손실 부담까지 점검하세요.'],
+    [/^(50|51|52|53|54|55|56|57|58|59|20|23)/,'소비재·유통','가격 인상과 실제 구매 빈도 변화를 구분하세요.','유사 브랜드보다 할인 없이 재구매가 일어나는지 확인하세요.','출점 효과를 제외한 판매량과 재고 회전이 낮아지는지 보세요.'],
+    [/^80/,'의료서비스','환자 수와 보험 보상 단가 중 어느 쪽이 성장을 이끌었나요?','같은 지역에서 의료진 유지와 시설 활용도를 비교하세요.','인건비 증가가 환자당 수익 증가를 앞지르는지 보세요.'],
+    [/^(7|8)/,'서비스','신규 수주가 반복 계약으로 이어지나요?','고객당 투입 인력과 갱신율에서 차이가 있는지 보세요.','인력을 늘린 만큼만 매출이 늘면 규모의 이점을 재검토하세요.']
+  ];
+  function businessButton(t) {
+    return '<button type="button" class="btn small" data-business="'+esc(t)+'">사업·경쟁력 분석</button>';
+  }
+  function businessIntro(t) {
+    return filingNotes[t]?.[0] || DATA.stocks[t]?.profile?.one_liner?.text || '';
+  }
+  function industryFor(r) {
+    const sic=discover.data?.sic?.[r.cik];
+    return sic && industryChecks.find(a=>a[0].test(sic));
+  }
+  function businessCard(t,r) {
+    const text=businessIntro(t), rule=r && industryFor(r);
+    if (!text && rule) return '<div class="business-intro"><small>'+esc(rule[1])+' · 업종 질문</small><p>'+esc(rule[2])+'</p>'+businessButton(t)+'</div>';
+    return '<div class="business-intro">'+(text?'<small>'+(filingNotes[t]?'공시 검토 · 2026년 3분기':'회사 소개')+'</small><p>'+esc(text)+'</p>':'')+businessButton(t)+'</div>';
+  }
+  function businessContent(t) {
+    const note=filingNotes[t], profile=DATA.stocks[t]?.profile;
+    const data=discover.data, row=data?.rows.find(r=>r.t===t);
+    const sic=data?.sic?.[row?.cik], check=sic && industryChecks.find(a=>a[0].test(sic));
+    const flow=catalystRule(t);
+    const title=row?.name || DATA.stocks[t]?.name || '';
+    const section=(label,body)=>'<section><strong>'+esc(label)+'</strong><p>'+esc(body)+'</p></section>';
+    let html='<p>'+esc(title)+'</p>';
+    if (note) {
+      html+='<div class="research-review">공시 검토 · 2026년 3분기<p>'+esc(note[0])+'</p><a href="'+esc(note[4])+'" target="_blank" rel="noopener">10-Q 원문 ↗</a></div>'+
+        '<h3>분석 가설</h3>'+section('산업 수요가 매출로 이어지는 경로',note[1])+section('경쟁력이 생기는 조건',note[2])+section('가설을 다시 볼 신호',note[3]);
+    } else if (profile) {
+      html+=profileBox(DATA.stocks[t]);
+    } else {
+      html+='<p class="research-review">기업별 공시 해설 미작성 · 아래 질문으로 원문에서 사업 구조를 확인하세요.</p>';
+    }
+    if (!note && flow[0]) {
+      html+=section('산업 가설 · 비용을 지불하는 쪽',flow[0]+' · '+flow[1])+section('유리한 조건',flow[2])+section('반론과 확인 지표',flow[3]+' '+flow[4]);
+    } else if (!note && check) {
+      html+=section(check[1]+' · 수요 확인',check[2])+section('경쟁사와 비교할 질문',check[3])+section('반론 점검',check[4]);
+    } else if (!note) {
+      html+=section('사업 구조 점검','누가 어떤 문제를 해결하려고 비용을 지불하나요? 고객이 대체재로 바꾸기 어렵다는 근거가 있나요? 다음 보고서에서 재계약과 현금 회수를 확인하세요.');
+    }
+    if (sic) {
+      const peers=data.rows.filter(x=>x.cik!==row.cik && data.sic[x.cik]===sic && x.tag!=='partial' && x.tag===row.tag && Math.abs(Date.parse(x.end)-Date.parse(row.end))<=31*86400000);
+      const med=scanMedian(peers.map(x=>x.growth));
+      const near=peers.sort((a,b)=>Math.abs(a.sales-row.sales)-Math.abs(b.sales-row.sales)).slice(0,3);
+      html+=section('비교 후보 · SEC 업종 '+sic+' ('+data.sicQuarter+')',med==null?'같은 매출 항목으로 비교할 기업이 3곳 미만입니다.':peers.length+'곳의 성장률 중앙값 '+signed(med,2,'%')+' · '+t+' '+signed(row.growth,2,'%')+
+        '. 분기 매출 규모가 가까운 기업은 '+near.map(x=>x.t+' '+x.name).join(', ')+'. 실제 경쟁 관계는 제품과 고객이 겹치는지 확인하세요.');
+    }
+    if (row) {
+      const tag={combined:'준비금 수익 포함',partial:'일부 매출 · 총수익 비교 보류',Revenues:'Revenues',RevenueFromContractWithCustomerExcludingAssessedTax:'고객과의 계약 매출'}[row.tag] || '항목 미확인';
+      html+=section(row.end+' · 비교 항목',tag+' · 전년 동기 '+money(row.base,'USD')+' → '+money(row.sales,'USD'));
+    }
+    if (/^[A-Z0-9.-]+$/.test(t) && !t.endsWith('.KS')) {
+      const url='https://www.sec.gov/edgar/browse/?CIK='+encodeURIComponent(row?.cik || t);
+      html+='<p><a href="'+url+'" rel="noopener" target="_blank">SEC 연간·분기보고서 열기 ↗</a></p>';
+    }
+    return html+'<p>맹점 점검 · 업종 분류와 한 분기 성장률만으로 경쟁우위를 판단하기 어렵습니다. 고객의 대안과 반복 구매를 확인하세요.</p>';
+  }
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-business]');
+    if (!b) return;
+    const t=b.dataset.business || $('pick45').value;
+    const d=document.createElement('dialog');
+    d.className='research9 business11';
+    d.setAttribute('aria-label',t+' 사업과 경쟁력');
+    d.innerHTML='<div class="sc-head"><h2>'+esc(t)+' · 사업과 경쟁력</h2><button class="btn small">닫기</button></div><div class="business-body">'+businessContent(t)+'</div>';
+    d.querySelector('button').onclick=()=>d.close();
+    d.onclose=()=>d.remove();
+    document.body.appendChild(d);
+    d.showModal();
+    if (!discover.data && !discover.loading) loadDiscovery().then(()=>{
+      if (d.open && discover.data) {
+        const top=d.scrollTop;
+        const extra=businessContent(t);
+        if (d.querySelector('.business-body')) d.querySelector('.business-body').innerHTML=extra;
+        d.scrollTop=top;
+      }
+    });
+  });
+
+  const discover = {active:false, data:null, loading:false, error:false, scope:'new', signal:'both', industry:'all', base:'large', query:'', limit:12};
   async function loadDiscovery() {
     if (discover.data || discover.loading) return;
     discover.loading=true;
@@ -2765,11 +2944,11 @@
     finally { discover.loading=false; if (discover.active) drawScan(); }
   }
   function signals(r) {
-    const accel=r.prior!=null && r.growth>=10 && Math.round(100*(r.growth-r.prior))>=500;
+    const accel=r.tag!=='partial' && r.prior!=null && r.growth>=10 && Math.round(100*(r.growth-r.prior))>=500;
     const turn=r.old<0 && r.op>0;
     const narrow=r.old<0 && r.op<0 && r.op>r.old;
     const improve=r.old!=null && r.op!=null && r.op>r.old;
-    return {accel,turn,narrow,both:accel && improve,all:true};
+    return {review:!!filingNotes[r.t],accel,turn,narrow,both:accel && improve,all:true};
   }
   function discoveryResults() {
     const d=discover, saved=scanSaved(), query=d.query.trim().toUpperCase();
@@ -2780,6 +2959,7 @@
     const rows=d.data.rows.filter(r=>
       (d.scope!=='new' || (!index.has(r.cik) && !DATA.stocks[r.t])) &&
       (d.scope!=='saved' || saved.includes(r.t)) &&
+      (d.industry==='all' || industryFor(r)?.[1]===d.industry) &&
       (d.base==='all' || r.base>=10000000) && signals(r)[d.signal] &&
       (!query || (r.t+' '+r.name).toUpperCase().includes(query))
     ).sort((a,b)=>b.growth-a.growth || a.t.localeCompare(b.t));
@@ -2789,11 +2969,11 @@
       const url='https://www.sec.gov/Archives/edgar/data/'+Number(r.cik)+'/'+encodeURIComponent(r.acc.replace(/-/g,''))+'/'+encodeURIComponent(r.acc)+'-index.html';
       return '<article class="op-item"><div class="card-head"><h3>'+esc(r.t)+' <small>'+esc(r.exchange)+'</small></h3>'+
         '<button class="btn small" data-discover-save="'+esc(r.t)+'" aria-pressed="'+keep+'">'+(keep?'★ 보관 중':'☆ 보관')+'</button></div>'+
-        '<b>'+esc(r.name)+'</b><p>'+(flags.accel?pill('성장 가속','good',true):'')+
+        '<b>'+esc(r.name)+'</b>'+businessCard(r.t,r)+'<p>'+(flags.accel?pill('성장 가속','good',true):'')+
         (flags.turn?pill('흑자 전환','good',true):flags.narrow?pill('적자 축소','warn',true):r.op<0?pill('영업 적자','warn',true):'')+
         (r.base<10000000?pill('낮은 비교 기준','warn',true):'')+'</p>'+
-        '<p>매출 성장률 · 전년 동기 대비<br><b>'+(r.prior==null?'자료 없음':signed(r.prior,2,'%'))+' → '+signed(r.growth,2,'%')+'</b></p>'+
-        '<p>매출 '+cash(r.base)+' → '+cash(r.sales)+'<br>영업이익 '+cash(r.old)+' → '+cash(r.op)+'</p>'+
+        '<p>'+(r.tag==='partial'?'일부 매출':r.tag==='combined'?'준비금 포함 총수익':'매출')+' 성장률 · 전년 동기 대비<br><b>'+(r.prior==null?'자료 없음':signed(r.prior,2,'%'))+' → '+signed(r.growth,2,'%')+'</b></p>'+
+        '<p>'+(r.tag==='combined'?'총수익 ':r.tag==='partial'?'일부 매출 ':'매출 ')+cash(r.base)+' → '+cash(r.sales)+'<br>영업이익 '+cash(r.old)+' → '+cash(r.op)+'</p>'+
         '<small>전년 동기 → '+esc(r.end)+' 종료 분기</small><p>'+
         (r.op<0?'적자가 지속될 때 현금은 얼마나 버틸 수 있나요?':'인수나 일회성 매출을 제외해도 성장이 이어지나요?')+'</p>'+
         '<a target="_blank" rel="noopener noreferrer" href="'+url+'">SEC 공시 확인 ↗</a></article>';
@@ -2810,9 +2990,10 @@
         '<option value="'+k+'"'+(d[key]===k?' selected':'')+'>'+v+'</option>').join('')+'</select></label>';
     }
     return '<h2>숨은 기회 · 미국 상장사</h2><p>'+esc(data.quarter)+' · SEC 수집 '+esc(data.fetched)+' · '+fmt(data.listed,0)+'곳 중 매출 비교 가능 '+fmt(data.rows.length,0)+'곳</p>'+
-      '<div class="scan-question">매출 성장이 빨라지고 영업이익도 개선됐나요? 지수 밖 기업부터 살펴보세요. 시장 관심도와 저평가 여부는 별도 확인이 필요합니다.</div>'+
+      '<div class="scan-question">매출 성장이 빨라지고 영업이익도 개선됐나요? 지수 밖 기업부터 살펴보세요. 공시 해설과 업종별 질문을 구분합니다. 시장 관심도와 저평가 여부는 별도 확인이 필요합니다.</div>'+
       '<div class="scan-filters discover-filters">'+select('scope','범위',{new:'S&P 500·관심 종목 제외',all:'전체 비교 기업',saved:'보관한 기업'})+
-      select('signal','실적 신호',{both:'성장 가속 + 영업이익 개선',accel:'성장 가속',turn:'흑자 전환',narrow:'적자 축소',all:'전체 신호'})+
+      select('industry','산업별 질문',Object.fromEntries([['all','전체 산업'],...industryChecks.map(a=>[a[1],a[1]])]))+
+      select('signal','검토 조건',{both:'성장 가속 + 영업이익 개선',review:'공시 해설 있는 기업',accel:'성장 가속',turn:'흑자 전환',narrow:'적자 축소',all:'전체 신호'})+
       select('base','전년 동기 매출',{large:'1천만 달러 이상',all:'작은 매출 포함'})+
       '<label>결과 내 검색<input id="discover-query" type="search" placeholder="티커 또는 기업명" value="'+esc(d.query)+'"></label></div>'+
       '<details class="scan-help"><summary>선별 기준과 맹점</summary><p>성장 가속은 분기 매출이 전년 동기보다 10% 이상 늘고, 이 성장률이 직전 분기보다 5%p 이상 높아진 경우입니다. 영업이익은 전년 동기와 비교합니다. 필터는 보관함에도 적용됩니다.</p>'+
