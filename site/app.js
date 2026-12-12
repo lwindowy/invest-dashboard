@@ -1693,13 +1693,13 @@
       (narrow ? '. 휴대폰에서는 옆으로 밀어서 봅니다.' : '') + '</p>';
   }
   function loadMap() {
-    if (!$('smap') || smapLoading) return;
-    if (SMAP) { $('smap').innerHTML = smapBody(); return; }
+    if ((!$('smap') && !(scan.active && $('scan-panel'))) || smapLoading) return;
+    if (SMAP) { if ($('smap')) $('smap').innerHTML = smapBody(); return; }
     smapLoading = true;
     fetch('data/map.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) { SMAP = j; if ($('smap')) $('smap').innerHTML = smapBody(); })
-      .catch(function (e) { smapErr = e.message; if ($('smap')) $('smap').innerHTML = '<h2>S&amp;P 500 지도</h2><p class="empty">지도를 불러오지 못했습니다 (' + esc(e.message) + ').</p>'; })
+      .then(function (j) { SMAP = j; smapErr=null; drawScan(); if ($('smap')) $('smap').innerHTML = smapBody(); })
+      .catch(function (e) { smapErr = e.message; drawScan(); if ($('smap')) $('smap').innerHTML = '<h2>S&amp;P 500 지도</h2><p class="empty">지도를 불러오지 못했습니다 (' + esc(e.message) + ').</p>'; })
       .then(function () { smapLoading = false; });
   }
   document.addEventListener('click', function (ev) {
@@ -2398,7 +2398,314 @@
       '<p class="src">출처 · Yahoo Finance 및 산업 탭 구성 종목. 업종 대비는 3개월 수익률에서 같은 줄의 종목 단순 평균을 뺀 값입니다. 유효한 종목이 2개 미만이면 표시하지 않습니다. 매출 성장은 최근 분기 전년 대비입니다. 선행 PER은 같은 세부 업종에서 본인을 뺀 3곳 이상의 양수 값으로 중앙값을 구합니다. 이전 값은 비교와 추가 조건에서 제외합니다. 낮은 배수에는 성장 기대 차이도 반영됩니다. 기간과 위험 기준은 스크리너와 같습니다.</p>' +
       '<p class="hint">맹점 점검 · 가격 부진은 이익 악화나 높은 기대를 반영할 수도 있습니다. 시장 관심도와 선반영 비율은 이 자료만으로 알 수 없습니다.</p></section>';
   }
-  SECTIONS.opportunities = function () { return '<div id="opportunities">' + opportunities() + '</div>'; };
+  var scanNames = {
+    "Advertising": "광고",
+    "Aerospace & Defense": "항공우주·방산",
+    "Agricultural & Farm Machinery": "농기계",
+    "Agricultural Products & Services": "농산물·농업 서비스",
+    "Air Freight & Logistics": "항공 화물·물류",
+    "Apparel Retail": "의류 소매",
+    "Apparel, Accessories & Luxury Goods": "의류·액세서리·명품",
+    "Application Software": "응용 소프트웨어",
+    "Asset Management & Custody Banks": "자산운용·수탁",
+    "Automobile Manufacturers": "자동차 제조",
+    "Automotive Parts & Equipment": "자동차 부품",
+    "Automotive Retail": "자동차 유통",
+    "Biotechnology": "바이오테크",
+    "Broadcasting": "방송",
+    "Broadline Retail": "종합 소매",
+    "Building Products": "건축 제품",
+    "Cable & Satellite": "케이블·위성",
+    "Cargo Ground Transportation": "육상 화물",
+    "Casinos & Gaming": "카지노·게임",
+    "Commercial & Residential Mortgage Finance": "상업·주택 담보금융",
+    "Commodity Chemicals": "기초 화학",
+    "Communications Equipment": "통신 장비",
+    "Computer & Electronics Retail": "컴퓨터·전자 소매",
+    "Construction & Engineering": "건설·엔지니어링",
+    "Construction Machinery & Heavy Transportation Equipment": "건설기계·대형 운송 장비",
+    "Construction Materials": "건설 자재",
+    "Consumer Electronics": "소비자 전자제품",
+    "Consumer Finance": "소비자 금융",
+    "Consumer Staples Merchandise Retail": "필수소비재 소매",
+    "Copper": "구리",
+    "Data Center REITs": "데이터센터 리츠",
+    "Data Processing & Outsourced Services": "데이터 처리·업무 위탁",
+    "Distillers & Vintners": "증류주·와인",
+    "Distributors": "유통",
+    "Diversified Banks": "종합 은행",
+    "Diversified Support Services": "기업 지원 서비스",
+    "Electric Utilities": "전력 유틸리티",
+    "Electrical Components & Equipment": "전기 부품·장비",
+    "Electronic Components": "전자 부품",
+    "Electronic Equipment & Instruments": "전자 장비·계측기",
+    "Electronic Manufacturing Services": "전자제품 위탁생산",
+    "Environmental & Facilities Services": "환경·시설 관리",
+    "Fertilizers & Agricultural Chemicals": "비료·농업용 화학",
+    "Financial Exchanges & Data": "거래소·금융 데이터",
+    "Food Distributors": "식품 유통",
+    "Food Retail": "식품 소매",
+    "Footwear": "신발",
+    "Gas Utilities": "가스 유틸리티",
+    "Gold": "금",
+    "Health Care Distributors": "의약품·의료 유통",
+    "Health Care Equipment": "의료기기",
+    "Health Care Facilities": "의료 시설",
+    "Health Care REITs": "헬스케어 리츠",
+    "Health Care Services": "의료 서비스",
+    "Health Care Supplies": "의료 소모품",
+    "Health Care Technology": "의료 정보기술",
+    "Heavy Electrical Equipment": "중전기기",
+    "Home Improvement Retail": "주택 개량 소매",
+    "Homebuilding": "주택 건설",
+    "Homefurnishing Retail": "가구·인테리어 소매",
+    "Hotel & Resort REITs": "호텔·리조트 리츠",
+    "Hotels, Resorts & Cruise Lines": "호텔·리조트·크루즈",
+    "Household Appliances": "가전",
+    "Household Products": "생활용품",
+    "Human Resource & Employment Services": "인력·고용 서비스",
+    "IT Consulting & Other Services": "IT 컨설팅",
+    "Independent Power Producers & Energy Traders": "독립 발전·에너지 거래",
+    "Industrial Conglomerates": "복합 산업",
+    "Industrial Gases": "산업용 가스",
+    "Industrial Machinery & Supplies & Components": "산업기계·부품",
+    "Industrial REITs": "산업용 리츠",
+    "Insurance Brokers": "보험 중개",
+    "Integrated Oil & Gas": "종합 석유·가스",
+    "Integrated Telecommunication Services": "종합 통신",
+    "Interactive Home Entertainment": "인터랙티브 엔터테인먼트",
+    "Interactive Media & Services": "인터랙티브 미디어",
+    "Internet Services & Infrastructure": "인터넷 서비스·인프라",
+    "Investment Banking & Brokerage": "투자은행·증권",
+    "Leisure Products": "레저용품",
+    "Life & Health Insurance": "생명·건강보험",
+    "Life Sciences Tools & Services": "생명과학 장비·서비스",
+    "Managed Health Care": "관리형 의료보험",
+    "Metal, Glass & Plastic Containers": "금속·유리·플라스틱 용기",
+    "Movies & Entertainment": "영화·엔터테인먼트",
+    "Multi-Family Residential REITs": "공동주택 리츠",
+    "Multi-Sector Holdings": "복합 지주사",
+    "Multi-Utilities": "복합 유틸리티",
+    "Multi-line Insurance": "종합 보험",
+    "Office REITs": "오피스 리츠",
+    "Oil & Gas Equipment & Services": "석유·가스 장비·서비스",
+    "Oil & Gas Exploration & Production": "석유·가스 탐사·생산",
+    "Oil & Gas Refining & Marketing": "정유·마케팅",
+    "Oil & Gas Storage & Transportation": "석유·가스 저장·운송",
+    "Other Specialized REITs": "기타 특수 리츠",
+    "Other Specialty Retail": "기타 전문 소매",
+    "Packaged Foods & Meats": "포장식품·육류",
+    "Paper & Plastic Packaging Products & Materials": "종이·플라스틱 포장재",
+    "Passenger Airlines": "여객 항공",
+    "Passenger Ground Transportation": "육상 여객",
+    "Personal Care Products": "개인용품",
+    "Pharmaceuticals": "제약",
+    "Property & Casualty Insurance": "손해보험",
+    "Publishing": "출판",
+    "Rail Transportation": "철도 운송",
+    "Real Estate Services": "부동산 서비스",
+    "Regional Banks": "지역 은행",
+    "Reinsurance": "재보험",
+    "Research & Consulting Services": "리서치·컨설팅",
+    "Restaurants": "외식",
+    "Retail REITs": "소매 리츠",
+    "Self-Storage REITs": "개인 창고 리츠",
+    "Semiconductor Materials & Equipment": "반도체 소재·장비",
+    "Semiconductors": "반도체",
+    "Single-Family Residential REITs": "단독주택 리츠",
+    "Soft Drinks & Non-alcoholic Beverages": "청량음료·비알코올 음료",
+    "Specialized Consumer Services": "전문 소비자 서비스",
+    "Specialty Chemicals": "특수 화학",
+    "Steel": "철강",
+    "Systems Software": "시스템 소프트웨어",
+    "Technology Distributors": "IT 유통",
+    "Technology Hardware, Storage & Peripherals": "IT 하드웨어·저장장치",
+    "Telecom Tower REITs": "통신탑 리츠",
+    "Timber REITs": "삼림 리츠",
+    "Tobacco": "담배",
+    "Trading Companies & Distributors": "무역·산업 유통",
+    "Transaction & Payment Processing Services": "결제 처리",
+    "Water Utilities": "수도 유틸리티",
+    "Wireless Telecommunication Services": "무선 통신"
+  };
+  // 공급망별 검토 가설. 업종으로 실제 고객 관계를 추정하지 않는다.
+  var scanThemes = [
+    ['전체 산업',[], '업종 전체가 오르는지, 일부 기업만 오르는지 비교하세요. 개별 계약과 고객별 매출은 별도 확인이 필요합니다.'],
+    ['전력망 증설', ['Heavy Electrical Equipment','Electrical Components & Equipment','Construction & Engineering','Copper','Electric Utilities','Multi-Utilities'], '전력회사가 송배전망에 투자하면 변압기·배선·시공 발주가 뒤따를까요? 수주 잔고와 납기, 원재료비 전가 여부를 확인하세요.'],
+    ['데이터센터 인프라',['Data Center REITs','Building Products','Electronic Components','Communications Equipment','Independent Power Producers & Energy Traders','Industrial Machinery & Supplies & Components'], '서버가 늘 때 냉각·통신·공간 비용도 늘어날까요? 데이터센터 관련 매출 비중과 계약 취소 조항을 확인하세요.'],
+    ['신약 개발·생산',['Life Sciences Tools & Services','Health Care Supplies','Health Care Distributors','Industrial Gases','Specialty Chemicals','Metal, Glass & Plastic Containers'], '제약사의 임상·생산 확대가 분석 장비, 시약, 용기 주문으로 이어질까요? 의약품 부문 매출과 반복 소모품 주문을 확인하세요.'],
+    ['고령화·의료 수요',['Health Care Equipment','Health Care Services','Health Care REITs','Health Care Facilities','Health Care Technology','Managed Health Care'], '진료량 증가가 의료 공급사 매출과 보험자 비용에 미치는 영향은 다릅니다. 수가, 가동률과 인건비를 함께 보세요.'],
+    ['공장 자동화',['Electronic Equipment & Instruments','Industrial Machinery & Supplies & Components','Electrical Components & Equipment','Industrial Conglomerates','Electronic Manufacturing Services','IT Consulting & Other Services'], '제조사의 인건비 절감 투자가 센서·제어 장치 주문으로 이어질까요? 신규 주문과 고객의 투자 회수 기간을 확인하세요.'],
+    ['물·환경 관리',['Water Utilities','Environmental & Facilities Services','Specialty Chemicals','Construction & Engineering','Industrial Machinery & Supplies & Components'], '수처리 수요가 늘 때 누가 설비와 유지비를 부담할까요? 관련 사업 비중, 장기 계약과 요금 인상 허용 여부를 살펴보세요.'],
+    ['공급망 재편',['Air Freight & Logistics','Rail Transportation','Cargo Ground Transportation','Industrial REITs','Trading Companies & Distributors','Construction Materials'], '생산 거점이 바뀌면 어떤 물류 경로와 창고가 필요해질까요? 물동량, 임대율과 운임 변화를 비교하세요.']
+  ];
+  var scan={active:false,theme:0,sector:'',industry:'',mode:'all',sort:'month',scope:'new',q:'',limit:12};
+  function scanMedian(a) {
+    var b=a.filter(Number.isFinite).sort(function (x,y) {return x-y;}), n=b.length, mid=Math.floor(n/2);
+    return n<3?null:n%2?b[mid]:(b[mid-1]+b[mid])/2;
+  }
+  function scanPool(map, data, scr) {
+    var known=new Set(Object.keys(data.stocks || {})), groups=(data.industry || {}).groups || {}, sectors=new Map(), finance=new Map();
+    Object.keys(groups).forEach(function (g) {groups[g].rows.forEach(function (row) {
+      row.members.forEach(function (m) {known.add(m.symbol);});
+    });});
+    if (known.has('GOOGL')) known.add('GOOG');
+    if (known.has('GOOG')) known.add('GOOGL');
+    ((scr || {}).rows || []).forEach(function (r) {if (!r.stale) finance.set(r.ticker,r);});
+    var ix={}; map.fields.forEach(function (k,i) {ix[k]=i;});
+    var rows=map.rows.map(function (a) {
+      var t=a[ix.t], i=a[ix.i], s=a[ix.s], r=finance.get(t);
+      var x={t:t,n:a[ix.n],i:i,s:s,cap:a[ix.cap],w:a[ix.w1],m:a[ix.m1],y:a[ix.ytd],known:known.has(t),r:r};
+      if (!sectors.has(i)) sectors.set(i,[]);
+      sectors.get(i).push(x);
+      return x;
+    });
+    sectors.forEach(function (members) {
+      var months=members.map(function (x) {return x.m;}).filter(Number.isFinite);
+      var med=scanMedian(months), weekly=scanMedian(members.map(function (x) {return x.w;}));
+      var up=months.filter(function (v) {return v>0;}).length;
+      members.forEach(function (x) {
+        x.med=med; x.weekly=weekly; x.count=months.length; x.up=up;
+        x.broad=med!==null && med>0 && up/months.length>=0.6;
+        x.gap=med!==null && Number.isFinite(x.m)?Math.round((x.m-med)*100)/100:null;
+        x.rebound=x.gap!==null && x.gap<0 && weekly!==null && Number.isFinite(x.w) && x.w>0 && x.w>weekly;
+        x.profit=!!(x.r && x.r.rev_growth>0 && x.r.op_margin>0 && x.r.fcf_yield>0);
+      });
+    });
+    return rows;
+  }
+  function scanMatches(rows,f,saved) {
+    var theme=scanThemes[f.theme], term=f.q.trim().toLowerCase();
+    var hit=rows.filter(function (x) {
+      return (!theme[1].length || theme[1].includes(x.i)) && (!f.sector || x.s===f.sector) && (!f.industry || x.i===f.industry) &&
+        (f.scope==='all' || (f.scope==='saved'?saved.includes(x.t):!x.known)) &&
+        (f.mode==='all' || (f.mode==='broad'?x.broad:f.mode==='rebound'?x.rebound:x.profit)) &&
+        (!term || [x.t,x.n,x.i,scanNames[x.i],x.s,SECTOR_KO[x.s]].join(' ').toLowerCase().includes(term));
+    });
+    var field={month:'m',week:'w',relative:'gap',small:'cap',year:'y'}[f.sort];
+    hit.sort(function (a,b) {
+      var x=a[field],y=b[field];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return Number(!Number.isFinite(x))-Number(!Number.isFinite(y));
+      return (f.sort==='small'?x-y:y-x) || a.t.localeCompare(b.t);
+    });
+    return hit;
+  }
+  function scanSaved() {
+    try {var a=JSON.parse(store.get('scanSaved.v1','[]'));return Array.isArray(a)?a:[];} catch (err) {return [];}
+  }
+  function scanResults(pool) {
+    var saved=scanSaved(), hit=scanMatches(pool,scan,saved);
+    var coverage=scanMatches(pool,Object.assign({},scan,{mode:'all'}),saved);
+    var covered=coverage.filter(function (x) {return x.r && [x.r.rev_growth,x.r.op_margin,x.r.fcf_yield].every(Number.isFinite);}).length;
+    function pct(v,u) {return Number.isFinite(v)?signed(v,1,u || '%'):'–';}
+    var csv=hit.length?csvBtn('scan8',['티커','기업','분야','업종','시총 USD','1주 %','1개월 %','연초 %','업종 중앙값 %','업종 대비 %p','업종 상승 수','업종 표본 수','주가 기준일'],
+      hit.map(function (x) {return [x.t,x.n,SECTOR_KO[x.s] || x.s,scanNames[x.i] || x.i,x.cap,x.w,x.m,x.y,x.med,x.gap,x.up,x.count,SMAP.asof];}),'industry_scan'):'';
+    var cards=hit.slice(0,scan.limit).map(function (x) {
+      var savedNow=saved.includes(x.t);
+      var link=DATA.stocks[x.t]?'#stocks/'+encodeURIComponent(x.t):'https://finance.yahoo.com/quote/'+encodeURIComponent(x.t);
+      var reasons=[];
+      if (x.broad) reasons.push('업종 동반 상승');
+      if (x.rebound) reasons.push('단기 반등');
+      if (x.profit) reasons.push('매출 증가·영업흑자·FCF 양수');
+      return '<article class="op-item"><div class="op-line"><span>'+esc(SECTOR_KO[x.s] || x.s)+' · '+esc(scanNames[x.i] || x.i)+'</span>'+
+        '<button type="button" class="btn small" data-scan-save="'+esc(x.t)+'" aria-label="'+esc(x.t)+' 후보 보관" aria-pressed="'+savedNow+'">'+(savedNow?'★ 보관 중':'☆ 보관')+'</button></div>'+
+        '<h3><a href="'+link+'"'+(DATA.stocks[x.t]?'':' target="_blank" rel="noopener"')+'>'+esc(x.t)+' · '+esc(x.n)+' ↗</a></h3>'+
+        '<small>시가총액 '+money(x.cap,'USD')+(x.known?' · 기존 목록':'')+'</small>'+
+        '<div class="op-stats">'+[['1주',x.w],['1개월',x.m],['업종 대비',x.gap,'%p'],['연초 이후',x.y]].map(function (v) {
+          return '<div>'+v[0]+'<strong class="'+dir(v[1])+'">'+pct(v[1],v[2])+'</strong></div>';
+        }).join('')+'</div>'+
+        (reasons.length?'<b class="op-tag">'+reasons.join(' · ')+'</b>':'')+
+        '<p>'+(x.med===null?'업종 비교 보류 · 월간 자료 '+x.count+'개':'1개월 업종 중앙값 '+pct(x.med)+' · '+x.count+'개 중 '+x.up+'개 상승')+'</p>'+
+        (x.rebound?'<p>1주 업종 중앙값 '+pct(x.weekly)+'보다 높은 상승률입니다.</p>':'')+
+        (x.r?'<p>매출 성장 '+pct(x.r.rev_growth)+' · 영업이익률 '+pct(x.r.op_margin)+' · FCF 수익률 '+pct(x.r.fcf_yield)+'</p>':'<small>최신 스크리너 재무 자료 없음</small>')+'</article>';
+    }).join('');
+    return '<div class="card-head"><h3>후보 '+hit.length+'개 · 세부 업종 '+new Set(hit.map(function (x) {return x.i;})).size+'개</h3>'+csv+'</div>'+
+      '<p class="hint">선별 기준 적용 전 '+coverage.length+'개 중 재무 세 지표가 있는 기업 '+covered+'개</p>'+
+      '<div class="op-grid">'+(cards || '<p class="empty">조건에 맞는 후보가 없습니다. 검색어나 필터를 바꿔 보세요.</p>')+'</div>'+
+      (hit.length>scan.limit?'<button type="button" class="btn" data-scan-more>다음 '+Math.min(12,hit.length-scan.limit)+'개 보기</button>':'');
+  }
+  function scanSource(pool) {
+    return SMAP.asof+' 종가 · S&P 500 지도 '+pool.length+'개 · GICS 업종 · Yahoo Finance·SEC · 재무 일치 '+pool.filter(function (x){return x.r;}).length+'개'+(SCR?' ('+SCR.fetched+' 수집)':scrErr?' · 스크리너 로딩 실패':' · 재무 로딩 중');
+  }
+  function scanBody() {
+    if (!SMAP) return '<p class="hint">'+(smapErr?'S&P 500 자료를 받지 못했습니다. <button class="btn small" data-scan-retry>다시 받기</button>':'S&P 500 구성 종목을 불러오는 중입니다.')+'</p>';
+    var pool=scanPool(SMAP,DATA,SCR), theme=scanThemes[scan.theme];
+    function pick(k,label,a) {
+      return '<label>'+label+'<select data-scan-field="'+k+'">'+a.map(function (v) {
+        return '<option value="'+esc(v[0])+'"'+(scan[k]===v[0]?' selected':'')+'>'+esc(v[1])+'</option>';
+      }).join('')+'</select></label>';
+    }
+    function names(rows,key,dict) {
+      return Array.from(new Set(rows.map(function (x) {return x[key];}))).map(function (k) {return [k,dict[k] || k];}).sort(function (a,b) {return a[1].localeCompare(b[1],'ko');});
+    }
+    var sub=pool.filter(function (x) {return !theme[1].length || theme[1].includes(x.i);});
+    var industries=sub.filter(function (x) {return !scan.sector || x.s===scan.sector;});
+    return '<div class="card-head"><h2>새 산업·기업 탐색</h2><button class="btn small" data-scan-reset>필터 초기화</button></div>'+
+      '<div class="seg wrap">'+scanThemes.map(function (a,i) {return '<button type="button" class="btn small" data-scan-theme="'+i+'" aria-pressed="'+(scan.theme===i)+'">'+a[0]+'</button>';}).join('')+'</div>'+
+      '<p class="scan-question">'+theme[2]+'</p><div class="scan-filters">'+
+      pick('scope','탐색 범위',[['new','기존 목록 제외'],['all','S&P 500 전체'],['saved','보관한 후보']])+
+      pick('sector','분야',[['','전체 분야']].concat(names(sub,'s',SECTOR_KO)))+
+      pick('industry','세부 업종',[['','전체 업종']].concat(names(industries,'i',scanNames)))+
+      pick('mode','선별 기준',[['all','제한 없음'],['broad','업종 동반 상승'],['rebound','단기 반등'],['profit','매출 증가·흑자·FCF 양수']])+
+      pick('sort','정렬',[['month','1개월 상승률순'],['week','1주 상승률순'],['relative','업종 대비 강한 순'],['small','시가총액 작은 순'],['year','연초 이후 상승률순']])+
+      '<label>검색<input type="search" id="scan-query" placeholder="티커·영문명·한글 업종" value="'+esc(scan.q)+'"></label></div>'+
+      '<details class="scan-help"><summary>선별 기준과 한계</summary><p>기존 목록은 관심 종목과 산업 탭의 구성 종목입니다. 보관은 이 브라우저에서만 유지되며 관심 종목에는 추가되지 않습니다.</p>'+
+      '<p>업종 비교는 필터 적용 전 같은 세부 업종의 유효한 기업이 3개 이상일 때 본인을 포함해 계산합니다. 동반 상승은 1개월 수익률 중앙값이 양수이고 상승 기업 비율이 60% 이상인 경우입니다. 단기 반등은 1개월 수익률이 업종 중앙값 미만이지만 1주 수익률은 양수이고 업종 중앙값보다 높은 경우입니다.</p>'+
+      '<p>재무 필터는 최신 스크리너와 겹치는 종목 중 매출 성장률·영업이익률·FCF 수익률이 모두 양수인 경우입니다. 테마는 검토용 업종 가설이며 실제 납품이나 수혜를 보장하지 않습니다.</p></details>'+
+      '<p class="src" id="scan-source">'+esc(scanSource(pool))+'</p>'+
+      '<div id="scan-status" role="status"></div><div id="scan-results">'+scanResults(pool)+'</div>';
+  }
+  function drawScan() {
+    if ($('scan-panel') && scan.active) $('scan-panel').innerHTML=scanBody();
+  }
+  function scanUpdate() {
+    if ($('scan-results') && SMAP) $('scan-results').innerHTML=scanResults(scanPool(SMAP,DATA,SCR));
+  }
+  function switchScan(on) {
+    scan.active=on;
+    $('scan-panel').hidden=!on;
+    $('opportunities').hidden=on;
+    document.querySelectorAll('[data-scan-view]').forEach(function (b) {b.setAttribute('aria-pressed',String((b.dataset.scanView==='new')===on));});
+    if (on) {drawScan();loadMap();}
+  }
+  document.addEventListener('input',function (ev) {
+    if (ev.target.id!=='scan-query') return;
+    scan.q=ev.target.value;scan.limit=12;scanUpdate();
+  });
+  document.addEventListener('change',function (ev) {
+    var k=ev.target.dataset.scanField;
+    if (!k) return;
+    scan[k]=ev.target.value;scan.limit=12;
+    if (k==='sector') scan.industry='';
+    drawScan();
+    document.querySelector('[data-scan-field="'+k+'"]').focus({preventScroll:true});
+  });
+  document.addEventListener('click',function (ev) {
+    var b=ev.target.closest('[data-scan-view],[data-scan-theme],[data-scan-more],[data-scan-save],[data-scan-reset],[data-scan-retry]');
+    if (!b) return;
+    if (b.dataset.scanView) {switchScan(b.dataset.scanView==='new');return;}
+    if (b.hasAttribute('data-scan-retry')) {smapErr=null;drawScan();loadMap();return;}
+    if (b.hasAttribute('data-scan-more')) {scan.limit+=12;scanUpdate();return;}
+    if (b.dataset.scanSave) {
+      var t=b.dataset.scanSave, a=scanSaved(), adding=!a.includes(t);
+      var raw=JSON.stringify(adding?a.concat(t):a.filter(function (v) {return v!==t;}));
+      store.set('scanSaved.v1',raw);
+      if (store.get('scanSaved.v1','')!==raw) { $('scan-status').textContent='브라우저에 저장할 수 없습니다.';return; }
+      $('scan-status').textContent=t+(adding?' 보관 완료':' 보관 해제');
+      if (scan.scope==='saved') scanUpdate();
+      else {b.setAttribute('aria-pressed',String(adding));b.textContent=adding?'★ 보관 중':'☆ 보관';}
+      return;
+    }
+    if (b.dataset.scanTheme!=null) Object.assign(scan,{theme:Number(b.dataset.scanTheme),sector:'',industry:'',limit:12});
+    else Object.assign(scan,{theme:0,sector:'',industry:'',mode:'all',sort:'month',scope:'new',q:'',limit:12});
+    drawScan();
+  });
+  SECTIONS.opportunities = function () {
+    return '<div class="seg wrap scan-nav"><button type="button" class="btn" data-scan-view="old" aria-pressed="'+!scan.active+'">기존 산업 분석</button>'+
+      '<button type="button" class="btn" data-scan-view="new" aria-pressed="'+scan.active+'">새 후보 탐색 · S&amp;P 500</button></div>'+
+      '<section id="scan-panel" class="card"'+(scan.active?'':' hidden')+'>'+(scan.active?scanBody():'')+'</section>'+
+      '<div id="opportunities"'+(scan.active?' hidden':'')+'>'+opportunities()+'</div>';
+  };
   function refreshOpportunities() {
     if ($('opportunities')) $('opportunities').innerHTML = opportunities();
   }
@@ -2425,8 +2732,8 @@
     scrLoading = true;
     fetch('data/screener.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) { SCR = j; scrErr = null; refreshOpportunities(); if ($('scr')) $('scr').innerHTML = scrBody(); })
-      .catch(function (e) { scrErr = e.message; refreshOpportunities(); if ($('scr')) $('scr').outerHTML = SECTIONS.screener(); })
+      .then(function (j) { SCR = j; scrErr = null; refreshOpportunities(); scanUpdate(); if ($('scan-source')) $('scan-source').textContent=scanSource(scanPool(SMAP,DATA,SCR)); if ($('scr')) $('scr').innerHTML = scrBody(); })
+      .catch(function (e) { scrErr = e.message; refreshOpportunities(); drawScan(); if ($('scr')) $('scr').outerHTML = SECTIONS.screener(); })
       .then(function () { scrLoading = false; });
   }
   function scrBody() {
