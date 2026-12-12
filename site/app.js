@@ -740,7 +740,7 @@
       newsBox = box('최근 뉴스', newsFilters() + (nw.items.length ? newsRows(nw.items, false) : '<p class="empty">최근 뉴스가 없습니다.</p>'),
         '제목을 누르면 원문이 열립니다. 기사는 영어이고, 시간은 한국 시간입니다. 출처: ' + esc(nw.source) + ' · ' + md(nw.fetched) + ' ' + esc((nw.fetched || '').slice(11, 16)) + ' 수집' + (nw.stale ? ' (이전 값)' : '') + '. ' + aiStamp());
     }
-    return head + '<div class="hyp-stock">'+hypothesisButton(s.ticker)+'</div>' + profileBox(s) + thesisBox(s) + monthBox(s) + '<div id="qwarn"></div><div class="grid2">' + priceBox + tech + '</div>' + check + charts + multiBox +
+    return head + '<div class="hyp-stock">'+hypothesisButton(s.ticker)+payoffButton(s.ticker)+'</div>' + profileBox(s) + thesisBox(s) + monthBox(s) + '<div id="qwarn"></div><div class="grid2">' + priceBox + tech + '</div>' + check + charts + multiBox +
       '<div class="grid2">' + base + val + '</div>' + valHistBox + calcBox + qualityBox + finBox + debtBox + trend + earn + analyst + shortBox + newsBox + (sc ? '<div class="grid2">' + filingsBox + insiderBox + '</div>' : '');
   }
   // ───────── 장기 재무 (SEC) — 종목별 AI용 파일(data/ai/티커.json)을 읽어 그린다 ─────────
@@ -2196,10 +2196,149 @@
     var b=ev.target.closest('[data-hyp]');
     if (b) openHypothesis(b.dataset.hyp || $('pick45').value);
   });
+  // 입력값은 미래의 주당 가격이다. 앞의 DCF에서 계산한 현재가치와 구분한다.
+  function payoffModel(entry, values, odds, years) {
+    if (!Number.isFinite(entry) || entry<=0 || ![1,3,5].includes(years)) return {error:'양수인 기준 주가와 기간이 필요합니다.'};
+    if (!Array.isArray(values) || values.length!==3 || !values.every(function (v) { return Number.isFinite(v) && v>=0; }))
+      return {error:'세 시나리오의 미래 가격을 0 이상으로 입력하세요.'};
+    if (values[0]>values[1] || values[1]>values[2]) return {error:'가격은 보수 ≤ 기준 ≤ 낙관 순서로 입력하세요.'};
+    if (!Array.isArray(odds) || odds.length!==3 || !odds.every(function (v) { return Number.isFinite(v) && v>=0 && v<=100; }))
+      return {error:'각 확률은 0~100%로 입력하세요.'};
+    var sum=odds.reduce(function (a,b) { return a+b; },0);
+    if (Math.abs(sum-100)>1e-8) return {error:'확률 합계가 '+fmt(sum,2)+'%입니다. 100%로 맞춰 주세요.'};
+    var ret=values.map(function (v) {return 100*(v-entry)/entry;});
+    var mean=0, loss=0;
+    values.forEach(function (v,i) {mean+=v*(odds[i]/sum); if (v<entry) loss+=odds[i];});
+    var expected=100*(mean-entry)/entry, annual=100*(Math.pow(mean/entry,1/years)-1);
+    var ratio=ret[0]<0 && ret[2]>0 ? ret[2]/-ret[0] : null;
+    var shift=Math.min(10,odds[2]), stress=expected+(ret[0]-ret[2])*shift/100;
+    if (!ret.concat([mean,expected,annual,stress,ratio==null?0:ratio]).every(Number.isFinite)) return {error:'계산 범위를 벗어났습니다. 입력한 가격을 확인하세요.'};
+    return {ret:ret,mean:mean,expected:expected,annual:annual,loss:loss,ratio:ratio,shift:shift,stress:stress};
+  }
+  function payoffSaved(t,years) {
+    try {
+      var a=JSON.parse(store.get('payoff.v1.'+t+'.'+years,'null'));
+      if (a && a.unit===DATA.stocks[t].currency && !payoffModel(a.entry,a.values,a.odds,years).error) return a;
+    } catch (err) {}
+    return null;
+  }
+  function payoffButton(t) {
+    return '<button type="button" class="btn small payoff-launch" data-payoff="'+esc(t)+'">손익비 비교</button>';
+  }
+  function payoffMetrics(model, unit, years) {
+    if (model.error) return '<p class="payoff-note">'+esc(model.error)+'</p>';
+    var ratioText=model.ratio==null?'계산 보류':fmt(model.ratio,2)+'배';
+    var note=model.ret[0]>=0?'하락 시나리오가 없습니다. 손실 위험을 판단하려면 보수 가격을 기준 주가 아래로 설정하세요.':
+      model.ret[2]<=0?'상승 시나리오가 없어 손익비를 계산하지 않습니다.':'';
+    return '<div class="payoff-stats">'+[
+      [years+'년 기대수익률',signed(model.expected,1,'%')],['상승폭 ÷ 하락폭',ratioText],
+      ['손실 시나리오 확률',fmt(model.loss,1)+'%'],['기대가격',price(model.mean,unit)]
+    ].map(function (p) {return '<div>'+p[0]+'<strong>'+p[1]+'</strong></div>';}).join('')+'</div>'+
+      (note?'<p class="payoff-note">'+note+'</p>':'')+
+      (years>1?'<p>기대가격 기준 연환산 수익률 <b>'+signed(model.annual,1,'%')+'</b></p>':'')+
+      (model.shift>0?'<p>낙관 확률을 보수로 '+fmt(model.shift,1)+'%p 옮기면 기대수익률은 <b>'+signed(model.stress,1,'%')+'</b>입니다.</p>':'');
+  }
+  function payoffCompare(t,years,current) {
+    var rows=[];
+    Object.keys(DATA.stocks).forEach(function (key) {
+      var a=key===t?current:payoffSaved(key,years);
+      if (!a) return;
+      var m=payoffModel(a.entry,a.values,a.odds,years);
+      if (!m.error) rows.push({t:key,a:a,m:m});
+    });
+    rows.sort(function (a,b) {return b.m.expected-a.m.expected;});
+    if (!rows.length) return '<p>다른 관심 종목의 가정을 저장하면 여기서 비교할 수 있습니다.</p>';
+    return '<div class="payoff-scroll"><table><thead><tr><th>종목 · 기준일</th><th>기대수익률</th><th>보수 수익률</th><th>손익비</th><th>손실 확률</th></tr></thead><tbody>'+
+      rows.map(function (x) {
+        return '<tr'+(x.t===t?' class="payoff-active"':'')+'><th>'+esc(x.t)+(x.t===t?' · 입력 중':'')+'<small>'+esc(x.a.day)+' · '+price(x.a.entry,x.a.unit)+'</small></th>'+
+          '<td>'+signed(x.m.expected,1,'%')+'</td><td>'+signed(x.m.ret[0],1,'%')+'</td><td>'+(x.m.ratio==null?'–':fmt(x.m.ratio,2)+'배')+'</td><td>'+fmt(x.m.loss,1)+'%</td></tr>';
+      }).join('')+'</tbody></table></div><p class="hint">다른 종목은 저장 당시의 기준가를 사용합니다. 기준일이 다를 수 있습니다.</p>';
+  }
+  function openPayoff(t) {
+    if (!DATA.stocks[t]) return;
+    var dialog=$('payoff-dialog');
+    if (!dialog) {
+      dialog=document.createElement('dialog');
+      dialog.id='payoff-dialog'; dialog.setAttribute('aria-label','시나리오별 손익비 비교');
+      document.body.appendChild(dialog);
+      dialog.addEventListener('close',function () {dialog.innerHTML='';});
+    }
+    var years=1, drafts=Object.create(null);
+    function draw() {
+      var s=DATA.stocks[t], target=(s.fund || {}).target || {}, quotes=[target.low,target.mean,target.high];
+      var hasTarget=years===1 && !s.stale && s.fund && !s.fund.stale && quotes.every(function (v) {return Number.isFinite(v) && v>0;});
+      var id=t+'.'+years, saved=payoffSaved(t,years);
+      var a=drafts[id] || saved || {entry:s.price,unit:s.currency,day:s.asof,values:['','',''],odds:[25,50,25]};
+      var unit=s.currency==='KRW'?'원':'달러';
+      function opts(list,value) {return list.map(function (x) {
+        return '<option value="'+esc(x[0])+'"'+(x[0]===value?' selected':'')+'>'+esc(x[1])+'</option>';
+      }).join('');}
+      dialog.innerHTML='<div class="sc-head"><h2>시나리오별 손익비</h2><form method="dialog"><button class="btn small">닫기</button></form></div>'+
+        '<div class="payoff-head"><select aria-label="비교 종목" data-pick>'+opts(Object.keys(DATA.stocks).map(function (k) {return [k,k+' · '+DATA.stocks[k].name];}),t)+'</select>'+
+        '<select aria-label="비교 기간" data-years>'+opts([[1,'1년'],[3,'3년'],[5,'5년']],years)+'</select></div>'+
+        '<p data-entry></p><div class="seg wrap"><button type="button" class="btn small" data-current>최근 주가 적용</button>'+
+        '<button type="button" class="btn small" data-example>±30% 예시</button>'+
+        (hasTarget?'<button type="button" class="btn small" data-quotes>목표가 예시</button>':'')+'</div>'+
+        '<p class="hint">가격은 '+years+'년 후 기준입니다. 25·50·25%는 임의의 시작값입니다. ±30% 예시는 기준 주가에 적용됩니다.</p>'+
+        (hasTarget?'<p class="hint">목표가 예시는 최근 주가를 적용하고 Yahoo Finance 최저·평균·최고를 1년 뒤 가격으로 가정합니다. 실제 손익 범위를 보장하지 않습니다. '+esc(s.fund.fetched)+'</p>':'')+
+        '<div class="payoff-row"><b>가정</b><b>미래가 ('+unit+')</b><b>확률 (%)</b><b>수익률</b></div>'+
+        ['보수','기준','낙관'].map(function (name,i) {
+          return '<div class="payoff-row"><b>'+name+'</b><input aria-label="'+name+' 가격" type="number" inputmode="decimal" min="0" step="any" data-value value="'+esc(a.values[i])+'">'+
+            '<input aria-label="'+name+' 확률" type="number" inputmode="decimal" min="0" max="100" step="any" data-odd value="'+esc(a.odds[i])+'"><span data-return></span></div>';
+        }).join('')+
+        '<div class="payoff-actions"><span data-sum></span><button class="btn small" data-save type="button">이 가정 저장</button></div>'+
+        '<div role="status" data-msg></div><div aria-live="polite" data-result></div>'+
+        '<h3>'+years+'년 가정 비교</h3><div data-compare></div>'+
+        '<details><summary>계산 기준과 한계</summary><p>기대수익률은 세 수익률의 확률 가중평균입니다. 손익비는 낙관 상승폭을 보수 하락폭으로 나눈 값입니다. 두 값에 확률을 곱하지 않습니다. 손실 확률은 기준가 아래인 시나리오에 입력한 확률의 합입니다.</p>'+
+        '<p>세 가지 가정 밖의 위험, 수수료, 세금, 환율과 배당은 제외합니다. 현재가치인 선반영 시나리오 결과를 미래 가격으로 자동 사용하지 않습니다.</p></details>'+
+        '<p class="hint">이 브라우저에만 종목·기간별 한 건을 저장합니다. 새로 저장하면 기존 가정이 바뀝니다. 저장하지 않은 입력은 창을 닫으면 사라집니다.</p>';
+      var get=function (sel) {return dialog.querySelector(sel);};
+      var inputs=Array.from(dialog.querySelectorAll('[data-value]')), odds=Array.from(dialog.querySelectorAll('[data-odd]'));
+      function read(list) {return list.map(function (el) {return el.value===''?'':el.valueAsNumber;});}
+      function update() {
+        a.values=read(inputs); a.odds=read(odds); drafts[id]=a;
+        get('[data-entry]').textContent='기준 주가 '+price(a.entry,s.currency)+' · '+(a.day || '기준일 미확인')+(s.stale?' · 이전 자료':'');
+        get('[data-sum]').textContent='확률 합계 '+(a.odds.every(Number.isFinite)?fmt(a.odds.reduce(function (x,y){return x+y;},0),2)+'%':'–');
+        var result=payoffModel(a.entry,a.values,a.odds,years);
+        dialog.querySelectorAll('[data-return]').forEach(function (el,i) {
+          el.textContent=Number.isFinite(a.values[i]) && a.values[i]>=0 && a.entry>0?signed((a.values[i]/a.entry-1)*100,1,'%'):'–';
+        });
+        get('[data-result]').innerHTML=payoffMetrics(result,s.currency,years);
+        get('[data-compare]').innerHTML=payoffCompare(t,years,a);
+        get('[data-save]').disabled=!!result.error;
+        get('[data-msg]').textContent='';
+      }
+      get('[data-pick]').onchange=function () {t=this.value;draw();};
+      get('[data-years]').onchange=function () {years=Number(this.value);draw();};
+      inputs.concat(odds).forEach(function (el) {el.oninput=update;});
+      get('[data-current]').onclick=function () {a.entry=s.price;a.day=s.asof;update();};
+      function fill(values) {
+        inputs.forEach(function (el,i) {el.value=Number(values[i].toFixed(s.currency==='KRW'?0:4));});
+        update();
+      }
+      get('[data-example]').disabled=!(s.price>0);
+      get('[data-example]').onclick=function () {fill([0.7,1,1.3].map(function (x){return x*a.entry;}));};
+      if (hasTarget) get('[data-quotes]').onclick=function () {a.entry=s.price;a.day=s.asof;fill(quotes);};
+      get('[data-save]').onclick=function () {
+        update();
+        if (this.disabled) return;
+        var key='payoff.v1.'+id, raw=JSON.stringify(a);
+        store.set(key,raw);
+        get('[data-msg]').textContent=store.get(key,'')===raw?'저장했습니다. 다른 종목을 선택해 비교하세요.':'저장 실패 · 브라우저 저장 공간을 확인하세요.';
+      };
+      update();
+      get('[data-msg]').textContent=saved && a===saved?'저장된 기준가와 가정을 불러왔습니다.':'';
+    }
+    draw();dialog.showModal();
+  }
+  document.addEventListener('click',function (e) {
+    var b=e.target.closest('[data-payoff]');
+    if (b) openPayoff(b.dataset.payoff || $('pick45').value);
+  });
   function scenarioPicker() {
     return '<div class="picker45"><label>관심 종목 <select id="pick45">'+Object.keys(DATA.stocks).map(function (t) {
       return '<option value="'+esc(t)+'">'+esc(t)+' · '+esc(DATA.stocks[t].name)+'</option>';
-    }).join('')+'</select></label><button type="button" class="btn small" data-scenario45>선반영 시나리오 열기</button><button type="button" class="btn small" data-hyp="">가설 추적 열기</button><button type="button" class="btn small" data-ct-open="">전체 촉매 추적 →</button></div><div id="hyp-list">'+hypothesisAgenda()+'</div>';
+    }).join('')+'</select></label><button type="button" class="btn small" data-scenario45>선반영 시나리오 열기</button><button type="button" class="btn small" data-hyp="">가설 추적 열기</button>' + payoffButton('') + '<button type="button" class="btn small" data-ct-open="">전체 촉매 추적 →</button></div><div id="hyp-list">'+hypothesisAgenda()+'</div>';
   }
   function opportunities() {
     var groups = (DATA.industry || {}).groups || {}, keys = Object.keys(research).filter(function (k) { return groups[k]; });
@@ -2245,7 +2384,7 @@
         '<div class="op-stats">' + metric('매출 성장', r.rev_growth, '%') + metric('3개월', m.m3, '%') + metric('업종 대비', x.gap, '%p') + metric('선행 PER', sfVal(r,'fpe'), '배') + '</div>' +
         (x.lag ? '<b class="op-tag">매출 증가 · 업종 대비 부진</b>' : '') +
         (th ? '<p><a href="' + link + '">투자 논리 점검판 →</a> ' + esc(th.question) + ' · ' + esc(th.updated) + '</p>' : '') +
-        (s ? catalystShortcut(t,s,todayKst) + hypothesisButton(t) : '') + hurdleCard(x) + (s ? '<button class="btn small" type="button" data-scenario45="'+esc(t)+'">선반영 시나리오</button>' : '') + reviewCandidate(x,s) + '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
+        (s ? catalystShortcut(t,s,todayKst) + hypothesisButton(t) : '') + hurdleCard(x) + (s ? payoffButton(t) + '<button class="btn small" type="button" data-scenario45="'+esc(t)+'">선반영 시나리오</button>' : '') + reviewCandidate(x,s) + '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
     }).join('');
     return '<section class="card"><div class="card-head"><h2>투자 기회 발굴</h2><a href="#screener">조건 스크리너 →</a></div>' + scenarioPicker() + '<div class="seg wrap">' +
       keys.map(function (k) { return '<button class="btn small" data-sector-key="' + k + '" aria-pressed="' + (k === e.group) + '">' + esc(groups[k].name) + '</button>'; }).join('') +
