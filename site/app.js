@@ -2020,7 +2020,7 @@
   function scenarioPicker() {
     return '<div class="picker45"><label>관심 종목 <select id="pick45">'+Object.keys(DATA.stocks).map(function (t) {
       return '<option value="'+esc(t)+'">'+esc(t)+' · '+esc(DATA.stocks[t].name)+'</option>';
-    }).join('')+'</select></label><button type="button" class="btn small" data-scenario45>선반영 시나리오 열기</button></div>';
+    }).join('')+'</select></label><button type="button" class="btn small" data-scenario45>선반영 시나리오 열기</button><button type="button" class="btn small" data-ct-open="">전체 촉매 추적 →</button></div>';
   }
   function opportunities() {
     var groups = (DATA.industry || {}).groups || {}, keys = Object.keys(research).filter(function (k) { return groups[k]; });
@@ -2057,6 +2057,7 @@
     function metric(label, v, unit) {
       return '<div>' + label + '<strong class="' + (unit === '배' ? '' : dir(v)) + '">' + (v == null ? '–' : unit === '배' ? fmt(v,1) + unit : signed(v,1,unit)) + '</strong></div>';
     }
+    var todayKst=kstToday();
     var cards = shown.map(function (x) {
       var m = x.m, r = x.r, t = m.symbol, s = DATA.stocks[t], th = s && s.thesis;
       var link = s ? '#stocks/' + encodeURIComponent(t) : 'https://finance.yahoo.com/quote/' + encodeURIComponent(t);
@@ -2065,7 +2066,7 @@
         '<div class="op-stats">' + metric('매출 성장', r.rev_growth, '%') + metric('3개월', m.m3, '%') + metric('업종 대비', x.gap, '%p') + metric('선행 PER', sfVal(r,'fpe'), '배') + '</div>' +
         (x.lag ? '<b class="op-tag">매출 증가 · 업종 대비 부진</b>' : '') +
         (th ? '<p><a href="' + link + '">투자 논리 점검판 →</a> ' + esc(th.question) + ' · ' + esc(th.updated) + '</p>' : '') +
-        hurdleCard(x) + (s ? '<button class="btn small" type="button" data-scenario45="'+esc(t)+'">선반영 시나리오</button>' : '') + reviewCandidate(x,s) + '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
+        (s ? catalystShortcut(t,s,todayKst) : '') + hurdleCard(x) + (s ? '<button class="btn small" type="button" data-scenario45="'+esc(t)+'">선반영 시나리오</button>' : '') + reviewCandidate(x,s) + '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
     }).join('');
     return '<section class="card"><div class="card-head"><h2>투자 기회 발굴</h2><a href="#screener">조건 스크리너 →</a></div>' + scenarioPicker() + '<div class="seg wrap">' +
       keys.map(function (k) { return '<button class="btn small" data-sector-key="' + k + '" aria-pressed="' + (k === e.group) + '">' + esc(groups[k].name) + '</button>'; }).join('') +
@@ -2222,6 +2223,139 @@
     return '<section class="card" aria-label="실적 발표 2주"><h2>실적 발표 · 2주</h2>' + body +
       '<p class="src">날짜는 한국 시간이고, "미국"·"한국" 뒤에 붙은 시각은 그 나라 현지 시각입니다. 장 전·장 마감 후 구분은 Yahoo 시각 기준이라 회사 공지와 다를 수 있습니다. 종목을 누르면 지난 12번의 실적과 발표 후 주가 반응을 봅니다. 출처: Yahoo Finance</p></section>';
   }
+  // 실적은 한국 날짜, 거시 일정은 원자료의 현지 날짜를 유지한다.
+  var catalysts = {ticker:'', mode:'upcoming', days:30};
+  function catalystShortcut(t,s,today) {
+    var er=(s.fund || {}).earnings || {}, day=er.next;
+    var valid=day && day>=today && !(er.history || []).some(function (h) { return h.kst===day && Number.isFinite(h.eps_actual); });
+    return '<button class="btn small ct-jump" type="button" data-ct-open="'+esc(t)+'">'+(valid?'실적 '+md(day)+' · '+dday(day):'실적 일정 확인')+' →</button>';
+  }
+  function catalystData(today, f) {
+    var rows=[], stocks=DATA.stocks || {};
+    var usToday=f.mode==='macro' ? new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date()) : null;
+    function distance(day) { return Math.round((Date.parse(day)-Date.parse(today))/86400000); }
+    if (f.mode==='upcoming' || f.mode==='macro') {
+      (DATA.events_all || []).forEach(function (e) {
+        if (f.mode==='macro' ? !['경제지표','FOMC','만기'].includes(e.kind) :
+          (e.kind!=='실적' || !stocks[e.ticker] || (f.ticker && e.ticker!==f.ticker))) return;
+        var days=distance(e.date);
+        if (f.mode==='macro' && /미국 날짜/.test(e.source || '')) {
+          days=Math.round((Date.parse(e.date)-Date.parse(usToday))/86400000);
+        }
+        if (!Number.isFinite(days) || days<0 || (f.days && days>f.days)) return;
+        var er=((stocks[e.ticker] || {}).fund || {}).earnings || {};
+        if (e.kind==='실적' && (er.history || []).some(function (h) { return h.kst===e.date && Number.isFinite(h.eps_actual); })) return;
+        rows.push({event:e, date:e.date, t:e.ticker, days:days});
+      });
+      return rows.sort(function (a,b) { return a.days-b.days || a.date.localeCompare(b.date); });
+    }
+    Object.keys(stocks).forEach(function (t) {
+      if (f.ticker && t!==f.ticker) return;
+      var s=stocks[t], th=s.thesis || {};
+      if (f.mode==='plans') {
+        (th.milestones || []).forEach(function (m) {
+          if (!['완료','취소'].includes(m.status)) rows.push({t:t,plan:m});
+        });
+      } else {
+        var er=(s.fund || {}).earnings || {};
+        (er.history || []).forEach(function (h) {
+          var days=-distance(h.kst);
+          if (Number.isFinite(h.eps_actual) && days>=0 && (!f.days || days<=f.days)) rows.push({t:t,date:h.kst,days:days,actual:h});
+        });
+      }
+    });
+    return f.mode==='plans' ? rows : rows.sort(function (a,b) { return a.days-b.days; });
+  }
+  function catalystRule(t) {
+    var groups=(DATA.industry || {}).groups || {};
+    for (var key in groups) {
+      var row=groups[key].rows.find(function (r) { return r.members.some(function (m) { return m.symbol===t; }); });
+      if (row && flowRules[flowName(row)]) return flowRules[flowName(row)];
+    }
+    return ['','','','일회성 이익이나 비용으로 실적이 달라질 수 있습니다.','매출 성장률, 영업이익률과 현금흐름'];
+  }
+  function catalystRow(x) {
+    var t=x.t, e=x.event || {}, m=x.plan, h=x.actual, st=DATA.stocks[t], detail='', label='', title='';
+    var pct=function (v) { return Number.isFinite(v) ? signed(v,1,'%') : '자료 없음'; };
+    if (m) {
+      var th=st.thesis;
+      label=m.status; title=m.what;
+      var refs=(m.src || []).map(function (n) {
+        var src=(th.sources || [])[n-1];
+        return src && /^https:\/\//.test(src.url) ? '<a target="_blank" rel="noopener" href="'+esc(src.url)+'">'+esc(src.title)+' ↗</a>' : '';
+      }).filter(Boolean);
+      detail='<p>'+esc(!m.when || m.when==='–' ? '시기 미정' : m.when)+' · '+esc(m.note || '')+'</p><small>점검판 '+esc(th.updated)+' 기준 · '+refs.join(' · ')+'</small>';
+    } else if (h) {
+      label=x.date; title='실적 발표 결과';
+      var diff=Number.isFinite(h.eps_estimate) ? h.eps_actual-h.eps_estimate : null;
+      var mismatch=diff!==null && h.result!=='부합' && Number.isFinite(h.move_pct) && diff*h.move_pct<0;
+      detail='<p>예상 EPS '+fmt(h.eps_estimate,2)+' → 실제 '+fmt(h.eps_actual,2)+' · '+esc(h.result || '비교 불가')+'</p>'+
+        '<p>발표 직후 주가 '+pct(h.move_pct)+' · 시장 대비 '+(Number.isFinite(h.excess_pct)?signed(h.excess_pct,1,'%p'):'자료 없음')+'</p>'+
+        (mismatch?'<b>EPS와 주가 방향이 엇갈렸습니다.</b> 다음 분기 전망과 발표 전 기대를 확인하세요.':'');
+    } else if (e.kind==='실적') {
+      label=x.days?'D-'+x.days:'오늘'; title=x.date+' 실적 예정';
+      var er=(st.fund || {}).earnings || {}, nd=er.next_detail || {}, sm=er.summary || {};
+      var estimate=nd.kst===e.date && Number.isFinite(nd.eps_estimate) ? fmt(nd.eps_estimate,2) : '미확인';
+      detail='<p>예상 EPS '+estimate+(e.local?' · '+esc(e.local):'')+(st.stale || (st.fund || {}).stale?' · 이전 자료':'')+'</p>'+
+        (sm.moves && Number.isFinite(sm.avg_abs_move)?'<p>최근 '+sm.moves+'회 발표 직후 주가 변동폭 평균 '+fmt(sm.avg_abs_move,1)+'% (절댓값)</p>':'');
+    } else {
+      label=x.date; title=e.title;
+      var check=e.kind==='만기'?'거래량이 늘었다면 만기 이후에도 움직임이 이어지는지 확인하세요.':
+        e.kind==='FOMC'?'금리 결정과 향후 경로를 구분하고 국채 금리 변화를 비교하세요.':
+        '발표치와 이전 수치의 수정 여부를 확인하고 금리 반응을 비교하세요.';
+      detail='<p>'+check+'</p><small>'+esc(e.source || '')+'</small>';
+    }
+    if (st && !m) {
+      var rule=catalystRule(t);
+      detail+='<details><summary>'+(h?'실적 복기':'발표 전후 확인할 점')+'</summary><p><b>확인 지표</b> '+esc(rule[4])+'</p><p><b>반론</b> '+esc(rule[3])+'</p>'+
+        '<button class="btn small" type="button" data-scenario45="'+esc(t)+'">선반영 시나리오</button></details>';
+    }
+    return '<article class="ct-event"><span>'+esc(label)+'</span><div><b>'+(st?'<a href="#stocks/'+encodeURIComponent(t)+'">'+esc(t)+'</a> · ':'')+esc(title)+'</b>'+detail+'</div></article>';
+  }
+  function catalystPanel() {
+    var f=catalysts, today=kstToday(), rows=catalystData(today,f);
+    var tabs=[['upcoming','예정 실적'],['plans','사업 일정'],['macro','거시 일정'],['past','발표 결과']];
+    var note={upcoming:'한국 날짜 기준 · 실적 예정일은 변경될 수 있습니다. 출처 Yahoo Finance',
+      plans:'완료·취소를 제외한 점검판 기록입니다. 표시된 기준일 이후 진행 여부는 원문과 최신 공시를 확인하세요.',
+      macro:'원자료에 기재된 현지 날짜입니다. 한국 날짜와 다를 수 있습니다.',
+      past:'한국 발표일 기준 · 주가 반응은 발표 전후 거래일을 비교합니다. 출처 Yahoo Finance'};
+    var options=Object.keys(DATA.stocks).map(function (t) {return '<option value="'+esc(t)+'"'+(f.ticker===t?' selected':'')+'>'+esc(t)+' · '+esc(DATA.stocks[t].name)+'</option>';}).join('');
+    var filters=(f.mode==='macro'?'':'<select aria-label="추적 종목" data-ct-field="ticker"><option value="">관심 종목 전체</option>'+options+'</select>')+
+      (f.mode==='plans'?'':'<select aria-label="추적 기간" data-ct-field="days">'+[7,30,90,0].map(function (n) { return '<option value="'+n+'"'+(f.days===n?' selected':'')+'>'+(n?(f.mode==='past'?'최근 ':'향후 ')+n+'일':'전체 기간')+'</option>'; }).join('')+'</select>');
+    var empty=f.mode==='plans'?'등록된 미완료 사업 일정이 없습니다.':f.days?'해당 기간에 일정이 없습니다.':'확인 가능한 기록이 없습니다.';
+    return '<div class="card-head"><h2>촉매 추적 <small>'+rows.length+'건</small></h2><a href="#opportunities">기회 발굴 →</a></div>'+
+      '<div class="seg wrap">'+tabs.map(function (a) {return '<button type="button" class="btn small" data-ct-mode="'+a[0]+'" aria-pressed="'+(f.mode===a[0])+'">'+a[1]+'</button>';}).join('')+'</div>'+
+      '<div class="ct-options">'+filters+'</div><p class="hint">'+note[f.mode]+'</p>'+
+      (rows.length?'<div class="ct-stream" tabindex="0" aria-label="촉매 목록">'+rows.map(catalystRow).join('')+'</div>':
+        '<p class="empty">'+empty+' <button type="button" class="btn small" data-ct-reset>전체 보기</button></p>');
+  }
+  function refreshCatalysts(selector) {
+    var box=$('catalysts');
+    if (!box) return;
+    box.innerHTML=catalystPanel();
+    var item=box.querySelector(selector);
+    if (item) item.focus({preventScroll:true});
+  }
+  document.addEventListener('click',function (ev) {
+    var b=ev.target.closest('[data-ct-mode],[data-ct-open],[data-ct-reset]');
+    if (!b) return;
+    if (b.hasAttribute('data-ct-open')) {
+      catalysts={ticker:b.dataset.ctOpen,mode:'upcoming',days:b.dataset.ctOpen?0:30};
+      var next=catalystData(kstToday(),catalysts)[0];
+      state.month=next?next.date.slice(0,7):null;
+      location.hash='calendar';
+      return;
+    }
+    if (b.hasAttribute('data-ct-reset')) { catalysts.ticker=''; catalysts.days=0; }
+    else catalysts.mode=b.dataset.ctMode;
+    refreshCatalysts('[data-ct-mode="'+catalysts.mode+'"]');
+  });
+  document.addEventListener('change',function (ev) {
+    var k=ev.target.dataset.ctField;
+    if (k!=='ticker' && k!=='days') return;
+    catalysts[k]=k==='days'?Number(ev.target.value):ev.target.value;
+    refreshCatalysts('[data-ct-field="'+k+'"]');
+  });
   SECTIONS.calendar = function () {
     var today = kstToday();
     var ym = state.month || today.slice(0, 7), y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
@@ -2248,7 +2382,7 @@
       return '<div class="event' + (e.date < today ? ' past' : '') + '"><div class="date' + (e.date === today ? ' today' : '') + '"><b>' + md(e.date) + '</b><span>' + weekday(e.date) + '</span></div>' +
         '<div class="what"><b>' + esc(e.title) + (e.timing ? ' <small>' + esc(e.timing) + '</small>' : '') + '</b><span>' + esc(e.kind) + (e.local ? ' · ' + esc(e.local) : '') + ' · ' + esc(e.source || '') + '</span></div></div>';
     }).join('') : '<p class="empty">이 달에 잡힌 일정이 없습니다. 실적일과 경제지표 발표일은 다음 한 건씩만 미리 알 수 있어, 먼 달은 FOMC와 만기일만 보입니다.</p>';
-    return earnWeeks(today) + '<section class="card" aria-label="캘린더"><div class="card-head"><h2>' + y + '년 ' + m + '월</h2>' + nav + '</div>' + filters + grid + '</section>' +
+    return '<section class="card" id="catalysts">'+catalystPanel()+'</section>' + earnWeeks(today) + '<section class="card" aria-label="캘린더"><div class="card-head"><h2>' + y + '년 ' + m + '월</h2>' + nav + '</div>' + filters + grid + '</section>' +
       '<section class="card" aria-label="' + m + '월 일정 목록"><h2>' + m + '월 일정 ' + inMonth.length + '건</h2>' + list +
       '<p class="src">실적일은 한국 시간, 경제지표와 FOMC는 미국 날짜 기준입니다(FOMC 결과는 한국 시간으로 다음 날 새벽). 실적일은 회사 확정 전에는 바뀔 수 있습니다. ' +
       '직접 적는 일정은 config/manual.json 의 events 에 넣습니다. 출처: Yahoo Finance, FRED, 연준' + (DATA.fomc && DATA.fomc.fetched ? ' (FOMC ' + md(DATA.fomc.fetched) + ' 확인)' : '') + '</p></section>';
