@@ -665,3 +665,31 @@ a.cchip:hover { border-color: var(--sub); }
   .ct-options select[data-ct-field="ticker"] { flex-grow:2; }
   #catalysts .btn.small { min-height:38px; }
 }
+
+.hyp-stock,.hyp-list { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0; }
+.hyp-list button[data-due="true"],.hyp-signal[data-hit="true"] { background:var(--warn-bg); color:var(--warn-ink); }
+.op-item .hyp-open { margin:0 0 6px 5px; }
+#hyp-dialog { width:min(760px,calc(100vw - 24px)); padding:0 18px 16px; font-size:14px; line-height:1.5; overflow:auto; overflow-wrap:anywhere; }
+#hyp-dialog p { margin:9px 0; }
+#hyp-dialog summary { cursor:pointer; padding:8px 0; }
+#hyp-dialog details { border-top:1px solid var(--line); }
+#hyp-dialog details p { white-space:pre-wrap; }
+.hyp-numbers,.hyp-pair,.hyp-rule { display:grid; gap:8px; grid-template-columns:repeat(4,minmax(0,1fr)); }
+.hyp-numbers>div { padding:10px; border-radius:9px; background:var(--bg); font-size:12px; }
+.hyp-numbers strong { display:block; margin:4px 0; font-size:17px; }
+.hyp-pair { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.hyp-rule { grid-template-columns:1.4fr 1fr 1fr; }
+.hyp-form { display:grid; gap:10px; margin:14px 0; }
+.hyp-form fieldset { min-width:0; padding:10px; border:1px solid var(--line); border-radius:10px; }
+.hyp-form label { display:block; min-width:0; }
+.hyp-form input,.hyp-form select,.hyp-form textarea { display:block; margin-top:4px; padding:8px; width:100%; min-width:0; box-sizing:border-box; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:7px; font:inherit; font-size:16px; }
+.hyp-form textarea { resize:vertical; }
+.hyp-signal { padding:5px; border-radius:6px; }
+.hyp-form .btn { min-height:42px; }
+@media(max-width:600px) {
+  .hyp-numbers { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .hyp-rule { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .hyp-rule select:first-child { grid-column:1/-1; }
+  .hyp-pair { grid-template-columns:1fr; }
+  #hyp-dialog { padding:0 12px 12px; }
+}
