@@ -693,3 +693,31 @@ a.cchip:hover { border-color: var(--sub); }
   .hyp-pair { grid-template-columns:1fr; }
   #hyp-dialog { padding:0 12px 12px; }
 }
+
+#payoff-dialog { width:min(760px,calc(100vw - 24px)); padding:0 18px 16px; overflow:auto; word-break:keep-all; overflow-wrap:anywhere; font-size:14px; line-height:1.55; }
+#payoff-dialog p { margin:9px 0; }
+#payoff-dialog summary { cursor:pointer; padding:10px 0; font-weight:600; }
+.op-item .payoff-launch { margin:0 5px 8px 0; }
+.payoff-head,.payoff-row,.payoff-stats { display:grid; align-items:center; gap:8px; margin:10px 0; }
+.payoff-head { grid-template-columns:minmax(0,1fr) 90px; }
+.payoff-row { grid-template-columns:50px minmax(0,1.6fr) minmax(0,1fr) minmax(70px,1fr); font-size:13px; }
+.payoff-row span,.payoff-row b:last-child { text-align:right; }
+.payoff-head select,.payoff-row input { min-width:0; width:100%; box-sizing:border-box; font-size:16px; padding:8px; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:7px; }
+.payoff-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.payoff-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.payoff-stats>div { background:var(--bg); border-radius:9px; padding:10px; font-size:12px; }
+.payoff-stats strong { display:block; font-size:17px; margin-top:4px; }
+.payoff-note { padding:9px; background:var(--warn-bg); color:var(--warn-ink); border-radius:8px; }
+.payoff-scroll { overflow-x:auto; }
+.payoff-scroll table { width:100%; min-width:505px; text-align:right; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:13px; }
+.payoff-scroll td,.payoff-scroll th { padding:8px 5px; border-bottom:1px solid var(--line); }
+.payoff-scroll th:first-child { text-align:left; position:sticky; left:0; background:var(--card); }
+.payoff-scroll small { display:block; color:var(--sub); font-weight:400; }
+.payoff-scroll .payoff-active,.payoff-scroll .payoff-active th { background:var(--bg); }
+@media(max-width:620px) {
+  #payoff-dialog { padding:0 11px 12px; }
+  .payoff-row { grid-template-columns:31px minmax(0,1.5fr) minmax(0,1fr) 66px; gap:4px; font-size:12px; }
+  .payoff-row input { padding:8px 3px; }
+  .payoff-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #payoff-dialog .btn { min-height:38px; }
+}
