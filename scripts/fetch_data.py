@@ -1277,7 +1277,7 @@ def build_brief(data):
         "watchlist": [{"ticker": s["ticker"], "name": s["name"], "price": s.get("price"), "change_pct": s.get("change_pct"),
                        "rsi": s.get("rsi"), "from_high_pct": s.get("from_high_pct"), "asof": s.get("asof"),
                        "next_earnings": ((data["stocks"].get(s["ticker"], {}).get("fund") or {}).get("earnings") or {}).get("next"),
-                       "news": [{k: n[k] for k in ("title", "publisher", "at")}
+                       "news": [{k: n.get(k) for k in ("title", "title_ko", "publisher", "at")}
                                 for n in ((data["stocks"].get(s["ticker"], {}).get("news") or {}).get("items") or [])[:3]]}
                       for rows in data["watchlist"].values() for s in rows],
         "fomc_odds": None if not data.get("fedwatch") else {
