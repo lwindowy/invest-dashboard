@@ -593,3 +593,14 @@ a.cchip:hover { border-color: var(--sub); }
   .op-pick { grid-template-columns:1fr 1fr 1fr 1.5fr; }
   .op-pick label:last-child { grid-column:auto; }
 }
+
+.flow-panel { margin:18px 0; }
+.flow-panel h3 { margin:10px 0; font-size:16px; }
+.flow-panel .op-guide h3 { margin-top:0; }
+.flow-panel .op-guide div { grid-template-columns:76px 1fr; }
+.flow-panel .btn b { margin-left:4px; font-variant-numeric:tabular-nums; }
+.flow-cost { background:var(--bg); padding:12px; border-radius:10px; margin:12px 0; line-height:1.6; }
+.flow-cost summary { cursor:pointer; }
+.flow-cost div { display:flex; justify-content:space-between; gap:8px; border-top:1px solid var(--line); margin-top:6px; padding-top:6px; }
+@media(min-width:761px) { #opportunities .op-pick { grid-template-columns:1fr 1fr 1.6fr; } #opportunities .op-pick label:last-child { grid-column:auto; } }
+@media(max-width:760px) { #opportunities .op-pick label:first-child { grid-column:auto; } .flow-panel .btn { min-height:40px; } }
