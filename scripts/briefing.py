@@ -82,11 +82,11 @@ def build(data, config, today, now):
             for n in recent:
                 if n.get("importance") in (1, 2):
                     shown.add(n["url"])
-                    add("red", f"[중요도 {n['importance']} · {n['type']}] {n['title']}", f"AI가 중요도 1~2로 분류한 {rules['news_hours']}시간 이내 뉴스"
+                    add("red", f"[중요도 {n['importance']} · {n['type']}] {n.get('title_ko') or n['title']}", f"AI가 중요도 1~2로 분류한 {rules['news_hours']}시간 이내 뉴스"
                         + (f" — {n['reason']}" if n.get("reason") else ""), f"{n.get('publisher') or '뉴스'} · AI 분류", n["url"], (n["at"] or "")[:10])
             # 참고로 보여 줄 기사 하나: 제목에 회사 이름이 있고, 위에서 이미 보인 기사가 아니며, 일상 기사(중요도 5)가 아닌 것 중 가장 중요한 것.
             # 아직 분류하지 않은 기사는 중요도 3과 4 사이로 본다
-            news = next(({k: n.get(k) for k in ("title", "url", "publisher", "at", "importance", "type")} for n in recent
+            news = next(({k: n.get(k) for k in ("title", "title_ko", "url", "publisher", "at", "importance", "type")} for n in recent
                          if n.get("named") and n["url"] not in shown and n.get("importance") != 5), None)
             level = "red" if any(r["level"] == "red" for r in reasons) else "yellow" if reasons else "none"
             reasons.sort(key=lambda r: r["level"] != "red")

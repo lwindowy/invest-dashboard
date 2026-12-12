@@ -245,7 +245,7 @@
           return '<li>' + pill(x.level === 'red' ? '즉시' : '참고', x.level === 'red' ? 'bad' : 'warn', true) + ' <b>' + esc(x.text) + '</b>' +
             '<small>왜: ' + esc(x.why) + ' · 출처: ' + src + '</small></li>';
         }).join('');
-        var news = r.news ? '<li class="news">' + impPill(r.news) + ' <a href="' + esc(r.news.url) + '" target="_blank" rel="noopener">' + esc(r.news.title) + '</a>' +
+        var news = r.news ? '<li class="news">' + impPill(r.news) + ' <a href="' + esc(r.news.url) + '" target="_blank" rel="noopener"' + origTitle(r.news) + '>' + esc(newsTitle(r.news)) + '</a>' +
           '<small>' + esc(r.news.publisher || '') + ' · ' + md(r.news.at) + ' ' + esc((r.news.at || '').slice(11, 16)) + (r.news.importance ? '' : ' · 아직 AI 분류 전') + '</small></li>' : '';
         var cov = r.coverage && !r.coverage.sec ? '<li class="cov">' + pill('커버리지 밖', 'none', true) + ' <small>공시·내부자 매매: ' + esc(r.coverage.sec_reason) + '</small></li>' : '';
         return '<div class="br-item ' + r.level + '"><div class="br-row">' + name +
@@ -1274,6 +1274,9 @@
     if (ty && n.type !== ty) return false;
     return true;
   }
+  // 뉴스 제목: AI 분류 때 쓴 한국어 제목이 있으면 그것을, 없으면(분류 전) 원문 영어 제목을 보여 준다
+  function newsTitle(n) { return n.title_ko || n.title; }
+  function origTitle(n) { return n.title_ko ? ' title="원문: ' + esc(n.title) + '"' : ''; }
   function newsRows(items, withName) {
     // 같은 사건 기사는 첫 기사 아래 '같은 사건 N개'로 접는다
     var dups = {};
@@ -1284,7 +1287,7 @@
       var more = dups[n.id] ? ' · 같은 사건 기사 ' + dups[n.id] + '개 더' : '';
       return '<div class="event"><div class="date"><b>' + md(n.at) + '</b><span>' + esc((n.at || '').slice(11, 16)) + '</span></div><div class="what">' +
         '<div class="nhead">' + impPill(n) + (withName ? ' <a class="nname" href="#stocks/' + encodeURIComponent(n.ticker) + '">' + esc(n.name) + '</a>' : '') + '</div>' +
-        '<b><a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.title) + '</a></b><span>' + esc(n.publisher || '') + more +
+        '<b><a href="' + esc(n.url) + '" target="_blank" rel="noopener"' + origTitle(n) + '>' + esc(newsTitle(n)) + '</a></b><span>' + esc(n.publisher || '') + more +
         (n.reason ? ' · AI 판단: ' + esc(n.reason) : '') + '</span></div></div>';
     }).join('');
   }
@@ -1460,7 +1463,7 @@
     var lines = m.lines.map(function (ln) {
       var src = ln.sources.map(function (id, i) {
         var a = m.sources[id];
-        return a ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener" title="' + esc(a.title) + '">[' + (i + 1) + ']</a>' : '';
+        return a ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener" title="' + esc(newsTitle(a)) + '">[' + (i + 1) + ']</a>' : '';
       }).join(' ');
       return '<li>' + esc(ln.text) + ' <small>' + src + '</small></li>';
     }).join('');
