@@ -742,3 +742,12 @@ a.cchip:hover { border-color: var(--sub); }
   .scan-nav .btn { padding:8px; font-size:13px; }
 }
 @media(max-width:365px) { .scan-filters { grid-template-columns:1fr; } }
+
+dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; overflow:auto; font-size:14px; line-height:1.55; overflow-wrap:anywhere; }
+.research9 section { border-top:1px solid var(--line); padding-top:12px; margin-top:14px; }
+.research9 p { margin:9px 0; }
+.research-review { background:var(--note-bg); border-radius:10px; padding:12px; }
+.research-review b { font-size:17px; }
+.research-ai { white-space:pre-wrap; color:var(--sub); }
+.research9 summary { cursor:pointer; }
+.research9 textarea { width:100%; height:130px; margin:8px 0; color:inherit; background:var(--card); }
