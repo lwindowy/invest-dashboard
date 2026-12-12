@@ -756,3 +756,11 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 #discover-results .pill { margin:0 4px 4px 0; }
 @media(max-width:1000px) { .discover-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:600px) { .discover-filters { grid-template-columns:1fr; } }
+
+.business-intro { margin:10px 0 14px; }
+.business-intro p { color:var(--ink); }
+.business-intro button { color:var(--ink); background:var(--note-bg); }
+.business11 .sc-head { z-index:2; }
+.business11 .business-body { padding:3px 0 8px; }
+.business11 .business-body section { margin-top:12px; }
+.business11 .business-body p { line-height:1.65; }
