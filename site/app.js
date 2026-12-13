@@ -3109,6 +3109,38 @@
       part('누가 돈을 벌까',s.value)+part('틀릴 수 있는 이유',s.risk)+
       (week?'<p class="week-task">'+esc(s.study)+'</p>':'')+'</div>';
   }
+  function annualEvidence(row, sector) {
+    const a=row.annual;
+    if (!a) return row.attempts>=2?'원문 수집 실패':row.attempts?'수집 재시도 대기':'원문 확인 대기';
+    if (a.error) return esc(a.error);
+    const titles=['사업과 제품','경쟁 환경·차별화','위험과 반론'];
+    const text=(a.evidence || []).map(x=>x.text).join(' ');
+    const prompts=[
+      [/internally developing|in.house|internal development/i,'고객의 자체 개발','고객사가 직접 만들기 시작하면 어떤 납품 계약이 줄어들까요?'],
+      [/export|government mandate|regulation|regulatory|compliance/i,'규제와 인증','규제가 기존 업체를 보호하나요, 아니면 판매 시장을 좁히나요?'],
+      [/concentration|limited number|single source|sole supplier/i,'거래처 집중','핵심 거래처 한 곳을 잃으면 이익에 얼마나 영향이 있을까요?'],
+      [/patent|proprietary|intellectual property/i,'기술 보호','특허와 독자 기술이 실제로 대체 제품의 진입을 막고 있나요?'],
+      [/pricing|price pressure|lower price|cost reduction/i,'가격 경쟁','가격이 내려갈 때도 원가를 낮춰 마진을 유지할 수 있을까요?'],
+      [/clinical|reimbursement|therap/i,'상업화','허가와 실제 보험 적용 사이에 어떤 제약이 남아 있나요?'],
+      [/capacity|manufacturing|supplier/i,'공급 능력','증설 비용을 내고도 장기 계약에서 이익이 남을까요?']
+    ];
+    const hit=prompts.find(p=>p[0].test(text));
+    return '<details class="annual-proof"><summary>'+esc(row.ticker)+' · '+(hit?hit[1]:'공시 근거')+' · '+esc(a.filed)+'</summary>'+
+      '<p class="week-task">'+esc(hit?hit[2]:sector.study)+'</p>'+
+      titles.map((title,k)=>{
+        const item=a.evidence.find(x=>x.kind===k);
+        return '<p><b>'+title+'</b></p><p lang="en">'+esc(item?.text || '관련 문장을 찾지 못했습니다.')+'</p>';
+      }).join('')+
+      (/^https:\/\/www\.sec\.gov\/Archives\//.test(a.url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(a.url)+'">'+esc(a.form)+' 원문 확인 ↗</a>':'')+
+      '<p>재무 점검 · '+esc(row.status)+' · '+esc(row.reason)+'</p></details>';
+  }
+  function annualPanel(results,sector) {
+    if (!results.length) return '';
+    const count=results.filter(r=>r.annual?.evidence?.length).length;
+    return '<div class="annual-panel"><h3>AI 공시 검토 · '+count+' / '+results.length+'곳</h3>'+
+      '<small>산업별 질문과 가까운 영어 원문을 찾습니다. 한글 질문은 키워드에 따른 검토 예시이며, 기업의 주장은 별도 검증이 필요합니다.</small>'+
+      results.map(r=>r.annual?.evidence?annualEvidence(r,sector):'<p>'+esc(r.ticker)+' · '+annualEvidence(r,sector)+'</p>').join('')+'</div>';
+  }
   function sectorCandidates(s) {
     const state=DATA.dailyReview || {};
     const last=state.bySector?.[s.name];
@@ -3125,7 +3157,7 @@
         '<p>'+esc(f.asset)+'</p><p><b>경쟁력 가설</b> '+esc(f.edge)+'</p><p><b>확인할 것</b> '+esc(f.test)+'</p>'+
         '<small>재무 점검 · '+esc(status)+'</small><div class="hyp-stock">'+
         (intro?businessButton(f.t):'')+'<a href="'+esc(f.url)+'" target="_blank" rel="noopener noreferrer">공시 근거 ↗</a></div></article>';
-    }).join('')+'</div><small>기업별 해설은 작성 시점의 공시를 바탕으로 한 조사 가설입니다. 최종 발굴에는 재무와 가격 검토가 추가로 필요합니다.</small>';
+    }).join('')+'</div>'+annualPanel(results,s)+'<small>기업별 해설은 작성 시점의 공시를 바탕으로 한 조사 가설입니다. 최종 발굴에는 재무와 가격 검토가 추가로 필요합니다.</small>';
   }
   let sectorIndex=-1;
   function sectorBoard() {
@@ -3138,6 +3170,11 @@
       '</div><div id="sector-content">'+sectorCandidates(list[sectorIndex])+'</div></section>';
   }
   document.addEventListener('click',e=>{
+    if (e.target.closest('[data-review-link]')) {
+      sectorIndex=DATA.dailyReview.index;
+      window.addEventListener('hashchange',()=>document.querySelector('.annual-panel')?.scrollIntoView(),{once:true});
+      return;
+    }
     const b=e.target.closest('[data-focus-sector]');
     if (!b) return;
     sectorIndex=Number(b.dataset.focusSector);
@@ -3609,6 +3646,7 @@
     const num=(v,unit)=>Number.isFinite(v)?fmt(v,1)+unit:'미확인';
     return '<details class="review-log"><summary>'+esc(d.date)+' · '+esc(d.sector)+' · 재무 심사 '+(rows.length-fail)+'곳 · 정성 검토 대기 '+queue.length+'곳 · 조건부 '+conditional.length+'곳'+
       (fail?' · 수집 실패 '+fail+'곳':'')+'</summary>'+
+      '<p>AI 공시 근거 '+rows.filter(r=>r.annual?.evidence?.length).length+' / '+rows.length+'곳 · <a href="#opportunities" data-review-link>오늘의 공시 검토 열기 →</a></p>'+
       '<p>산업별로 하루 최대 20곳을 점검합니다. 새 공시와 처음 보는 기업을 우선합니다. 분야별 목록은 인프라와 부품 등 간접 후보도 포함합니다. 이 산업의 미검토 기업 '+esc(d.remaining)+'건. 재무 통과 후 사업 경쟁력과 가격을 별도로 검토합니다.</p>'+
       (queue.length?'<p>누적 검토 대기 · '+queue.map(r=>esc(r.ticker)).join(', ')+'</p>':'')+
       (conditional.length?'<p>조건부 검토 · '+conditional.map(r=>esc(r.ticker)).join(', ')+'</p>':'')+

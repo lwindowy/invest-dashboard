@@ -31,7 +31,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -83,6 +83,15 @@ jobs:
 
       - name: 데이터 수집
         run: python scripts/fetch_data.py --prev "$RUNNER_TEMP/prev.json"
+
+      - name: 연차보고서에서 산업별 사업·경쟁·위험 근거 찾기
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          if python -c 'import json,sys; d=json.load(open("site/data/dashboard.json")).get("dailyReview",{}); sys.exit(0 if not d.get("paused") and any(not r.get("annual") and r.get("attempts",0)<2 for r in d.get("results",[])) else 1)'; then
+            python -m pip install --only-binary=:all: onnxruntime==1.32.0 tokenizers==0.23.3
+            python scripts/filing_review.py
+          fi
 
       # 브라우저가 예전 화면 파일을 붙잡고 있지 않도록, 파일 주소에 이번 커밋 번호를 붙인다
       - name: 화면 파일에 버전 붙이기
