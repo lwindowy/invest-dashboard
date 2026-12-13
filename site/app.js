@@ -3774,6 +3774,14 @@
       }).join('')+
       '<p>성장 유형 · 매출 증가율 직전 10%·최근 15% 이상, 영업흑자와 이익률 개선, 누적 영업현금흐름 양수, 유동비율 1.2배 이상, 주식 수 증가 10% 이하, 매출총이익률 하락 2%p 이내, 동종 업종 성장률 중앙값보다 10%p 이상 높음. 조건부 검토는 재무 지표 최대 한 항목의 제한적 미달을 허용합니다. 실적 변동 원인과 회복 근거를 확인하기 전에는 알리지 않습니다.</p></details>';
   }
+  function researchDigest() {
+    const notes=DATA.sectorNotes || [];
+    if (!notes.length) return '';
+    return '<div class="peer-panel digest"><h3>산업 연구 일지 · 최근 7일</h3><small>공시를 읽고 작성한 가설입니다. 최종 발굴과 별도로 관리합니다.</small>'+
+      notes.map(n=>'<details><summary>'+esc(n.date)+' · '+esc(n.title)+'</summary><p><b>'+esc(n.sector)+'</b></p><p>'+esc(n.thesis)+'</p>'+
+        n.cases.map(c=>'<p><b>'+esc(c.ticker)+'</b> '+esc(c.fact)+' <a target="_blank" rel="noopener noreferrer" href="'+esc(c.url)+'">공시 ↗</a><br>'+esc(c.question)+'</p>').join('')+
+        '<p><b>반론</b> '+esc(n.counter)+'</p><p><b>다음 점검</b> '+esc(n.next)+'</p></details>').join('')+'</div>';
+  }
   function weeklyCompanies(w,today) {
     const feed=DATA.discoveries;
     if (!Array.isArray(feed)) return '<p>등록된 기업이 없습니다. 자동 심사는 아직 연결되지 않았습니다.</p>';
@@ -3833,7 +3841,7 @@
       return '<section class="card week-panel '+extra+'"><div class="card-head"><h2>'+title+'</h2>'+link+'</div>'+body+'</section>';
     }
     return '<div class="week-head"><strong>'+md(w.start)+' – '+md(w.end)+' · 이번 주</strong><a href="#home/market">전체 시장 보기 →</a></div><div class="week-grid">'+
-      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today)+reviewStatus(),'week-wide')+
+      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today)+researchDigest()+reviewStatus(),'week-wide')+
       panel('관심 기업 가설 변화','<a href="#opportunities">가설 추적 →</a>','<div id="week-hyp">'+weekHypotheses()+'</div>')+
       panel('산업 변화','<a href="#industry">산업 보기 →</a>',weekIndustry(today))+
       panel('주요 일정 · 오늘부터 7일','<a href="#calendar">달력 →</a>',events.slice(0,4).map(e=>
