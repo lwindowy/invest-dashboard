@@ -3109,6 +3109,44 @@
       part('누가 돈을 벌까',s.value)+part('틀릴 수 있는 이유',s.risk)+
       (week?'<p class="week-task">'+esc(s.study)+'</p>':'')+'</div>';
   }
+  function communityPanel(rows,date) {
+    if (!rows.some(r=>r.redditTries || r.hnTries)) return '';
+    const found=rows.filter(r=>r.reddit?.n!=null);
+    const hn=rows.filter(r=>r.hn?.weeks);
+    const jump=r=>r.reddit?.prev>=5 && r.reddit.n>=2*r.reddit.prev;
+    const quiet=r=>r.reddit?.n<=5 && r.comparison?.gap>0 &&
+      r.comparison.term && ['정성 검토','조건부 검토'].includes(r.status);
+    const show=list=>list.map(r=>esc(r.ticker)).join(' · ') || '없음';
+    const stamp=at=>new Date(at*1000+9*3600000).toISOString().slice(5,16).replace('T',' ');
+    const order=[...rows].sort((a,b)=>(b.reddit?.n??-1)-(a.reddit?.n??-1));
+    return '<section class="peer-panel community-panel"><h3>해외 커뮤니티 동향</h3>'+
+      '<p>'+esc(date)+' 점검 · 레딧 순위 확인 '+found.length+'/'+rows.length+'곳 · Hacker News 조회 '+hn.length+'/'+rows.length+'곳</p>'+
+      '<p><b>언급 급증</b> '+show(rows.filter(jump))+'</p>'+
+      '<p><b>성장 대비 언급이 적은 기업</b> '+show(rows.filter(quiet))+'</p>'+
+      '<details><summary>집계 기준과 주의점</summary>'+
+      '<p><a href="https://apewisdom.io/api/" target="_blank" rel="noopener noreferrer">ApeWisdom</a>의 레딧 주식 게시판 집계에서 24시간 전과 현재 언급 수를 비교합니다. 이전 5건 이상에서 2배 이상 늘면 급증으로 표시합니다. 최대 1,000위 밖이나 미집계 종목은 0건으로 계산하지 않습니다.</p>'+
+      '<p>현재 언급 5건 이하, 비교 기업보다 높은 매출 성장률, 공시에서 사업 관련 단어 확인, 재무 검토 또는 조건부 검토를 모두 충족하면 다시 살펴볼 기업으로 표시합니다. 숫자 기준은 임시값이며 매수 신호가 아닙니다.</p>'+
+      '<p>Hacker News 검색 결과 중 최근 14일 댓글 최대 60개에서 회사명이 포함된 문장의 영어 표현을 셉니다. 같은 문장은 한 번만 세고 긍정과 우려가 섞이면 분류를 보류합니다. 풍자나 타사와의 비교를 잘못 읽을 수 있으며 작성자의 직업은 확인하지 않습니다. 시각은 한국 기준입니다.</p></details>'+
+      '<details class="community-list"><summary>기업별 언급 변화와 댓글 보기 · '+rows.length+'곳</summary>'+order.map(r=>{
+        const a=r.reddit,h=r.hn;
+        const line=a?.n!=null?(a.prev==null?'이전 미확인':a.prev+'건')+' → '+a.n+'건':a?'순위 미확인':r.redditTries>=2?'수집 실패':'집계 대기';
+        let detail=h?.skip?'회사명 확인 필요':r.hnTries>=2?'댓글 수집 실패':'댓글 조회 대기';
+        if (h?.weeks) {
+          const [now,prior]=h.weeks;
+          const link=(key,title)=>/^\d+$/.test(h.links[key])?'<a target="_blank" rel="noopener noreferrer" href="https://news.ycombinator.com/item?id='+h.links[key]+'">'+esc(title)+' ↗</a>':esc(title);
+          const topics=Object.entries(h.topics).sort((a,b)=>b[1]-a[1]).slice(0,3);
+          detail='<b>Hacker News · '+esc(h.name)+'</b><br>최근 7일 표본 '+now.n+'건 · '+link('good','긍정 표현 '+now.good)+' · '+link('bad','우려 표현 '+now.bad)+
+            (h.limited?'<br>댓글 60개 한도에 도달해 주간 비교 생략':'<br>직전 7일 표본 '+prior.n+'건 · 긍정 표현 '+prior.good+' · 우려 표현 '+prior.bad)+
+            (topics.length?'<br>주요 논점 · '+topics.map(([k,v])=>link(k,k+' '+v+'건')).join(' · '):'')+
+            '<br><small>'+stamp(h.at)+' 조회 · 링크는 해당 표현을 쓴 댓글 예시입니다.</small>';
+        }
+        return '<details class="community-row"><summary>'+esc(r.ticker)+' · 레딧 '+line+'</summary>'+
+          (a?'<p>24시간 전 → 현재 · 주식 게시판 언급 순위 '+(a.rank?a.rank+'위':'미확인')+' · '+stamp(a.at)+' 조회</p>':'')+
+          '<p>'+detail+'</p>'+
+          (quiet(r)?'<p>비교 기업보다 매출 성장률이 '+esc(String(r.comparison.gap))+'%p 높습니다. 관심이 적은 이유를 공시의 위험 요인과 대조해 보세요.</p>':'')+
+          '<a href="https://www.reddit.com/search/?q='+encodeURIComponent('$'+r.ticker)+'&amp;sort=new" target="_blank" rel="noopener noreferrer">레딧에서 직접 검색 ↗</a></details>';
+      }).join('')+'</details></section>';
+  }
   function peerPanel(rows, date) {
     const matched=rows.filter(r=>r.comparison);
     if (!matched.length) return '';
@@ -3185,7 +3223,7 @@
       '<details><summary>분야별 조사 목록 · '+s.pool.length+'곳 / 재무 비교 가능 '+(s.available ?? '미확인')+'곳</summary><p>'+s.pool.map(esc).join(' · ')+'</p><p>핵심 기업과 잠재 공급사를 포함합니다. 실제 공급 관계와 수익 기여는 별도 검증이 필요합니다.</p>'+
       (last?'<b>'+esc(last.date)+' · 최근 재무 점검</b>':'')+
       results.map(r=>'<p>'+esc(r.ticker)+' · '+esc(r.status)+' · '+esc(r.reason)+'</p>').join('')+'</details>'+
-      peerPanel(results,last?.date)+
+      communityPanel(results,last?.date)+peerPanel(results,last?.date)+
       '<h3>먼저 조사할 기업</h3><div class="op-grid">'+s.firms.map(f=>{
       const status=results.find(r=>r.acc===f.acc && r.ticker===f.t)?.status || (state.history?.[s.name]?.[f.t]?.acc===f.acc && f.acc && state.done?.[f.acc]) || (f.acc?'재무 확인 대기':'비교 자료 없음');
       const intro=businessIntro(f.t);
