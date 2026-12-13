@@ -1,5 +1,29 @@
 # 변경 기록
 
+## 2026-12-13 — 문서 정리: Codex가 붙인 기회 발굴 기능 기록 (Claude, 코드 변경 없음)
+
+- Codex 작업(PR #38~#56)이 `docs/opportunities.md` 에만 적혀 있어 `README.md`(이어가기, 지금 상태, 저장소 밖에 있는 것, 확인이 남은 것, 기능 표, 구조, 데이터 출처, 나중에 할 일)와 이 기록에 옮겼습니다.
+- `HANDOFF.md` 는 기록용으로 바꾸고, `AGENTS.md`·`CLAUDE.md` 의 "구독을 쉬는 중" 안내를 "Claude와 Codex를 함께 씀"으로 고쳤습니다.
+- 확인한 것: 실제 사이트(2026-12-13 22:14 배포)에서 9개 탭, 홈(주간 홈)과 기회 발굴 화면, 브라우저 오류 없음, 수집 `errors` 0건, 최근 갱신 실행 성공(7~14분).
+
+## 2026-12-12 ~ 13 — 기회 발굴 탭과 주간 홈 (Codex, PR #38~#56)
+
+자세한 계산 방법, 기준값, 한계는 `docs/opportunities.md`(1~19차)에 있습니다. 기준값 대부분은 Codex가 정한 임시값입니다.
+
+- **기회 발굴 탭(새 탭)**: 미래 산업 10개(`scripts/sectors.json`)마다 수요 가설·병목·수혜 조건·반론·검증 지표, 세부 사업 22개 비교 그룹, 빅테크 설비투자 연결.
+- **스크리너**: 투자 기간(단기~초장기)과 위험 등급 필터, 저장 조건, CSV.
+- **관심 종목 도구**: 주가에 담긴 필요 EPS 성장률 역산, 선반영 시나리오(역DCF, 보수·기준·낙관), 시나리오 확률별 기대수익률·손익비, EPS 전망 변화 기록, 개인 가설 기록과 재점검 조건(브라우저 localStorage에만 저장), 리서치 요약, 사업·경쟁력 분석.
+- **캘린더 촉매 추적**: 예정 실적·사업 일정·거시 일정, 발표 결과(예상 vs 실제 EPS, 발표 직후 주가 반응).
+- **새 후보 탐색**: S&P 500 지도에서 관심 밖 후보와 공급망 테마, 숨은 기회(SEC 분기 매출·영업이익으로 미국 상장사 전체), 2026년 3분기 10-Q 공시 해설 12곳.
+- **주간 홈**: 홈 첫 화면을 이번 주 발견 기업·연구 일지·가설 변화·산업 변화·7일 일정·공부 카드로 바꿈. 예전 홈은 "전체 시장 보기".
+- **일일 재무 심사**: 한국 날짜가 바뀐 뒤 첫 갱신에서 하루 한 산업, 최대 20곳을 SEC 분기 재무로 심사(통과·조건부·보류). 기본 목록 밖 후보도 순환 배정. 통과 기업은 사람이 `scripts/research_reviews.json` 에 검토를 적어야 "발견 기업"으로 나감(자동 승인 없음).
+- **근거 수집**: 연차보고서 사업·경쟁·위험 문장(Hugging Face all-MiniLM-L6-v2, GitHub CPU, 유료 키 없음), 전환 비용·고객 의존·반복 매출 문장, 8-K 실적 발표 표현, ApeWisdom 레딧 언급과 Hacker News 댓글 표본, 미국 연방관보·영국 정부·Crossref·HN 제목 변화, Greenhouse 채용 공고, 산업 간 연결 가설.
+- **산업 연구 일지**: 갱신이 `data/research_queue.json` 을 내보내고, `ai-results` 의 `sector-notes/날짜.json` 최근 7일분을 홈에 보여 줌.
+- **텔레그램 알림(선택)**: Secrets `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID` 가 있으면 새로 등록된 검토 후보를 보냄.
+- **산업 탭**: NLR 보유 목록의 런던 상장 카자톰프롬(KAP)을 미국 시세 요청과 묶음 평균에서 뺌.
+- 갱신 워크플로 제한 시간 15분 → 20분. 새 단계는 모두 `continue-on-error`.
+- 시험: `tests/` 9개 파일(`PYTHONPATH=scripts python -m unittest discover -s tests`).
+
 ## 2026-12-12 — 산업 탭에서 런던 상장 KAP를 미국 종목으로 오인하던 문제 수정
 
 - NLR 보유 목록에서 종목 코드가 KAP이고 회사명에 Kazatomprom이 포함된 경우에만 미국 종목 후보에서 제외합니다. [운용사 보유 목록](https://www.vaneck.com/us/en/investments/uranium-nuclear-energy-etf-nlr/overview/)과 [런던거래소](https://www.londonstockexchange.com/en/quote/equity/KAP/nac-kazatomprom-jsc)에서 상장 시장을 확인했습니다.
