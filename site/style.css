@@ -793,3 +793,9 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .sector-story p { margin:6px 0; }
 .sector-story strong { margin-right:6px; }
 @media(max-width:500px) { .sector-path { grid-template-columns:1fr; } }
+
+.annual-panel { margin:18px 0; }
+.annual-proof { padding:11px 0; border-bottom:1px solid var(--line); }
+.annual-proof summary { cursor:pointer; font-weight:600; }
+.annual-proof p { margin:7px 0; }
+.annual-proof p[lang=en] { color:var(--sub); word-break:normal; }
