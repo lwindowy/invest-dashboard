@@ -19,11 +19,13 @@ PATHS=[
  (2,"의료 AI의 병원 도입 확대","기록 연동과 접근 통제 부담 증가","기존 전자의무기록 업체가 기능을 흡수","시범 도입 후 유료 통합 계약 전환","workflow|interoperability|cybersecurity"),
  (5,"저장 설비 생산 규모 확대","일정한 품질을 위한 검사 자동화 수요 증가","수요 둔화로 생산 라인 투자가 연기","실제 가동률과 자동 검사 장비 발주","inspection|automation|quality control"),
 ]
-BOARDS={0:("ALAB","asteralabs"),1:("CRWV","coreweave"),2:("NET","cloudflare"),
+BOARDS={3:("BEAM","beamtherapeutics"),5:("Agility Robotics","agilityrobotics"),
+        7:("Waymo","waymo"),9:("Peak Energy","peakenergy"),0:("ALAB","asteralabs"),1:("CRWV","coreweave"),2:("NET","cloudflare"),
         4:("IONQ","ionq"),6:("RKLB","rocketlab"),8:("NTRA","natera")}
 
 
-ROLES={0:"signal integrity|interconnect|connectivity|serdes|pcie",1:"power|cooling|electrical|energy",2:"access|identity|security|inference",4:"quantum|photonics",6:"satellite|ground systems|spacecraft",8:"reimbursement|clinical|billing"}
+ROLES={3:"clinical|regulatory|manufacturing|trial",5:"robot|control|automation|mechanical",
+       7:"autonomous|rider|vehicle|perception|simulation",9:"energy|battery|storage|power|electrical",0:"signal integrity|interconnect|connectivity|serdes|pcie",1:"power|cooling|electrical|energy",2:"access|identity|security|inference",4:"quantum|photonics",6:"satellite|ground systems|spacecraft",8:"reimbursement|clinical|billing"}
 
 def hiring(index,day,get):
     ticker,board=BOARDS[index]

@@ -3102,6 +3102,32 @@
     else Object.assign(scan,{theme:0,sector:'',industry:'',mode:'all',sort:'month',scope:'new',q:'',limit:12});
     drawScan();
   });
+  function capitalPanel(s) {
+    const f=s.funding || {}, cap=s.radar?.capex && DATA.investment;
+    const money=v=>Number.isFinite(v)?'$'+v.toLocaleString('en-US',{maximumFractionDigits:2}):'미확인';
+    const source=(url,title)=>/^https:\/\/www\.(usaspending\.gov\/award|grants\.gov\/search-results-detail)\//.test(url)?
+      '<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(title)+' ↗</a>':'';
+    const block=(key,title)=>{
+      const d=f[key] || {}, items=d.items || [];
+      const status=d.error?'조회 실패'+(d.date?' · 이전 자료':''):!d.date?'수집 대기':items.length+'건';
+      return '<details class="capital-'+key+'"><summary>'+title+' · '+status+'</summary>'+
+        (d.date?'<small>'+esc(d.date)+' 조회</small>':'')+
+        items.map(r=>key==='calls'?'<p>'+source(r.url,r.title)+'<br>'+(r.status==='forecasted'?'예고':'공고')+' · 마감 '+esc(r.deadline || '미확인')+'</p>':
+          '<article><b>'+source(r.url,r.recipient)+'</b><br><small>'+esc(r.agency)+' · 시작 '+esc(r.start || '미확인')+' · 검색어 '+esc(r.keyword)+'</small>'+
+          '<p>약정액 '+money(r.award)+'<br>누적 지급액 '+money(r.paid)+'</p>'+
+          (r.change!=null?'<small>'+esc(d.previous)+' 조회 대비 지급액 변화 '+money(r.change)+'</small>':'<small>같은 건의 비교 가능한 이전 지급액 없음</small>')+'</article>').join('')+
+          (d.date&&!items.length?'<p>검색 표본에서 일치한 자료가 없습니다.</p>':'')+'</details>';
+    };
+    return '<section class="peer-panel capital-panel"><h3>산업 자금 흐름</h3>'+
+      (cap?'<details class="capital-big"><summary>빅테크 설비투자 · '+cap.rows.length+'곳 중 '+cap.up+'곳 증가</summary>'+
+       '<p>'+esc(cap.prior)+' → '+esc(cap.period)+' 분기 · 합계 증감 '+money(cap.delta)+'</p>'+
+       cap.rows.map(r=>'<article><b>'+esc(r.t)+'</b> · 증감 '+money(r.delta)+'<br><small>'+money(r.prior)+' → '+money(r.current)+'</small></article>').join('')+
+       '<small>Yahoo Finance · '+esc(cap.date)+' 조회. 분기 말 월을 맞춰 비교한 기업 전체 금액입니다. 특정 산업의 발주액은 별도 확인이 필요합니다.</small></details>':'')+
+      block('calls','미국 보조금 예고·공고')+block('contract','연방 계약')+block('grant','확정 보조금')+
+      '<small>공고는 지급 전 단계입니다. 목록 간 동일 사업 여부는 확인되지 않았습니다. 약정액과 누적 지급액은 각 사업 전체 기준이며 기업 매출과 다릅니다.</small>'+
+      '<details><summary>표본과 해석 방법</summary><p>Grants.gov 공고 검색 10건, USAspending 최근 180일 검색에서 계약과 보조금 각각 약정액 상위 15건을 살펴봅니다. 산업 표현이 포함된 공고 최대 3건과 계약·보조금 각 5건을 표시합니다. 일부 용도만 관련될 수 있습니다.</p>'+
+      '<p>누적 지급액의 변화에는 정정과 보고 시차가 포함될 수 있습니다. 목록에서 사라져도 계약 취소로 판단하지 않습니다.</p></details></section>';
+  }
   function industryLinks(s,last,results) {
     const c=s.chain;
     if (!c) return '';
@@ -3128,7 +3154,7 @@
       (jobs?.items || []).map(j=>'<p>'+esc(j.date)+' '+source(j.url,j.title)+'</p>').join('')+'</details>'+
       '<details><summary>분석 한계와 보완 일정</summary>'+
       '<p>다음 단계는 구현 순서이며 외부 자료 승인이 필요한 항목은 날짜가 미정입니다.</p>'+
-      '<p><b>18-4차</b> 현재는 기업 전체 투자와 일부 실적 발표만 확인합니다. 사업별 발주·정부 예산의 실제 집행 근거를 추가하고 채용 게시판을 확장할 예정입니다.</p>'+
+      '<p><b>18-4차</b> 미국의 사업별 계약·보조금과 산업별 채용처 한 곳씩을 연결했습니다. 기업별 발주액과 정부 공고의 개별 계약 연결은 공통 식별자가 부족해 18-5차부터 원문 대조를 진행합니다.</p>'+
       '<p><b>18-5차</b> 영문 키워드는 부정과 과거 사건을 오인할 수 있습니다. 다른 출처와 대조하고 새 병목 가설을 만드는 단계에서 재검증합니다.</p>'+
       '<p><b>18-6차</b> 특허권자와 상장사 이름이 달라 자회사 연결 검증이 필요합니다. 특허별 자동 집계는 이 매핑과 이용 가능한 원천 확보 후 진행합니다.</p>'+
       '<p><b>18-7차</b> 과거 시점별 후보와 근거를 복원하고 주간 상위 3곳만 채점합니다. 상장폐지·거래정지 자료가 없는 구간은 불완전으로 표시합니다.</p>'+
@@ -3350,7 +3376,7 @@
       '<details><summary>분야별 조사 목록 · '+s.pool.length+'곳 / 재무 비교 가능 '+(s.available ?? '미확인')+'곳</summary><p>'+s.pool.map(esc).join(' · ')+'</p><p>핵심 기업과 잠재 공급사를 포함합니다. 실제 공급 관계와 수익 기여는 별도 검증이 필요합니다.</p>'+
       (last?'<b>'+esc(last.date)+' · 최근 재무 점검</b>':'')+
       results.map(r=>'<p>'+esc(r.ticker)+' · '+esc(r.status)+' · '+esc(r.reason)+'</p>').join('')+'</details>'+
-      industryLinks(s,last,results)+industrySources(s)+fundamentalPanel(results)+communityPanel(results,last?.date)+peerPanel(results,last?.date)+
+      capitalPanel(s)+industryLinks(s,last,results)+industrySources(s)+fundamentalPanel(results)+communityPanel(results,last?.date)+peerPanel(results,last?.date)+
       '<h3>먼저 조사할 기업</h3><div class="op-grid">'+s.firms.map(f=>{
       const status=results.find(r=>r.acc===f.acc && r.ticker===f.t)?.status || (state.history?.[s.name]?.[f.t]?.acc===f.acc && f.acc && state.done?.[f.acc]) || (f.acc?'재무 확인 대기':'비교 자료 없음');
       const intro=businessIntro(f.t);

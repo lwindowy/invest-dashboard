@@ -38,9 +38,10 @@ def run(folder, temp, today):
     packet=dict(generated_at=data["generated_at"],date=state.get("date"),paused=state.get("paused"),
                 sector=state.get("sector"),results=state.get("results",[]))
     group=sectors.get(state.get("sector"),{})
-    packet["context"]={k:group.get(k) for k in ("demand","now","next","risk","radar","sources","chain")}
+    packet["context"]={k:group.get(k) for k in ("demand","now","next","risk","radar","sources","chain","funding")}
     packet["hiring"]=state.get("bySector",{}).get(state.get("sector"),{}).get("hiring")
     if (group.get("radar") or {}).get("capex"):
+        packet["investment"]=data.get("investment")
         packet["capex"]=data.get("capex")
     (folder/"research_queue.json").write_text(json.dumps(packet,ensure_ascii=False,allow_nan=False))
     notes=[]
