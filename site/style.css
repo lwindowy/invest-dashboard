@@ -764,3 +764,18 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .business11 .business-body { padding:3px 0 8px; }
 .business11 .business-body section { margin-top:12px; }
 .business11 .business-body p { line-height:1.65; }
+
+.week-head,.week-event { display:flex; align-items:baseline; gap:14px; }
+.week-head { justify-content:space-between; }
+.week-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.week-wide { grid-column:1/-1; }
+.week-panel { font-size:14px; line-height:1.55; gap:9px; overflow-wrap:anywhere; word-break:keep-all; }
+.week-panel small { color:var(--sub); font-size:13px; }
+.week-head a,.week-panel a { font-size:13px; color:var(--blue); text-decoration:none; }
+.week-event b { min-width:68px; }
+.week-panel p { margin:0; }
+.week-task { border-left:3px solid var(--s1); padding:4px 12px; }
+.week-study { background:linear-gradient(110deg,var(--card),var(--note-bg)); }
+.week-panel button { align-self:flex-start; }
+#week-hyp { display:flex; flex-direction:column; gap:6px; }
+@media(max-width:700px) { .week-grid { grid-template-columns:1fr; gap:10px; } .week-panel { padding:14px; } }
