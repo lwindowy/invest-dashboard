@@ -806,3 +806,5 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .peer-line b { min-width:48px; }
 .peer-panel p { margin:8px 0; word-break:keep-all; }
 .peer-line { border-left:2px solid var(--line); padding-left:10px; }
+.fund-item blockquote { margin:6px 0 16px; padding:4px 12px; border-left:3px solid var(--line); font-size:14px; word-break:normal; }
+.fund-list > summary { padding:4px 0; }
