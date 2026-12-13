@@ -3109,6 +3109,41 @@
       part('누가 돈을 벌까',s.value)+part('틀릴 수 있는 이유',s.risk)+
       (week?'<p class="week-task">'+esc(s.study)+'</p>':'')+'</div>';
   }
+  function peerPanel(rows, date) {
+    const matched=rows.filter(r=>r.comparison);
+    if (!matched.length) return '';
+    const flagged=matched.filter(r=>r.comparison.check);
+    const priced=matched.filter(r=>r.comparison.discount!=null);
+    const ordered=[...flagged,...matched.filter(r=>!r.comparison.check)];
+    return '<section class="peer-panel"><h3>같은 사업을 하는 기업 비교</h3>'+
+      '<p>'+esc(date)+' 기준 · '+rows.length+'곳 중 사업 분류 '+matched.length+'곳 · 가격 비교 '+priced.length+'곳</p>'+
+      '<p><b>저평가 검토 대상 '+flagged.length+'곳</b> '+flagged.map(r=>esc(r.ticker)).join(' · ')+'</p>'+
+      '<details><summary>선별 기준과 한계</summary><p>사업과 자사 차별화 관련 표현, 위험 문장을 모두 찾고 재무 검토 또는 조건부 검토에 오른 기업을 봅니다. 매출이 늘고 성장률이 같은 날 가격 자료가 있는 비교 기업 2곳 이상의 중앙값을 넘으면서 P/S가 중앙값보다 20% 이상 낮아야 합니다. 20%는 임시 기준입니다.</p>'+
+      '<p>P/S는 시가총액을 연 매출로 나눈 값입니다. 회사 전체의 수익성이나 사업 구성이 다르면 낮은 배수에도 이유가 있습니다. 표시한 성장률 차이는 가격 자료 유무와 관계없이 분기 말 차이가 31일 이내인 다른 기업을 기준으로 합니다. 선점 가설과 반증 신호는 세부 사업별 예시입니다. 직접 경쟁 여부는 별도 확인이 필요합니다.</p></details>'+
+      ordered.map(r=>{
+        const c=r.comparison;
+        const price=c.discount==null?'같은 날짜의 P/S 자료 부족':c.discount===0?'P/S가 비교 중앙값과 같음':'P/S가 비교 중앙값보다 '+Math.abs(c.discount)+'% '+(c.discount>0?'낮음':'높음');
+        return '<details class="peer-row"><summary>'+esc(r.ticker)+' · '+esc(c.group)+(c.check?' · 저평가 검토':'')+'</summary>'+
+          '<p><b>선점 가설</b> '+esc(r.ticker)+'의 제품이 '+esc(c.need)+' 문제를 해결하면 고객의 반복 주문이 늘 수 있습니다.</p>'+
+          '<p>'+(c.term?'사업 문장에 ‘'+esc(c.term)+'’ 등장':'사업 관련 표현 미확인')+' · 자사 차별화 표현 '+(c.edge?'발견':'미확인')+' · 위험 문장 '+(c.risk?'발견':'미확인')+'</p>'+
+          '<p><b>가설을 다시 볼 신호</b> '+esc(c.counter)+'</p>'+
+          (c.gap==null?'<p>비교할 분기 매출 자료 부족</p>':'<p>전년 동기 대비 매출 성장률이 비교 중앙값보다 '+(c.gap===0?'0%p 차이':Math.abs(c.gap)+'%p '+(c.gap>0?'높음':'낮음'))+' · '+price+'</p>')+
+          c.peers.map(p=>'<div class="peer-line"><b>'+esc(p.t)+'</b><span>'+esc(p.end)+' · 성장률 '+esc(String(p.growth))+'%</span><span>'+(p.ps?'P/S '+esc(String(p.ps))+'배 · '+esc(p.date):'P/S 미확인')+'</span></div>').join('')+
+          '<p>재무 점검 · '+esc(r.status)+' · '+esc(r.reason)+'</p>'+
+          (r.annual?.evidence?.length?'<a href="#proof-'+esc(r.ticker)+'" data-proof="'+esc(r.ticker)+'">공시 근거와 반론 보기 ↓</a>':'<small>공시 근거 대기 또는 미확인</small>')+'</details>';
+      }).join('')+'</section>';
+  }
+  document.addEventListener('click',function(e){
+    const link=e.target.closest('[data-proof]');
+    if (!link) return;
+    e.preventDefault();
+    const proof=document.getElementById('proof-'+link.dataset.proof);
+    if (proof) {
+      proof.open=true;
+      proof.querySelector('summary').focus();
+      proof.scrollIntoView({block:'center'});
+    }
+  });
   function annualEvidence(row, sector) {
     const a=row.annual;
     if (!a) return row.attempts>=2?'원문 수집 실패':row.attempts?'수집 재시도 대기':'원문 확인 대기';
@@ -3125,7 +3160,7 @@
       [/capacity|manufacturing|supplier/i,'공급 능력','증설 비용을 내고도 장기 계약에서 이익이 남을까요?']
     ];
     const hit=prompts.find(p=>p[0].test(text));
-    return '<details class="annual-proof"><summary>'+esc(row.ticker)+' · '+(hit?hit[1]:'공시 근거')+' · '+esc(a.filed)+'</summary>'+
+    return '<details class="annual-proof" id="proof-'+esc(row.ticker)+'"><summary>'+esc(row.ticker)+' · '+(hit?hit[1]:'공시 근거')+' · '+esc(a.filed)+'</summary>'+
       '<p class="week-task">'+esc(hit?hit[2]:sector.study)+'</p>'+
       titles.map((title,k)=>{
         const item=a.evidence.find(x=>x.kind===k);
@@ -3150,6 +3185,7 @@
       '<details><summary>분야별 조사 목록 · '+s.pool.length+'곳 / 재무 비교 가능 '+(s.available ?? '미확인')+'곳</summary><p>'+s.pool.map(esc).join(' · ')+'</p><p>핵심 기업과 잠재 공급사를 포함합니다. 실제 공급 관계와 수익 기여는 별도 검증이 필요합니다.</p>'+
       (last?'<b>'+esc(last.date)+' · 최근 재무 점검</b>':'')+
       results.map(r=>'<p>'+esc(r.ticker)+' · '+esc(r.status)+' · '+esc(r.reason)+'</p>').join('')+'</details>'+
+      peerPanel(results,last?.date)+
       '<h3>먼저 조사할 기업</h3><div class="op-grid">'+s.firms.map(f=>{
       const status=results.find(r=>r.acc===f.acc && r.ticker===f.t)?.status || (state.history?.[s.name]?.[f.t]?.acc===f.acc && f.acc && state.done?.[f.acc]) || (f.acc?'재무 확인 대기':'비교 자료 없음');
       const intro=businessIntro(f.t);
