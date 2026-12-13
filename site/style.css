@@ -813,3 +813,6 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .discovery185 article { margin:14px 0; padding:14px 16px 4px; border:1px solid var(--line); border-radius:12px; }
 .discovery185 h4 { margin:6px 0; font-size:1.06em; word-break:keep-all; }
 .discovery185 article details { margin-top:12px; }
+.supply186 { padding:12px 14px; border-radius:10px; background:rgba(58,139,145,.07); margin:12px 0; }
+.supply186 summary { line-height:1.65; }
+.supply186 small { display:block; line-height:1.6; }
