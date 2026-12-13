@@ -4,6 +4,7 @@ import json
 import re
 import time
 from pathlib import Path
+from bottlenecks import mine
 from filing_review import download, sentences_from
 
 # Linked sector, demand, constraint, rival explanation, observation, keywords
@@ -111,6 +112,7 @@ def update(data,universe,get=download):
         try:
             report=earnings(ids[row["acc"]],day,get)
             lines=report.pop("lines",[])
+            report["constraints"]=mine(lines)
             report["match"]=next((s for s in lines if re.search(PATHS[index][-1],s,re.I)),None)
             row["earnings"]=report
         except Exception as e:

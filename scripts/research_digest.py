@@ -38,7 +38,9 @@ def run(folder, temp, today):
     packet=dict(generated_at=data["generated_at"],date=state.get("date"),paused=state.get("paused"),
                 sector=state.get("sector"),results=state.get("results",[]))
     group=sectors.get(state.get("sector"),{})
-    packet["context"]={k:group.get(k) for k in ("demand","now","next","risk","radar","sources","chain","funding")}
+    packet["context"]={k:group.get(k) for k in ("demand","now","next","risk","radar","sources","chain","funding","discovery")}
+    if group.get("discovery"):
+        packet["context"]["discovery"]={k:v for k,v in group["discovery"].items() if k not in ("seen","archive")}
     packet["hiring"]=state.get("bySector",{}).get(state.get("sector"),{}).get("hiring")
     if (group.get("radar") or {}).get("capex"):
         packet["investment"]=data.get("investment")
