@@ -77,6 +77,11 @@ jobs:
         continue-on-error: true
         run: |
           git fetch --depth=1 origin ai-results
+          mkdir -p "$RUNNER_TEMP/sector-notes"
+          for i in {0..6}; do
+            f="sector-notes/$(TZ=Asia/Seoul date -d "$i days ago" +%F).json"
+            if git cat-file -e "FETCH_HEAD:$f" 2>/dev/null; then git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/$f"; fi
+          done
           for f in news_ai.json profiles.json; do
             if git cat-file -e "FETCH_HEAD:$f" 2>/dev/null; then git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/$f"; fi
           done
@@ -101,6 +106,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 4
         run: python scripts/community.py
+
+      - name: 산업 연구 입력과 최근 7일 분석 기록
+        continue-on-error: true
+        run: python scripts/research_digest.py
 
       # 브라우저가 예전 화면 파일을 붙잡고 있지 않도록, 파일 주소에 이번 커밋 번호를 붙인다
       - name: 화면 파일에 버전 붙이기
