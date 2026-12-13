@@ -3102,6 +3102,30 @@
     else Object.assign(scan,{theme:0,sector:'',industry:'',mode:'all',sort:'month',scope:'new',q:'',limit:12});
     drawScan();
   });
+  function industrySources(s) {
+    const sources=s.sources || {};
+    if (!Object.keys(sources).length) return '<p>해외 산업 자료 · 순차 수집 대기</p>';
+
+    const link=(url,label)=>/^https:\/\/(www\.federalregister\.gov|www\.gov\.uk|doi\.org|news\.ycombinator\.com)\//.test(url)?
+      '<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(label)+' ↗</a>':esc(label);
+    const signals=Object.values(sources).filter(f=>f.trend && !f.error).map(f=>{
+    const trend=f.trend, counts=trend.sizes;
+    let signal='두 기간을 비교할 자료가 부족합니다.';
+    if (trend && Math.min(...counts)>=5) {
+      signal='최근 30일 '+counts[0]+'건 · 직전 30일 '+counts[1]+'건';
+      signal+=trend.changes.length?trend.changes.map(c=>'<p><b>'+esc(c.term)+'</b> · '+c.prior+'건 → '+c.recent+'건<br>'+
+        c.examples.map((u,i)=>link(u,'근거 '+(i+1))).join(' · ')+'</p>').join(''):' · 기준을 넘은 표현 없음';
+    }
+    return '<p><b>'+esc(f.label)+'</b> · '+signal+'</p>';
+    }).join('');
+    return '<section class="peer-panel industry-sources"><h3>해외 산업 자료</h3>'+
+      '<small>최근 60일 검색 결과 중 관련 제목을 출처별 최대 4건까지 표시합니다. 연구와 토론은 수요를 검증할 단서입니다.</small>'+
+      Object.values(sources).map(f=>'<details><summary>'+esc(f.label)+' · '+(f.error?'수집 실패 · ':'')+
+        (f.date?esc(f.date)+' 기준 '+f.count+'건':'기존 자료 없음')+'</summary>'+
+        (f.items || []).map(i=>'<p><small>'+esc(i.date)+'</small><br>'+link(i.url,i.title)+'</p>').join('')+'</details>').join('')+
+      '<h3>새로 늘어난 표현</h3>'+(signals || '<p>비교할 수 있는 자료가 없습니다.</p>')+
+      '<small>정부 문서와 토론 글을 출처별로 비교합니다. 조회일 전날까지의 제목에서 연속된 두 단어를 찾습니다. 두 기간에 각각 5건 이상, 최근 3건 이상이며 건수와 비중이 모두 2배 이상일 때 표시합니다. 검색 결과가 잘리면 비교하지 않습니다.</small></section>';
+  }
   function sectorRadar(s,week) {
     const plan=s.radar;
     if (!plan) return '';
@@ -3294,7 +3318,7 @@
       '<details><summary>분야별 조사 목록 · '+s.pool.length+'곳 / 재무 비교 가능 '+(s.available ?? '미확인')+'곳</summary><p>'+s.pool.map(esc).join(' · ')+'</p><p>핵심 기업과 잠재 공급사를 포함합니다. 실제 공급 관계와 수익 기여는 별도 검증이 필요합니다.</p>'+
       (last?'<b>'+esc(last.date)+' · 최근 재무 점검</b>':'')+
       results.map(r=>'<p>'+esc(r.ticker)+' · '+esc(r.status)+' · '+esc(r.reason)+'</p>').join('')+'</details>'+
-      fundamentalPanel(results)+communityPanel(results,last?.date)+peerPanel(results,last?.date)+
+      industrySources(s)+fundamentalPanel(results)+communityPanel(results,last?.date)+peerPanel(results,last?.date)+
       '<h3>먼저 조사할 기업</h3><div class="op-grid">'+s.firms.map(f=>{
       const status=results.find(r=>r.acc===f.acc && r.ticker===f.t)?.status || (state.history?.[s.name]?.[f.t]?.acc===f.acc && f.acc && state.done?.[f.acc]) || (f.acc?'재무 확인 대기':'비교 자료 없음');
       const intro=businessIntro(f.t);

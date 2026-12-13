@@ -107,6 +107,11 @@ jobs:
         timeout-minutes: 4
         run: python scripts/community.py
 
+      - name: 산업별 해외 정책·연구·토론 수집
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python scripts/industry_sources.py
+
       - name: 산업 연구 입력과 최근 7일 분석 기록
         continue-on-error: true
         run: python scripts/research_digest.py
