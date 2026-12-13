@@ -112,6 +112,11 @@ jobs:
         timeout-minutes: 2
         run: python scripts/industry_sources.py
 
+      - name: 산업 연결 가설과 실적 발표·채용 단서
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python scripts/industry_links.py
+
       - name: 산업 연구 입력과 최근 7일 분석 기록
         continue-on-error: true
         run: python scripts/research_digest.py

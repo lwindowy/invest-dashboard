@@ -3102,6 +3102,38 @@
     else Object.assign(scan,{theme:0,sector:'',industry:'',mode:'all',sort:'month',scope:'new',q:'',limit:12});
     drawScan();
   });
+  function industryLinks(s,last,results) {
+    const c=s.chain;
+    if (!c) return '';
+    const source=(url,title)=>/^https:\/\/(www\.sec\.gov\/Archives|job-boards\.greenhouse\.io)\//.test(url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(title)+' ↗</a>':'';
+    const evidence=(side,name)=>'<p><b>'+esc(name)+'</b> · '+esc(side.date || '분석 대기')+'</p>'+
+      (side.items.map(i=>'<p>'+source(i.url,i.ticker+' · '+i.date)+'<br>'+esc(i.text)+'</p>').join('') || '<small>관련 발췌 근거 미확인</small>');
+    const reports=results.filter(r=>r.earnings?.url);
+    const done=results.filter(r=>r.earnings).length;
+    const delay=reports.filter(r=>r.earnings.signals?.['차질 경험 표현']).length;
+    const jobs=last?.hiring;
+    return '<section class="peer-panel chain183"><h3>다음 병목은 어디로 옮겨갈까?</h3>'+
+      '<p><b>'+esc(s.name)+' → '+esc(c.target)+'</b></p><p>가정 · '+esc(c.driver)+'</p><p>파급 효과 · '+esc(c.limit)+'</p>'+
+      '<p>반대 시나리오 · '+esc(c.counter)+'</p><p>검증할 지표 · '+esc(c.check)+'</p>'+
+      '<small>미리 설정한 산업 연결 가설입니다. 공시의 관련 표현과 채용은 인과관계나 공급 부족을 입증하지 않습니다.</small>'+
+      '<details><summary>두 산업의 연차보고서 대조</summary>'+evidence(c.origin,s.name)+evidence(c.destination,c.target)+'</details>'+
+      '<details class="release183"><summary>실적 공시 조회 '+done+'/'+results.length+'곳 · 차질 경험 표현 '+delay+'곳</summary>'+
+      '<p>최근 150일 SEC 8-K 2.02 기준 · 공시 '+reports.length+'곳 · 발표문 연결 '+reports.filter(r=>r.earnings.release).length+'곳 · 수집 실패 '+results.filter(r=>!r.earnings && r.releaseTries>=2).length+'곳</p>'+
+      reports.map(r=>{const e=r.earnings;return '<p>'+source(e.release || e.url,r.ticker+' · '+e.date+(e.release?' 실적 발표':' 8-K'))+'</p>'+
+        Object.entries(e.signals || {}).map(([k,t])=>'<p><b>'+esc(k)+'</b> '+esc(t)+'</p>').join('')+
+        (e.match?'<p>산업 관련 표현 · '+esc(e.match)+'</p>':'');}).join('')+
+      '<small>계획·위험 경고와 경험 표현을 영어 문장 규칙으로 나눕니다. 발췌가 없어도 문제가 없다는 의미는 아닙니다.</small></details>'+
+      '<details><summary>채용 단서 · '+(!jobs?'연결 자료 없음':jobs.error?'조회 실패':esc(jobs.ticker)+' '+jobs.count+'개 직무')+'</summary>'+
+      '<p>연결된 기업 한 곳의 공개 채용 게시판에서 최근 60일에 처음 게시된 관련 직무명을 중복 없이 셉니다. 실제 채용 인원은 확인할 수 없습니다.</p>'+
+      (jobs?.items || []).map(j=>'<p>'+esc(j.date)+' '+source(j.url,j.title)+'</p>').join('')+'</details>'+
+      '<details><summary>분석 한계와 보완 일정</summary>'+
+      '<p>다음 단계는 구현 순서이며 외부 자료 승인이 필요한 항목은 날짜가 미정입니다.</p>'+
+      '<p><b>18-4차</b> 현재는 기업 전체 투자와 일부 실적 발표만 확인합니다. 사업별 발주·정부 예산의 실제 집행 근거를 추가하고 채용 게시판을 확장할 예정입니다.</p>'+
+      '<p><b>18-5차</b> 영문 키워드는 부정과 과거 사건을 오인할 수 있습니다. 다른 출처와 대조하고 새 병목 가설을 만드는 단계에서 재검증합니다.</p>'+
+      '<p><b>18-6차</b> 특허권자와 상장사 이름이 달라 자회사 연결 검증이 필요합니다. 특허별 자동 집계는 이 매핑과 이용 가능한 원천 확보 후 진행합니다.</p>'+
+      '<p><b>18-7차</b> 과거 시점별 후보와 근거를 복원하고 주간 상위 3곳만 채점합니다. 상장폐지·거래정지 자료가 없는 구간은 불완전으로 표시합니다.</p>'+
+      '<p>실적발표 질의응답과 레딧 원문은 이용이 허용된 자료 확보 후, ChatGPT 예약은 계정 오류 해소 후 검증합니다.</p></details></section>';
+  }
   function industrySources(s) {
     const sources=s.sources || {};
     if (!Object.keys(sources).length) return '<p>해외 산업 자료 · 순차 수집 대기</p>';
@@ -3318,7 +3350,7 @@
       '<details><summary>분야별 조사 목록 · '+s.pool.length+'곳 / 재무 비교 가능 '+(s.available ?? '미확인')+'곳</summary><p>'+s.pool.map(esc).join(' · ')+'</p><p>핵심 기업과 잠재 공급사를 포함합니다. 실제 공급 관계와 수익 기여는 별도 검증이 필요합니다.</p>'+
       (last?'<b>'+esc(last.date)+' · 최근 재무 점검</b>':'')+
       results.map(r=>'<p>'+esc(r.ticker)+' · '+esc(r.status)+' · '+esc(r.reason)+'</p>').join('')+'</details>'+
-      industrySources(s)+fundamentalPanel(results)+communityPanel(results,last?.date)+peerPanel(results,last?.date)+
+      industryLinks(s,last,results)+industrySources(s)+fundamentalPanel(results)+communityPanel(results,last?.date)+peerPanel(results,last?.date)+
       '<h3>먼저 조사할 기업</h3><div class="op-grid">'+s.firms.map(f=>{
       const status=results.find(r=>r.acc===f.acc && r.ticker===f.t)?.status || (state.history?.[s.name]?.[f.t]?.acc===f.acc && f.acc && state.done?.[f.acc]) || (f.acc?'재무 확인 대기':'비교 자료 없음');
       const intro=businessIntro(f.t);
