@@ -32,7 +32,9 @@ import profiles
 import financials
 import screener
 import sp500map
+import os
 import hidden
+import daily_review
 import sec
 import thesis
 
@@ -1537,6 +1539,16 @@ def main():
         hidden.update(out.parent, today, warn, bool(args.prev))
     except Exception as exc:
         warn("숨은 기회", exc)
+    try:
+        source = out.parent / "hidden.json"
+        universe = json.loads(source.read_text(encoding="utf-8")) if source.exists() else {}
+        notices = daily_review.run(data, prev, universe, today)
+        if notices and os.getenv("RUNNER_TEMP"):
+            (Path(os.environ["RUNNER_TEMP"]) / "new-reviews.json").write_text(json.dumps(notices))
+    except Exception as exc:
+        warn("기업 자동 심사", exc)
+        data["dailyReview"] = dict((prev or {}).get("dailyReview", {}), paused="심사 오류")
+        data["discoveries"] = (prev or {}).get("discoveries", [])
     try:
         n_ai = ai_export.write(data, fin, out.parent / "ai")
     except Exception as exc:

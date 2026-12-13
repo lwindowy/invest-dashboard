@@ -3102,8 +3102,54 @@
     else Object.assign(scan,{theme:0,sector:'',industry:'',mode:'all',sort:'month',scope:'new',q:'',limit:12});
     drawScan();
   });
+  function focusSector(s, week=false) {
+    const part=(k,v)=>'<p><strong>'+k+'</strong> '+esc(v)+'</p>';
+    return '<div class="sector-story">'+part('수요 가설',s.demand)+
+      '<div class="sector-path"><div><small>지금의 병목</small>'+esc(s.now)+'</div><div><small>다음 병목 예상</small>'+esc(s.next)+'</div></div>'+
+      part('누가 돈을 벌까',s.value)+part('틀릴 수 있는 이유',s.risk)+
+      (week?'<p class="week-task">'+esc(s.study)+'</p>':'')+'</div>';
+  }
+  function sectorCandidates(s) {
+    const state=DATA.dailyReview || {};
+    const last=state.bySector?.[s.name];
+    const results=last?.results || [];
+    const relevant=(DATA.discoveries || []).filter(r=>r.sector===s.name && r.status==='approved' && r.date>=weekRange().start && r.date<=kstToday());
+    return focusSector(s)+'<p><strong>이번 주 최종 발굴</strong> '+(relevant.map(r=>esc(r.ticker)+' · '+esc(r.reason)).join(' / ') || '없음')+'</p>'+
+      '<details><summary>분야별 조사 목록 · '+s.pool.length+'곳 / 재무 비교 가능 '+(s.available ?? '미확인')+'곳</summary><p>'+s.pool.map(esc).join(' · ')+'</p><p>핵심 기업과 잠재 공급사를 포함합니다. 실제 공급 관계와 수익 기여는 별도 검증이 필요합니다.</p>'+
+      (last?'<b>'+esc(last.date)+' · 최근 재무 점검</b>':'')+
+      results.map(r=>'<p>'+esc(r.ticker)+' · '+esc(r.status)+' · '+esc(r.reason)+'</p>').join('')+'</details>'+
+      '<h3>먼저 조사할 기업</h3><div class="op-grid">'+s.firms.map(f=>{
+      const status=results.find(r=>r.acc===f.acc && r.ticker===f.t)?.status || (state.history?.[s.name]?.[f.t]?.acc===f.acc && f.acc && state.done?.[f.acc]) || (f.acc?'재무 확인 대기':'비교 자료 없음');
+      const intro=businessIntro(f.t);
+      return '<article class="op-item"><h3>'+esc(f.t)+' · '+esc(f.name)+'</h3>'+
+        '<p>'+esc(f.asset)+'</p><p><b>경쟁력 가설</b> '+esc(f.edge)+'</p><p><b>확인할 것</b> '+esc(f.test)+'</p>'+
+        '<small>재무 점검 · '+esc(status)+'</small><div class="hyp-stock">'+
+        (intro?businessButton(f.t):'')+'<a href="'+esc(f.url)+'" target="_blank" rel="noopener noreferrer">공시 근거 ↗</a></div></article>';
+    }).join('')+'</div><small>기업별 해설은 작성 시점의 공시를 바탕으로 한 조사 가설입니다. 최종 발굴에는 재무와 가격 검토가 추가로 필요합니다.</small>';
+  }
+  let sectorIndex=-1;
+  function sectorBoard() {
+    if (!DATA.sectors?.length) return '';
+    const list=DATA.sectors;
+    if (sectorIndex<0 || sectorIndex>=list.length) sectorIndex=DATA.dailyReview?.index || 0;
+    return '<section class="card sector-board"><div class="card-head"><h2>미래 산업과 병목</h2><small>기업 선별 → 재무 점검 → 가격 검토</small></div>'+
+      (DATA.dailyReview?.sector?'<small>오늘 점검 · '+esc(DATA.dailyReview.sector)+' → 다음 · '+esc(list[(DATA.dailyReview.index+1)%list.length]?.name)+'</small>':'')+
+      '<div class="seg wrap">'+list.map((s,i)=>'<button class="btn small" data-focus-sector="'+i+'" aria-pressed="'+(i===sectorIndex)+'">'+esc(s.name)+'</button>').join('')+
+      '</div><div id="sector-content">'+sectorCandidates(list[sectorIndex])+'</div></section>';
+  }
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-focus-sector]');
+    if (!b) return;
+    sectorIndex=Number(b.dataset.focusSector);
+    if (b.hasAttribute('data-week-sector')) {
+      location.hash='opportunities';
+      return;
+    }
+    document.querySelectorAll('.sector-board [data-focus-sector]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+    $('sector-content').innerHTML=sectorCandidates(DATA.sectors[sectorIndex]);
+  });
   SECTIONS.opportunities = function () {
-    return '<div class="seg wrap scan-nav"><button type="button" class="btn" data-scan-view="old" aria-pressed="'+!scan.active+'">기존 산업 분석</button>'+
+    return sectorBoard()+'<div class="seg wrap scan-nav"><button type="button" class="btn" data-scan-view="old" aria-pressed="'+!scan.active+'">기존 산업 분석</button>'+
       '<button type="button" class="btn" data-scan-view="new" aria-pressed="'+(scan.active && !discover.active)+'">새 후보 탐색 · S&amp;P 500</button>'+
       '<button type="button" class="btn" data-scan-view="hidden" aria-pressed="'+discover.active+'">숨은 기회 · 미국 상장사</button></div>'+
       '<section id="scan-panel" class="card"'+(scan.active?'':' hidden')+'>'+(scan.active?scanBody():'')+'</section>'+
@@ -3554,6 +3600,26 @@
     ['더 비싸게 팔았을까요, 더 많이 팔았을까요?', '매출은 가격과 판매량에 따라 변합니다. 원료비가 더 빨리 오르면 매출이 늘어도 이익은 줄 수 있습니다.', '판매가격이 원래대로 돌아가도 이익이 남을까요?', 'FF'],
     ['좋은 산업에서 누가 돈을 벌까요?', '고객이 급하게 필요로 하는데 공급이 부족한 부분을 병목이라고 합니다.', '고객은 어떤 문제를 빨리 해결하려고 돈을 더 낼까요?', 'EROC']
   ];
+  function reviewStatus() {
+    const d=DATA.dailyReview;
+    if (!d) return '';
+    if (d.paused) return '<small>자동 심사 일시정지 · '+esc(d.paused)+'</small>';
+    const rows=d.results || [], queue=d.queue || [], conditional=d.conditional || [];
+    const fail=rows.filter(r=>r.status==='수집 실패').length;
+    const num=(v,unit)=>Number.isFinite(v)?fmt(v,1)+unit:'미확인';
+    return '<details class="review-log"><summary>'+esc(d.date)+' · '+esc(d.sector)+' · 재무 심사 '+(rows.length-fail)+'곳 · 정성 검토 대기 '+queue.length+'곳 · 조건부 '+conditional.length+'곳'+
+      (fail?' · 수집 실패 '+fail+'곳':'')+'</summary>'+
+      '<p>산업별로 하루 최대 20곳을 점검합니다. 새 공시와 처음 보는 기업을 우선합니다. 분야별 목록은 인프라와 부품 등 간접 후보도 포함합니다. 이 산업의 미검토 기업 '+esc(d.remaining)+'건. 재무 통과 후 사업 경쟁력과 가격을 별도로 검토합니다.</p>'+
+      (queue.length?'<p>누적 검토 대기 · '+queue.map(r=>esc(r.ticker)).join(', ')+'</p>':'')+
+      (conditional.length?'<p>조건부 검토 · '+conditional.map(r=>esc(r.ticker)).join(', ')+'</p>':'')+
+      rows.map(r=>{
+        const m=r.metrics;
+        return '<div><b>'+esc(r.ticker)+' · '+esc(r.kind)+' · '+esc(r.lane)+' · '+esc(r.status)+'</b> '+esc(r.reason)+
+          (m?'<br>누적 영업현금 '+money(m.cash,'USD')+' · 유동비율 '+num(m.liquidity,'배')+
+          ' · 주식 수 변화 '+num(m.dilution,'%')+' · 매출총이익률 변화 '+num(m.margin,'%p'):'')+'</div>';
+      }).join('')+
+      '<p>성장 유형 · 매출 증가율 직전 10%·최근 15% 이상, 영업흑자와 이익률 개선, 누적 영업현금흐름 양수, 유동비율 1.2배 이상, 주식 수 증가 10% 이하, 매출총이익률 하락 2%p 이내, 동종 업종 성장률 중앙값보다 10%p 이상 높음. 조건부 검토는 재무 지표 최대 한 항목의 제한적 미달을 허용합니다. 실적 변동 원인과 회복 근거를 확인하기 전에는 알리지 않습니다.</p></details>';
+  }
   function weeklyCompanies(w,today) {
     const feed=DATA.discoveries;
     if (!Array.isArray(feed)) return '<p>등록된 기업이 없습니다. 자동 심사는 아직 연결되지 않았습니다.</p>';
@@ -3561,9 +3627,9 @@
     return feed.filter(r=>r && r.status==='approved' && r.date>=w.start && r.date<=today &&
       r.ticker && r.reason && r.counter && /^https:\/\//.test(r.source))
       .sort((a,b)=>b.date.localeCompare(a.date)).filter(r=>!seen.has(r.ticker) && seen.add(r.ticker))
-      .slice(0,3).map(r=>'<div><b>'+esc(r.ticker)+'</b> · '+esc(r.reason)+'<p>반론 · '+esc(r.counter)+
+      .slice(0,3).map(r=>'<div><b>'+esc(r.sector)+' · '+esc(r.ticker)+'</b><p>'+esc(r.bottleneck)+' · '+esc(r.edge)+'</p>'+esc(r.reason)+'<p>반론 · '+esc(r.counter)+'</p><p>가격 검토 · '+esc(r.valuation)+'</p><p>재검토 조건 · '+esc(r.invalidate)+(r.recovery?'</p><p>변동 원인 · '+esc(r.cause)+'</p><p>회복 근거 · '+esc(r.recovery):'')+
       '</p><a href="'+esc(r.source)+'" target="_blank" rel="noopener noreferrer">근거 확인 ↗</a></div>').join('') ||
-      '<p>이번 주 기준을 통과한 기업이 없습니다.</p>';
+      '<p>이번 주 최종 검토를 통과한 신규 기업이 없습니다.</p>';
   }
   function weekHypotheses() {
     const today=kstToday(), w=weekRange(today);
@@ -3601,6 +3667,11 @@
   }
   function weeklyHome() {
     const today=kstToday(), w=weekRange(today), n=weeklyLessons.length;
+    const count=DATA.sectors?.length || 0;
+    const pos=count?((w.index%count)+count)%count:0;
+    const theme=DATA.sectors?.[pos];
+    const round=Math.floor(w.index/(count||1));
+    const firm=theme?.firms[((round%theme.firms.length)+theme.firms.length)%theme.firms.length];
     const i=((w.index%n)+n)%n, lesson=weeklyLessons[i];
     const events=(DATA.events_all?.length?DATA.events_all:DATA.events || []).filter(e=>!e.minor && e.date>=today && e.date<=w.ahead)
       .sort((a,b)=>a.date.localeCompare(b.date));
@@ -3608,15 +3679,18 @@
       return '<section class="card week-panel '+extra+'"><div class="card-head"><h2>'+title+'</h2>'+link+'</div>'+body+'</section>';
     }
     return '<div class="week-head"><strong>'+md(w.start)+' – '+md(w.end)+' · 이번 주</strong><a href="#home/market">전체 시장 보기 →</a></div><div class="week-grid">'+
-      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today),'week-wide')+
+      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today)+reviewStatus(),'week-wide')+
       panel('관심 기업 가설 변화','<a href="#opportunities">가설 추적 →</a>','<div id="week-hyp">'+weekHypotheses()+'</div>')+
       panel('산업 변화','<a href="#industry">산업 보기 →</a>',weekIndustry(today))+
       panel('주요 일정 · 오늘부터 7일','<a href="#calendar">달력 →</a>',events.slice(0,4).map(e=>
         '<div class="week-event"><b>'+md(e.date)+' '+weekday(e.date)+'</b><span>'+esc(e.title)+'</span></div>').join('') ||
         '<p>등록된 주요 일정이 없습니다.</p>')+
+      (theme?panel('이번 주 공부 · '+theme.name,'<small>'+(pos+1)+' / '+count+'</small>',
+        focusSector({...theme,study:round%2===0?theme.study:firm.t+' · '+firm.test+'에서 어떤 결과가 나오면 가설을 바꿔야 할까요?'},true)+
+        '<button class="btn small" data-week-sector data-focus-sector="'+pos+'">기업 사례 비교하기 →</button>','week-study'):
       panel('이번 주 공부','<small>기초 · '+(i+1)+' / '+n+'</small>',
         '<strong>'+lesson[0]+'</strong><p>'+lesson[1]+'</p><p class="week-task">'+lesson[2]+'</p>'+
-        '<button type="button" class="btn small" data-business="'+lesson[3]+'">'+lesson[3]+' 사례로 확인하기 →</button>','week-study')+'</div>';
+        '<button type="button" class="btn small" data-business="'+lesson[3]+'">'+lesson[3]+' 사례로 확인하기 →</button>','week-study'))+'</div>';
   }
   function renderView() {
     var tab = DATA.tabs.filter(function (t) { return t.id === state.tab; })[0] || DATA.tabs[0];
