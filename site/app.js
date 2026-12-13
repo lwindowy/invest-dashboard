@@ -3558,20 +3558,21 @@
     const d=DATA.dailyReview;
     if (!d) return '';
     if (d.paused) return '<small>자동 심사 일시정지 · '+esc(d.paused)+'</small>';
-    const rows=d.results || [], queue=d.queue || [];
+    const rows=d.results || [], queue=d.queue || [], conditional=d.conditional || [];
     const fail=rows.filter(r=>r.status==='수집 실패').length;
     const num=(v,unit)=>Number.isFinite(v)?fmt(v,1)+unit:'미확인';
-    return '<details class="review-log"><summary>'+esc(d.date)+' · 재무 심사 '+(rows.length-fail)+'곳 · 정성 검토 대기 '+queue.length+'곳'+
+    return '<details class="review-log"><summary>'+esc(d.date)+' · 재무 심사 '+(rows.length-fail)+'곳 · 정성 검토 대기 '+queue.length+'곳 · 조건부 '+conditional.length+'곳'+
       (fail?' · 수집 실패 '+fail+'곳':'')+'</summary>'+
-      '<p>하루 최대 20곳 · 남은 공시 '+esc(d.remaining)+'건. 재무 통과 후 사업 경쟁력과 가격을 별도로 검토합니다.</p>'+
+      '<p>성장 12곳 · 둔화 점검 5곳 · 적자 축소 3곳을 우선 배정합니다. 빈자리는 다른 유형으로 채웁니다. 남은 공시 '+esc(d.remaining)+'건. 재무 통과 후 사업 경쟁력과 가격을 별도로 검토합니다.</p>'+
       (queue.length?'<p>누적 검토 대기 · '+queue.map(r=>esc(r.ticker)).join(', ')+'</p>':'')+
+      (conditional.length?'<p>조건부 검토 · '+conditional.map(r=>esc(r.ticker)).join(', ')+'</p>':'')+
       rows.map(r=>{
         const m=r.metrics;
-        return '<div><b>'+esc(r.ticker)+' · '+esc(r.status)+'</b> '+esc(r.reason)+
+        return '<div><b>'+esc(r.ticker)+' · '+esc(r.lane)+' · '+esc(r.status)+'</b> '+esc(r.reason)+
           (m?'<br>누적 영업현금 '+money(m.cash,'USD')+' · 유동비율 '+num(m.liquidity,'배')+
           ' · 주식 수 변화 '+num(m.dilution,'%')+' · 매출총이익률 변화 '+num(m.margin,'%p'):'')+'</div>';
       }).join('')+
-      '<p>탐색 기준 · 매출 증가율 직전 10%·최근 15% 이상, 영업흑자와 이익률 개선, 누적 영업현금흐름 양수, 유동비율 1.2배 이상, 주식 수 증가 10% 이하, 매출총이익률 하락 2%p 이내, 동종 업종 성장률 중앙값보다 10%p 이상 높음. 적자기업은 숨은 기회에서 따로 확인하세요.</p></details>';
+      '<p>성장 유형 · 매출 증가율 직전 10%·최근 15% 이상, 영업흑자와 이익률 개선, 누적 영업현금흐름 양수, 유동비율 1.2배 이상, 주식 수 증가 10% 이하, 매출총이익률 하락 2%p 이내, 동종 업종 성장률 중앙값보다 10%p 이상 높음. 조건부 검토는 재무 지표 최대 한 항목의 제한적 미달을 허용합니다. 실적 변동 원인과 회복 근거를 확인하기 전에는 알리지 않습니다.</p></details>';
   }
   function weeklyCompanies(w,today) {
     const feed=DATA.discoveries;
@@ -3580,7 +3581,7 @@
     return feed.filter(r=>r && r.status==='approved' && r.date>=w.start && r.date<=today &&
       r.ticker && r.reason && r.counter && /^https:\/\//.test(r.source))
       .sort((a,b)=>b.date.localeCompare(a.date)).filter(r=>!seen.has(r.ticker) && seen.add(r.ticker))
-      .slice(0,3).map(r=>'<div><b>'+esc(r.ticker)+'</b> · '+esc(r.reason)+'<p>반론 · '+esc(r.counter)+'</p><p>가격 검토 · '+esc(r.valuation)+'</p><p>재검토 조건 · '+esc(r.invalidate)+
+      .slice(0,3).map(r=>'<div><b>'+esc(r.ticker)+'</b> · '+esc(r.reason)+'<p>반론 · '+esc(r.counter)+'</p><p>가격 검토 · '+esc(r.valuation)+'</p><p>재검토 조건 · '+esc(r.invalidate)+(r.recovery?'</p><p>변동 원인 · '+esc(r.cause)+'</p><p>회복 근거 · '+esc(r.recovery):'')+
       '</p><a href="'+esc(r.source)+'" target="_blank" rel="noopener noreferrer">근거 확인 ↗</a></div>').join('') ||
       '<p>이번 주 최종 검토를 통과한 신규 기업이 없습니다.</p>';
   }

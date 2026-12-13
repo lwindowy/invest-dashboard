@@ -48,6 +48,25 @@ class ReviewTest(unittest.TestCase):
         self.u["fetched"]="2026-12-12"
         self.assertIn("paused",self.batch({},[])[0]["dailyReview"])
 
+    def test_mix(self):
+        slow=[dict(r,prior=20,growth=-5,op=-1,old=1,acc="s"+r["acc"]) for r in self.rows]
+        loss=[dict(r,old=-2,op=-1,acc="l"+r["acc"]) for r in self.rows]
+        chosen=dr.select_batch(self.rows+slow+loss,{})
+        self.assertEqual([dr.lane(r) for r in chosen],["성장"]*12+["둔화 점검"]*5+["적자 축소"]*3)
+        self.assertEqual(len(dr.select_batch(slow,{})),20)
+
+    def test_conditional(self):
+        self.m.update(dilution=15)
+        data,n=self.batch({},[self.review])
+        self.assertEqual(data["dailyReview"]["results"][0]["status"],"조건부 검토")
+        self.assertFalse(n)
+        reviewed=dict(self.review,cause="test",recovery="test")
+        self.assertEqual(len(self.batch({},[reviewed])[1]),1)
+        self.m.update(cash=-1)
+        self.assertFalse(self.batch({},[reviewed])[1])
+        self.m.update(dilution=0,liquidity=1.9)
+        self.assertFalse(self.batch({},[reviewed])[1])
+
     def test_delivery(self):
         calls=[]
         def post(req,timeout):
