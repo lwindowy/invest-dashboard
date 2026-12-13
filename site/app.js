@@ -2083,7 +2083,7 @@
     }).join(''):'<p class="hint">아직 기록이 없습니다.</p>';
   }
   function updateHypothesisAgenda() {
-    var el=$('hyp-list');
+    var el=$('hyp-list') || $('week-hyp');
     if (!el) return;
     Object.keys(DATA.stocks).forEach(function (t) {
       var entry=hypothesisLog(t)[0], key=t+DATA.generated_at;
@@ -2093,13 +2093,15 @@
       }).then(function (j) {
         if (j.ticker!==t || key!==t+DATA.generated_at) return;
         AIF[key]=j;
+        if ($('week-hyp')) $('week-hyp').innerHTML=weekHypotheses();
         if ($('hyp-list')) $('hyp-list').innerHTML=hypothesisAgenda();
         document.querySelectorAll('.hyp-open').forEach(function (b) {
           if (b.dataset.hyp===t) b.outerHTML=hypothesisButton(t);
         });
       }).catch(function () {
+        hypothesisFailures[key]=true;
+        if ($('week-hyp')) $('week-hyp').innerHTML=weekHypotheses();
         if ($('hyp-list')) {
-          hypothesisFailures[key]=true;
           $('hyp-list').innerHTML=hypothesisAgenda();
         }
       });
@@ -2183,6 +2185,7 @@
         if (b.dataset.hyp===t && b.classList.contains('hyp-open')) b.outerHTML=hypothesisButton(t);
       });
       if ($('hyp-list')) $('hyp-list').innerHTML=hypothesisAgenda();
+      if ($('week-hyp')) $('week-hyp').innerHTML=weekHypotheses();
     });
     d.showModal();
     if (AIF[key]) {showData(AIF[key]);return;}
@@ -3535,16 +3538,101 @@
       return '<button type="button" class="tab" role="tab" data-tab="' + esc(t.id) + '" aria-selected="' + (t.id === state.tab) + '">' + esc(t.label) + '</button>';
     }).join('');
   }
+  // 한국 날짜를 기준으로 월요일부터 일요일까지 한 주로 묶는다.
+  function weekRange(today=kstToday()) {
+    const day=86400000, now=Date.parse(today);
+    const start=now-((new Date(now).getUTCDay()+6)%7)*day;
+    const iso=ms=>new Date(ms).toISOString().slice(0,10);
+    return {start:iso(start),end:iso(start+6*day),ahead:iso(now+6*day),
+      index:(start-Date.parse('2026-12-07'))/(7*day)};
+  }
+  const weeklyLessons=[
+    ['매출이 늘면 사업도 좋아진 걸까요?', '기술료는 계약 조건을 달성할 때 한 번에 받을 수 있습니다. 로열티는 제품이 팔릴 때마다 받는 돈입니다.', '이번 분기 일회성 기술료를 빼면 내년에도 남을 매출은 무엇일까요?', 'ZYME'],
+    ['회사를 사서 늘어난 매출은 어떻게 볼까요?', '다른 회사를 인수하면 그 회사 매출이 합산될 수 있습니다.', '인수한 사업을 제외하면 어떤 고객의 주문이 늘었나요?', 'SITM'],
+    ['매출과 현금은 왜 다를까요?', '제품을 먼저 팔고 돈을 나중에 받기도 합니다. 아직 받지 못한 판매 대금이 매출채권입니다.', '매출이 늘어나는 동안 고객에게서 돈도 잘 들어왔나요?', 'VIVK'],
+    ['고객이 떠나기 어려운 이유', '제품을 바꿀 때 교육과 재설계에 드는 비용을 전환비용이라고 합니다.', '더 저렴한 부품으로 바꾸려면 어떤 비용이 들까요?', 'SITM'],
+    ['더 비싸게 팔았을까요, 더 많이 팔았을까요?', '매출은 가격과 판매량에 따라 변합니다. 원료비가 더 빨리 오르면 매출이 늘어도 이익은 줄 수 있습니다.', '판매가격이 원래대로 돌아가도 이익이 남을까요?', 'FF'],
+    ['좋은 산업에서 누가 돈을 벌까요?', '고객이 급하게 필요로 하는데 공급이 부족한 부분을 병목이라고 합니다.', '고객은 어떤 문제를 빨리 해결하려고 돈을 더 낼까요?', 'EROC']
+  ];
+  function weeklyCompanies(w,today) {
+    const feed=DATA.discoveries;
+    if (!Array.isArray(feed)) return '<p>등록된 기업이 없습니다. 자동 심사는 아직 연결되지 않았습니다.</p>';
+    const seen=new Set();
+    return feed.filter(r=>r && r.status==='approved' && r.date>=w.start && r.date<=today &&
+      r.ticker && r.reason && r.counter && /^https:\/\//.test(r.source))
+      .sort((a,b)=>b.date.localeCompare(a.date)).filter(r=>!seen.has(r.ticker) && seen.add(r.ticker))
+      .slice(0,3).map(r=>'<div><b>'+esc(r.ticker)+'</b> · '+esc(r.reason)+'<p>반론 · '+esc(r.counter)+
+      '</p><a href="'+esc(r.source)+'" target="_blank" rel="noopener noreferrer">근거 확인 ↗</a></div>').join('') ||
+      '<p>이번 주 기준을 통과한 기업이 없습니다.</p>';
+  }
+  function weekHypotheses() {
+    const today=kstToday(), w=weekRange(today);
+    const rows=Object.keys(DATA.stocks).map(t=>{
+      const [r,prev]=hypothesisLog(t);
+      if (!r) return null;
+      const recent=r.day>=w.start && r.day<=today && prev;
+      const change=!recent?'':r.verdict!==prev.verdict?prev.verdict+' → '+r.verdict:r.idea!==prev.idea?'가설 수정':'';
+      return {t,day:r.day,label:[change,hypothesisDue(t,r)].filter(Boolean).join(' · ')};
+    }).filter(Boolean);
+    if (!rows.length) return '이 브라우저에 저장한 가설이 없습니다. 기회 발굴에서 관심 종목의 가설을 기록해 보세요.';
+    const updates=rows.filter(r=>r.label).sort((a,b)=>String(b.day).localeCompare(String(a.day)));
+    return updates.slice(0,3).map(r=>'<button class="btn small" data-hyp="'+esc(r.t)+'">'+esc(r.t+' · '+r.label)+' ↗</button>').join('')+
+      (updates.length>3?'<a href="#opportunities">외 '+(updates.length-3)+'건 확인 →</a>':'') ||
+      '저장한 '+rows.length+'개 가설에 변경이나 재점검 신호가 없습니다.';
+  }
+  function weekIndustry(today) {
+    const rows=Object.values(DATA.industry?.groups || {}).flatMap(g=>g.rows || []);
+    const top=rows.filter(r=>r.avg?.w1_n>=3 && Number.isFinite(r.avg.w1))
+      .sort((a,b)=>Math.abs(b.avg.w1)-Math.abs(a.avg.w1))[0];
+    const filings=Object.entries(DATA.sec?.companies || {}).flatMap(([t,c])=>
+      (c.filings || []).filter(f=>Date.parse(f.date)>=Date.parse(today)-6*86400000 && f.date<=today &&
+        /^https:\/\//.test(f.url) && f.items?.some(i=>['주요 계약 체결','주요 계약 종료','채무 발생','인수·매각 완료','임원·이사 변동'].includes(i)))
+        .map(f=>({...f,t}))).sort((a,b)=>b.date.localeCompare(a.date));
+    let html='';
+    if (top) {
+      const name=flowName(top), rule=flowRules[name];
+      html='<p><b>'+esc(name)+'</b> · 주간 평균 <b class="'+dir(top.avg.w1)+'">'+signed(top.avg.w1,1,'%')+'</b></p>'+
+        '<small>3종목 이상인 그룹 중 주가 변동 폭 최대 · '+top.avg.w1_n+'종목 기준</small>'+
+        (rule?'<p>다음 확인 지표 · '+esc(rule[4])+'</p>':'');
+    }
+    const f=filings[0];
+    if (f) html+='<a href="'+esc(f.url)+'" target="_blank" rel="noopener noreferrer">관심 기업 공시 · '+md(f.date)+' '+esc(f.t)+' '+esc(f.items.join(', '))+' ↗</a>';
+    return html || '<p>확인할 주간 산업 자료가 없습니다.</p>';
+  }
+  function weeklyHome() {
+    const today=kstToday(), w=weekRange(today), n=weeklyLessons.length;
+    const i=((w.index%n)+n)%n, lesson=weeklyLessons[i];
+    const events=(DATA.events_all?.length?DATA.events_all:DATA.events || []).filter(e=>!e.minor && e.date>=today && e.date<=w.ahead)
+      .sort((a,b)=>a.date.localeCompare(b.date));
+    function panel(title,link,body,extra='') {
+      return '<section class="card week-panel '+extra+'"><div class="card-head"><h2>'+title+'</h2>'+link+'</div>'+body+'</section>';
+    }
+    return '<div class="week-head"><strong>'+md(w.start)+' – '+md(w.end)+' · 이번 주</strong><a href="#home/market">전체 시장 보기 →</a></div><div class="week-grid">'+
+      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today),'week-wide')+
+      panel('관심 기업 가설 변화','<a href="#opportunities">가설 추적 →</a>','<div id="week-hyp">'+weekHypotheses()+'</div>')+
+      panel('산업 변화','<a href="#industry">산업 보기 →</a>',weekIndustry(today))+
+      panel('주요 일정 · 오늘부터 7일','<a href="#calendar">달력 →</a>',events.slice(0,4).map(e=>
+        '<div class="week-event"><b>'+md(e.date)+' '+weekday(e.date)+'</b><span>'+esc(e.title)+'</span></div>').join('') ||
+        '<p>등록된 주요 일정이 없습니다.</p>')+
+      panel('이번 주 공부','<small>기초 · '+(i+1)+' / '+n+'</small>',
+        '<strong>'+lesson[0]+'</strong><p>'+lesson[1]+'</p><p class="week-task">'+lesson[2]+'</p>'+
+        '<button type="button" class="btn small" data-business="'+lesson[3]+'">'+lesson[3]+' 사례로 확인하기 →</button>','week-study')+'</div>';
+  }
   function renderView() {
     var tab = DATA.tabs.filter(function (t) { return t.id === state.tab; })[0] || DATA.tabs[0];
     state.tab = tab.id;
     if (renderView.last !== state.tab + '/' + state.stock) { renderView.last = state.tab + '/' + state.stock; window.scrollTo(0, 0); }
+    if (tab.id==='home' && state.stock!=='market') {
+      $('view').innerHTML=weeklyHome();
+      updateHypothesisAgenda();
+      return;
+    }
     if (!tab.sections) {
       $('view').innerHTML = '<section class="card"><h2>' + esc(tab.label) + ' 탭은 준비 중입니다</h2>' +
         '<p class="empty">' + esc(tab.stage || '') + ' 버전에서 만듭니다. 들어갈 내용: ' + esc(tab.planned || '') + '</p></section>';
       return;
     }
-    var html = '', cols = null;
+    var html = tab.id==='home'?'<a href="#home">← 이번 주 요약</a>':'', cols = null;
     function flush() {
       if (!cols) return;
       html += '<div class="cols"><div class="col-main">' + cols.main + '</div><div class="col-side">' + cols.side + '</div></div>';
