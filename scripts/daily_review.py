@@ -180,7 +180,8 @@ def run(data, previous, universe, today, get=read, reviews=None):
             item.update(status="수집 실패", reason="다음 심사 때 재시도")
         state["results"].append(item)
     state["remaining"] = sum(t in by_symbol and t not in history for t in sectors[state["index"]]["pool"])
-    state.setdefault("bySector", {})[state["sector"]] = dict(date=day, results=state["results"])
+    previous_day = state.setdefault("bySector", {}).get(state["sector"], {})
+    state["bySector"][state["sector"]] = dict(previous_day if previous_day.get("date")==day else {}, date=day, results=state["results"])
     state["queue"] = [dict(ticker=r["t"],acc=k) for k,r in candidates.items() if done.get(k)=="정성 검토"]
     state["conditional"] = [dict(ticker=r["t"],acc=k) for k,r in candidates.items()
                             if done.get(k)=="조건부 검토"]
