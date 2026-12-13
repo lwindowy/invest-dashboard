@@ -3102,6 +3102,27 @@
     else Object.assign(scan,{theme:0,sector:'',industry:'',mode:'all',sort:'month',scope:'new',q:'',limit:12});
     drawScan();
   });
+  function discoveryPanel(s) {
+    const d=s.discovery;
+    if (!d) return '<section class="peer-panel"><h3>새 병목 후보</h3>공시 분석 대기 중</section>';
+    const links=(items)=>items.map(r=>{
+      const title=esc((r.ticker || r.label)+' · '+r.date);
+      const safe=/^https:\/\/(?:www\.sec\.gov\/Archives|www\.usaspending\.gov\/award|www\.grants\.gov\/search-results-detail|www\.federalregister\.gov|www\.gov\.uk|doi\.org|job-boards\.greenhouse\.io)\//.test(r.url);
+      return '<p>'+(safe?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">'+title+' ↗</a>':title)+'<br>'+esc(r.text)+'</p>';
+    }).join('');
+    return '<section class="peer-panel discovery185"><h3>새 병목 후보</h3>'+
+      '<small>'+esc(d.date)+' 분석 · 최근 심사 공시 확인 '+d.scanned+'/'+d.total+'곳 · 30일간 모은 후보 중 최대 3건</small>'+
+      (d.items.map(c=>'<article><small>'+esc(c.status)+' · '+c.count+'곳 · 최초 포착 '+esc(c.first)+'</small>'+
+        (c.change?'<p>'+esc(c.change.day)+' 기준 · '+esc(c.change.before)+' → '+esc(c.status)+'</p>':'')+
+        '<h4>'+esc(c.question)+'</h4><p>'+esc(c.check)+'</p>'+
+        '<details><summary>'+esc(c.term)+' · 공시와 반대 근거 보기</summary>'+links(c.evidence)+
+        '<b>완화 단서</b>'+(links(c.counter)||'<p>확인한 공시에서 찾지 못했습니다.</p>')+
+        '<b>같은 표현이 나온 외부 자료</b>'+(links(c.links)||'<p>관련 자료 미확인</p>')+
+        '<small>외부 자료 날짜는 조회일입니다. 같은 표현이 있어도 공급 부족이나 개별 기업의 수혜를 입증하지 않습니다.</small></details></article>').join('')||
+        '<p>'+(d.scanned?'검토한 공시에서 조건에 맞는 후보를 찾지 못했습니다.':'분석할 공시를 기다리고 있습니다.')+'</p>')+
+      '<details><summary>후보 선정 기준과 한계</summary><p>연차보고서 400일, 실적 발표문 150일 이내의 문장에서 제약 대상을 뽑고 기존 병목 키워드와 대조합니다. 최초 포착은 이 화면에서 추적을 시작한 날입니다.</p>'+
+      '<p>서로 다른 공시 기업 수와 외부 자료를 먼저 봅니다. 새 연차보고서에서 AI가 계산한 문장 관련도는 동점 정리에 씁니다. 같은 기업과 같은 문장은 한 번만 셉니다. 부정 표현, 과거 사건, 동의어를 놓칠 수 있어 기업 선정과 알림에는 반영하지 않습니다.</p></details></section>';
+  }
   function capitalPanel(s) {
     const f=s.funding || {}, cap=s.radar?.capex && DATA.investment;
     const money=v=>Number.isFinite(v)?'$'+v.toLocaleString('en-US',{maximumFractionDigits:2}):'미확인';
@@ -3154,8 +3175,8 @@
       (jobs?.items || []).map(j=>'<p>'+esc(j.date)+' '+source(j.url,j.title)+'</p>').join('')+'</details>'+
       '<details><summary>분석 한계와 보완 일정</summary>'+
       '<p>다음 단계는 구현 순서이며 외부 자료 승인이 필요한 항목은 날짜가 미정입니다.</p>'+
-      '<p><b>18-4차</b> 미국의 사업별 계약·보조금과 산업별 채용처 한 곳씩을 연결했습니다. 기업별 발주액과 정부 공고의 개별 계약 연결은 공통 식별자가 부족해 18-5차부터 원문 대조를 진행합니다.</p>'+
-      '<p><b>18-5차</b> 영문 키워드는 부정과 과거 사건을 오인할 수 있습니다. 다른 출처와 대조하고 새 병목 가설을 만드는 단계에서 재검증합니다.</p>'+
+      '<p><b>18-4차</b> 미국의 사업별 계약·보조금과 산업별 채용처 한 곳씩을 연결했습니다. 기업별 발주액과 정부 공고의 개별 계약 연결은 공통 식별자가 부족해 현재는 관련 문구만 연결합니다. 계약 번호가 공개된 건부터 18-6차에 확인합니다.</p>'+
+      '<p><b>18-5차</b> 영문 키워드는 부정과 과거 사건을 오인할 수 있습니다. 새 병목 후보에 다른 기업의 공시와 완화 표현을 함께 표시합니다. 18-6차에는 개별 공급사 근거를 대조합니다.</p>'+
       '<p><b>18-6차</b> 특허권자와 상장사 이름이 달라 자회사 연결 검증이 필요합니다. 특허별 자동 집계는 이 매핑과 이용 가능한 원천 확보 후 진행합니다.</p>'+
       '<p><b>18-7차</b> 과거 시점별 후보와 근거를 복원하고 주간 상위 3곳만 채점합니다. 상장폐지·거래정지 자료가 없는 구간은 불완전으로 표시합니다.</p>'+
       '<p>실적발표 질의응답과 레딧 원문은 이용이 허용된 자료 확보 후, ChatGPT 예약은 계정 오류 해소 후 검증합니다.</p></details></section>';
@@ -3376,7 +3397,7 @@
       '<details><summary>분야별 조사 목록 · '+s.pool.length+'곳 / 재무 비교 가능 '+(s.available ?? '미확인')+'곳</summary><p>'+s.pool.map(esc).join(' · ')+'</p><p>핵심 기업과 잠재 공급사를 포함합니다. 실제 공급 관계와 수익 기여는 별도 검증이 필요합니다.</p>'+
       (last?'<b>'+esc(last.date)+' · 최근 재무 점검</b>':'')+
       results.map(r=>'<p>'+esc(r.ticker)+' · '+esc(r.status)+' · '+esc(r.reason)+'</p>').join('')+'</details>'+
-      capitalPanel(s)+industryLinks(s,last,results)+industrySources(s)+fundamentalPanel(results)+communityPanel(results,last?.date)+peerPanel(results,last?.date)+
+      discoveryPanel(s)+capitalPanel(s)+industryLinks(s,last,results)+industrySources(s)+fundamentalPanel(results)+communityPanel(results,last?.date)+peerPanel(results,last?.date)+
       '<h3>먼저 조사할 기업</h3><div class="op-grid">'+s.firms.map(f=>{
       const status=results.find(r=>r.acc===f.acc && r.ticker===f.t)?.status || (state.history?.[s.name]?.[f.t]?.acc===f.acc && f.acc && state.done?.[f.acc]) || (f.acc?'재무 확인 대기':'비교 자료 없음');
       const intro=businessIntro(f.t);

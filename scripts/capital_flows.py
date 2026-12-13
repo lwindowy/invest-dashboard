@@ -48,7 +48,7 @@ def digest(payload,index,day,prior):
         items[key]=dict(id=key,agency=row.get("Awarding Agency") or "기관 미확인",
                         recipient=row.get("Recipient Name") or "수령처 미확인",
                         award=amount(row.get("Award Amount")),paid=paid,change=change,
-                        start=row.get("Start Date"),keyword=match.group(),
+                        start=row.get("Start Date"),description=desc[:400],keyword=match.group(),
                         url="https://www.usaspending.gov/award/"+key)
     return dict(date=str(day),previous=prior.get("date"),items=list(items.values())[:5])
 

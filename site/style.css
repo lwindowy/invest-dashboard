@@ -810,3 +810,6 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .fund-list > summary { padding:4px 0; }
 .capital-panel article { margin:10px 0; padding:10px 12px; border-left:3px solid var(--line); font-variant-numeric:tabular-nums; }
 .capital-panel article p { margin:4px 0; }
+.discovery185 article { margin:14px 0; padding:14px 16px 4px; border:1px solid var(--line); border-radius:12px; }
+.discovery185 h4 { margin:6px 0; font-size:1.06em; word-break:keep-all; }
+.discovery185 article details { margin-top:12px; }

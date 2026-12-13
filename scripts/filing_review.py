@@ -1,4 +1,5 @@
 """Find supporting and contrary passages in annual filings. No investment verdicts."""
+import bottlenecks
 import fundamentals
 import hashlib
 import json
@@ -132,7 +133,7 @@ def annual(cik, index, model, get=download):
         return {"error":"공시 파일 형식 확인 필요"}
     url=f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{name}"
     lines=sentences_from(get(url))
-    return dict(url=url, checks=fundamentals.evidence(lines), form=recent["form"][i], filed=recent["filingDate"][i],
+    return dict(url=url, constraints=bottlenecks.mine(lines,model), checks=fundamentals.evidence(lines), form=recent["form"][i], filed=recent["filingDate"][i],
                 evidence=passages(lines,index,model))
 
 
@@ -150,18 +151,20 @@ def enrich(data, universe, folder, model_factory=Search, get=download):
     pending=[r for r in pending if r.get("attempts",0)<2]
     # Upgrade earlier rows once without rerunning the semantic model.
     upgrade=[r for r in state["results"] if r.get("annual",{}).get("url")
-             and "checks" not in r["annual"] and r.get("checkAttempts",0)<2]
+             and ("checks" not in r["annual"] or "constraints" not in r["annual"]) and r.get("constraintAttempts",0)<2]
     model=model_factory(folder) if pending else None
     start=time.monotonic()
     for row in (pending+upgrade)[:5]:
         if time.monotonic()-start>100:
             break
         if row.get("annual"):
-            row["checkAttempts"]=row.get("checkAttempts",0)+1
+            row["constraintAttempts"]=row.get("constraintAttempts",0)+1
             url=row["annual"]["url"]
             if re.fullmatch(r"https://www\.sec\.gov/Archives/edgar/data/\d+/\d+/[\w.-]+\.html?",url):
                 try:
-                    row["annual"]["checks"]=fundamentals.evidence(sentences_from(get(url)))
+                    lines=sentences_from(get(url))
+                    row["annual"]["checks"]=fundamentals.evidence(lines)
+                    row["annual"]["constraints"]=bottlenecks.mine(lines,model)
                 except Exception as exc:
                     print("SEC checks",row["ticker"],type(exc).__name__)
             continue

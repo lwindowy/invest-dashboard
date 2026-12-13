@@ -122,6 +122,10 @@ jobs:
         timeout-minutes: 2
         run: python scripts/capital_flows.py
 
+      - name: 신규 병목 후보와 반대 근거 대조
+        continue-on-error: true
+        run: python scripts/bottlenecks.py
+
       - name: 산업 연구 입력과 최근 7일 분석 기록
         continue-on-error: true
         run: python scripts/research_digest.py
