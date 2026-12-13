@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import median
 
 from hidden import read
+from sector_radar import expand
 
 DAY_LIMIT = 20
 FACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json"
@@ -51,7 +52,11 @@ def rotate(state, day, sectors, pool):
                 old["day"] if old else "")
     rows.sort(key=priority)
     state["available"] = len(rows)
-    return rows[:DAY_LIMIT], history
+    extra = group.get("extra",{})
+    # Preserve the exploration order (unseen, then least recently attempted).
+    outside = [by_symbol[t] for t in group["pool"] if t in extra and t in by_symbol][:3]
+    base = [r for r in rows if r["t"] not in extra]
+    return base[:DAY_LIMIT-len(outside)]+outside, history
 
 
 def metrics(r, facts):
@@ -138,6 +143,7 @@ def run(data, previous, universe, today, get=read, reviews=None):
     state.pop("paused", None)
     pool = universe["rows"]
     sic = universe.get("sic", {})
+    expand(sectors, universe, state, today)
     scope = {t for group in sectors for t in group["pool"]}
     candidates = {r["acc"]:r for r in pool if r["t"] in scope and
                   0 <= (today-dt.date.fromisoformat(r["end"])).days <= 150}
@@ -155,6 +161,8 @@ def run(data, previous, universe, today, get=read, reviews=None):
         old = history.get(r["t"])
         kind = "첫 검토" if not old else "새 공시" if old["acc"]!=r["acc"] else "재점검"
         item = dict(ticker=r["t"], acc=r["acc"], lane=lane(r) or "산업 후보", kind=kind)
+        if r["t"] in sectors[state["index"]]["extra"]:
+            item["explore"] = sectors[state["index"]]["extra"][r["t"]]
         try:
             m = metrics(r, get(FACTS % r["cik"]))
             code = sic.get(str(r["cik"]))
@@ -166,6 +174,8 @@ def run(data, previous, universe, today, get=read, reviews=None):
             done[r["acc"]] = status
             history[r["t"]] = dict(day=day, acc=r["acc"])
         except Exception:
+            if item.get("explore"):
+                history[r["t"]] = dict(day=day, acc=r["acc"])
             done.pop(r["acc"], None)
             item.update(status="수집 실패", reason="다음 심사 때 재시도")
         state["results"].append(item)
