@@ -3102,11 +3102,53 @@
     else Object.assign(scan,{theme:0,sector:'',industry:'',mode:'all',sort:'month',scope:'new',q:'',limit:12});
     drawScan();
   });
+  function sectorRadar(s,week) {
+    const plan=s.radar;
+    if (!plan) return '';
+    const last=DATA.dailyReview?.bySector?.[s.name];
+    const rows=last?.results || [];
+    const checked=rows.filter(r=>r.annual?.evidence?.length);
+    const pattern=new RegExp('\\b(?:'+plan.terms+')\\b','i');
+    const clues=[], risks=[];
+    for (const r of checked) {
+      const parts=r.annual.evidence;
+      for (const part of parts) {
+        const word=part.text.match(pattern)?.[0];
+        if (!word) continue;
+        const list=part.kind===2?risks:clues;
+        if (!list.some(x=>x.ticker===r.ticker)) list.push({ticker:r.ticker,word});
+      }
+    }
+    const links=list=>list.map(x=>'<a href="#proof-'+esc(x.ticker)+'" data-proof="'+esc(x.ticker)+'">'+esc(x.ticker)+' · '+esc(x.word)+'</a>').join(' / ') || '일치 문장 없음';
+    const field=(name,value)=>'<p><strong>'+name+'</strong> '+esc(value)+'</p>';
+    const intro=field('누가 비용을 부담할까',plan.buyer)+field('3~5년 뒤 확인할 가설',plan.thesis);
+    if (week) return intro+field('이번 주 조사할 지표',plan.duration)+field('가설을 다시 볼 신호',plan.invalid);
+    const spend=[];
+    if (plan.capex) for (const c of DATA.capex?.companies || []) {
+      const q=c.quarters || {}, key=Object.keys(q).sort().pop();
+      if (!key) continue;
+      const prior=String(Number(key.slice(0,2))-1)+key.slice(2);
+      if (q[prior]>0 && q[key]>0) {
+        const delta=Math.round(100*(q[key]/q[prior]-1));
+        spend.push(esc(c.ticker)+' ('+esc(key)+') '+(delta>0?'+':'')+delta+'%');
+      }
+    }
+    const outside=rows.filter(r=>r.explore);
+    return '<div class="peer-panel radar18"><h3>미래 병목 검증</h3>'+intro+
+      field('정책 변수',plan.policy)+field('병목이 얼마나 오래갈까',plan.duration)+field('가설을 다시 볼 신호',plan.invalid)+
+      (spend.length?'<p><strong>빅테크 설비투자 · 전년 동기 대비</strong><br>'+spend.join(' · ')+'</p><small>기업 전체 투자액입니다. 이 산업에 배정된 금액은 별도 확인이 필요합니다.</small>':'')+
+      (checked.length?'<details class="radar-proof"><summary>'+esc(last.date)+' 공시 발췌 '+checked.length+'곳 중 사업·경쟁 문장에 관련 표현 '+clues.length+'곳</summary>'+
+        '<p>사업·경쟁 문장<br>'+links(clues)+'</p><p>위험 문장<br>'+links(risks)+'</p><small>표현을 누르면 공시 검토가 열립니다. 단어만으로 공급 부족이나 경쟁우위를 판단할 수 없습니다.</small></details>':'<p>공시 발췌 대기 중</p>')+
+      '<details class="radar-extra"><summary>기존 목록 밖에서 찾은 후보 '+Object.keys(s.extra || {}).length+'곳 · 최근 심사 포함 '+outside.length+'곳</summary>'+
+      '<p>최근 분기 매출을 비교할 수 있는 상장사에서 회사명과 SEC 업종으로 찾습니다. 하루 최대 3곳을 20곳 안에 포함하고 실제 사업 관련성을 확인합니다.</p>'+
+      outside.map(r=>field(r.ticker,r.explore.name+' · '+r.explore.reason+' · '+r.status)).join('')+
+      '<small>후보 목록 · '+(Object.keys(s.extra || {}).map(esc).join(' · ') || '없음')+'</small></details></div>';
+  }
   function focusSector(s, week=false) {
     const part=(k,v)=>'<p><strong>'+k+'</strong> '+esc(v)+'</p>';
     return '<div class="sector-story">'+part('수요 가설',s.demand)+
       '<div class="sector-path"><div><small>지금의 병목</small>'+esc(s.now)+'</div><div><small>다음 병목 예상</small>'+esc(s.next)+'</div></div>'+
-      part('누가 돈을 벌까',s.value)+part('틀릴 수 있는 이유',s.risk)+
+      part('누가 돈을 벌까',s.value)+part('틀릴 수 있는 이유',s.risk)+sectorRadar(s,week)+
       (week?'<p class="week-task">'+esc(s.study)+'</p>':'')+'</div>';
   }
   function communityPanel(rows,date) {
