@@ -32,17 +32,26 @@ def lane(r):
     return None
 
 
-def select_batch(remaining, retries):
-    # First attempts before retries, then fill unused slots across categories.
-    groups = {"성장": 12, "둔화 점검": 5, "적자 축소": 3}
-    def rank(r):
-        growth = r["prior"] if lane(r) == "둔화 점검" else r["growth"]
-        return retries.get(r["acc"], ""), -min(growth,100), r["cik"]
-    ordered = sorted(remaining, key=rank)
-    selected = []
-    for group, limit in groups.items():
-        selected.extend([r for r in ordered if lane(r)==group and r["acc"] not in retries][:limit])
-    return (selected + [r for r in ordered if r not in selected])[:DAY_LIMIT]
+def sector_catalog():
+    return json.loads(Path(__file__).with_name("sectors.json").read_text())
+
+
+def rotate(state, day, sectors, pool):
+    # The first successful snapshot starts day one. Repeated refreshes keep the same batch.
+    if state.get("date") != day or "index" not in state:
+        index = (state.get("index", -1)+1) % len(sectors)
+        state.update(date=day, index=index, results=[], sector=sectors[index]["name"])
+    group = sectors[state["index"]]
+    history = state.setdefault("history", {}).setdefault(group["name"], {})
+    by_symbol = {r["t"]: r for r in pool}
+    rows = [by_symbol[t] for t in dict.fromkeys(group["pool"]) if t in by_symbol]
+    def priority(r):
+        old = history.get(r["t"])
+        return (0 if old and old["acc"]!=r["acc"] else 1 if not old else 2,
+                old["day"] if old else "")
+    rows.sort(key=priority)
+    state["available"] = len(rows)
+    return rows[:DAY_LIMIT], history
 
 
 def metrics(r, facts):
@@ -81,7 +90,7 @@ def metrics(r, facts):
     return dict(liquidity=assets/debts if assets is not None and debts and debts > 0 else None,
                 cash=value("NetCashProvidedByUsedInOperatingActivities", "ytd"),
                 dilution=100*(new/old-1) if new and old and min(new, old)>0 else None,
-                margin=100*(gross/r["sales"]-prior/r["base"]) if gross is not None and prior is not None else None)
+                margin=100*(gross/r["sales"]-prior/r["base"]) if r["sales"] and gross is not None and prior is not None else None)
 
 
 def decide(r, m, industry):
@@ -112,11 +121,12 @@ def decide(r, m, industry):
     if (risks > 1
             or (m["cash"] <= 0 and m["liquidity"] < 2) or gap < -10):
         return "보류", " · ".join(weak)+" 점검 필요"
-    return "조건부 검토", " · ".join(weak or [lane(r)])+" · 원인과 회복 근거 필요"
+    return "조건부 검토", " · ".join(weak or [lane(r) or "실적 변동"])+" · 원인과 회복 근거 필요"
 
 
 def run(data, previous, universe, today, get=read, reviews=None):
     day = today.isoformat()
+    sectors = data["sectors"] = sector_catalog()
     prior = (previous or {}).get("dailyReview", {})
     monday = (today-dt.timedelta(days=today.weekday())).isoformat()
     picks = [p for p in (previous or {}).get("discoveries", []) if monday <= p["date"] <= day]
@@ -128,16 +138,23 @@ def run(data, previous, universe, today, get=read, reviews=None):
     state.pop("paused", None)
     pool = universe["rows"]
     sic = universe.get("sic", {})
-    candidates = {r["acc"]: r for r in pool if lane(r) and
+    scope = {t for group in sectors for t in group["pool"]}
+    candidates = {r["acc"]:r for r in pool if r["t"] in scope and
                   0 <= (today-dt.date.fromisoformat(r["end"])).days <= 150}
+    by_symbol = {r["t"]:r["acc"] for r in candidates.values()}
+    for group in sectors:
+        for firm in group["firms"]:
+            firm["acc"] = by_symbol.get(firm["t"])
     done = state["done"] = {k:v for k,v in prior.get("done", {}).items() if k in candidates}
-    if prior.get("date") != day:
-        state.update(date=day, results=[])
-    remaining = [r for k,r in candidates.items() if k not in done]
-    retries = state["retry"] = {k:v for k,v in prior.get("retry", {}).items() if k in candidates}
-    remaining = select_batch(remaining, retries)
-    for r in remaining[:max(0,DAY_LIMIT-len(state["results"]))]:
-        item = dict(ticker=r["t"], acc=r["acc"], lane=lane(r))
+    selected, history = rotate(state,day,sectors,candidates.values())
+    for group in sectors:
+        group["available"] = sum(t in by_symbol for t in group["pool"])
+    if state["results"]:
+        selected = []
+    for r in selected:
+        old = history.get(r["t"])
+        kind = "첫 검토" if not old else "새 공시" if old["acc"]!=r["acc"] else "재점검"
+        item = dict(ticker=r["t"], acc=r["acc"], lane=lane(r) or "산업 후보", kind=kind)
         try:
             m = metrics(r, get(FACTS % r["cik"]))
             code = sic.get(str(r["cik"]))
@@ -147,12 +164,13 @@ def run(data, previous, universe, today, get=read, reviews=None):
             status, reason = decide(r,m,peers)
             item.update(status=status, reason=reason, metrics=m)
             done[r["acc"]] = status
-            retries.pop(r["acc"], None)
+            history[r["t"]] = dict(day=day, acc=r["acc"])
         except Exception:
-            retries[r["acc"]] = day
+            done.pop(r["acc"], None)
             item.update(status="수집 실패", reason="다음 심사 때 재시도")
         state["results"].append(item)
-    state["remaining"] = len(candidates)-len(done)
+    state["remaining"] = sum(t in by_symbol and t not in history for t in sectors[state["index"]]["pool"])
+    state.setdefault("bySector", {})[state["sector"]] = dict(date=day, results=state["results"])
     state["queue"] = [dict(ticker=r["t"],acc=k) for k,r in candidates.items() if done.get(k)=="정성 검토"]
     state["conditional"] = [dict(ticker=r["t"],acc=k) for k,r in candidates.items()
                             if done.get(k)=="조건부 검토"]
@@ -169,6 +187,9 @@ def run(data, previous, universe, today, get=read, reviews=None):
                 or not all(review.get(k) for k in ("reason","counter","valuation","invalidate"))
                 or not review.get("source","").startswith("https://www.sec.gov/Archives/edgar/data/%s/"%r["cik"])
                 or any(p["ticker"]==r["t"] for p in picks) or len(picks)>=3):
+            continue
+        group = next((g for g in sectors if g["name"]==review.get("sector") and r["t"] in g["pool"]),None)
+        if not group or not review.get("edge") or not review.get("bottleneck"):
             continue
         picks.append(review)
         notices.append(review)

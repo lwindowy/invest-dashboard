@@ -13,7 +13,11 @@ class ReviewTest(unittest.TestCase):
                           base=20e6, sales=30e6, growth=50 if i == 1 else 18,
                           prior=12, old=0, op=1e6) for i in range(1,25)]
         self.u = dict(fetched=str(self.day), rows=self.rows, sic={r["t"]:"0001" for r in self.rows})
-        self.review = dict(ticker="1",acc="1",status="approved",date=str(self.day),
+        groups = [dict(name=str(i), firms=[], pool=[str(j) for j in range(1,25)]) for i in range(10)]
+        patched = patch.object(dr,"sector_catalog",return_value=groups)
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.review = dict(sector="0",edge="advantage",bottleneck="constraint",ticker="1",acc="1",status="approved",date=str(self.day),
                            source="https://www.sec.gov/Archives/edgar/data/1/doc.htm",
                            reason="demand",counter="risk",valuation="test",invalidate="test")
         self.m = dict(cash=100,liquidity=2,dilution=0,margin=1)
@@ -37,7 +41,7 @@ class ReviewTest(unittest.TestCase):
         self.day+=dt.timedelta(days=1)
         self.u["fetched"]=str(self.day)
         last,n=self.batch(again,[self.review])
-        self.assertEqual(len(last["dailyReview"]["results"]),4)
+        self.assertEqual(len(last["dailyReview"]["results"]),20)
         self.assertEqual(last["discoveries"],[])
 
     def test_no_false_alert(self):
@@ -48,12 +52,22 @@ class ReviewTest(unittest.TestCase):
         self.u["fetched"]="2026-12-12"
         self.assertIn("paused",self.batch({},[])[0]["dailyReview"])
 
-    def test_mix(self):
-        slow=[dict(r,prior=20,growth=-5,op=-1,old=1,acc="s"+r["acc"]) for r in self.rows]
-        loss=[dict(r,old=-2,op=-1,acc="l"+r["acc"]) for r in self.rows]
-        chosen=dr.select_batch(self.rows+slow+loss,{})
-        self.assertEqual([dr.lane(r) for r in chosen],["성장"]*12+["둔화 점검"]*5+["적자 축소"]*3)
-        self.assertEqual(len(dr.select_batch(slow,{})),20)
+    def test_rotation(self):
+        d={}
+        self.rows[0].update(op=-1, old=10, growth=-50, prior=-60)
+        for index in range(11):
+            if index==10:
+                self.rows[18]["acc"]="fresh"
+            d,_=self.batch(d,[])
+            state=d["dailyReview"]
+            self.assertEqual(state["sector"],str(index%10))
+            self.assertEqual(len(state["results"]),20)
+            if not index:
+                self.assertEqual(state["results"][0]["ticker"],"1")
+            self.day+=dt.timedelta(days=1)
+            self.u["fetched"]=str(self.day)
+        self.assertEqual(state["results"][0]["kind"],"새 공시")
+        self.assertEqual(state["results"][1]["ticker"],"21")
 
     def test_conditional(self):
         self.m.update(dilution=15)

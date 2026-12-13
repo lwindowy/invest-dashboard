@@ -782,3 +782,14 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .review-log { color:var(--sub); font-size:13px; }
 .review-log summary { cursor:pointer; font-weight:600; }
 .review-log div,.review-log p { margin-top:8px; border-top:1px solid var(--line); padding-top:8px; }
+
+.sector-board { font-size:14px; line-height:1.6; overflow-wrap:anywhere; }
+.sector-board h3 { margin:12px 0 6px; font-size:16px; }
+.sector-board small,.sector-path small { color:var(--sub); }
+.sector-path { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0; }
+.sector-path > div { padding:10px 12px; background:var(--bg); border-radius:9px; }
+.sector-path > div:last-child { border:1px solid var(--s1); background:var(--card); }
+.sector-path small { display:block; font-weight:600; margin-bottom:4px; }
+.sector-story p { margin:6px 0; }
+.sector-story strong { margin-right:6px; }
+@media(max-width:500px) { .sector-path { grid-template-columns:1fr; } }
