@@ -3249,6 +3249,35 @@
       (/^https:\/\/www\.sec\.gov\/Archives\//.test(a.url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(a.url)+'">'+esc(a.form)+' 원문 확인 ↗</a>':'')+
       '<p>재무 점검 · '+esc(row.status)+' · '+esc(row.reason)+'</p></details>';
   }
+  function fundamentalPanel(rows) {
+    if (!rows.length) return '';
+    const keys=[
+      ['moat','경쟁력과 전환 비용','고객이 다른 부품으로 바꾸려면 설계나 인증을 다시 해야 할까요?'],
+      ['customer','고객 집중도','유통사와 최종 고객을 구분하세요. 가장 큰 고객이 주문을 줄이면 어떤 매출이 사라질까요?'],
+      ['repeat','반복 매출과 주문 조건','계약 갱신이나 최소 구매 약정이 있나요? 주문 취소가 가능한지도 확인하세요.'],
+      ['execution','출시·납품 실적','제품 공개 뒤 실제 양산과 반복 매출이 있었나요? 경영진의 과거 목표와 비교가 필요합니다.']
+    ];
+    const ready=rows.filter(r=>r.annual?.checks).length;
+    return '<section class="peer-panel business-review"><h3>기업 펀더멘털 · 공시 점검 '+ready+'/'+rows.length+'곳</h3>'+
+      '<small>연차보고서에서 관련 표현을 찾고 최근 분기의 수익성 변화를 비교합니다. 발췌문은 기업의 주장이나 위험 설명을 포함합니다.</small>'+
+      '<details class="fund-list"><summary>기업별 근거와 반론 보기</summary>'+
+      rows.map(r=>{
+        const a=r.annual || {}, c=a.checks, s=r.scale || {}, m=r.metrics || {};
+        const verdict=s.change==null || s.growth==null?'수익성 비교 보류':
+          s.growth<=0?'매출 정체·감소':s.change>0?(s.margin<0?'매출 증가 · 영업적자율 축소':'매출 증가 · 영업이익률 개선'):
+          s.change<0?'매출 증가 · 영업이익률 하락':'매출 증가 · 영업이익률 유지';
+        const numbers=s.change==null || s.growth==null?'같은 기준의 전년 분기 자료 부족':
+          esc(s.end)+' 기준 전년 동기 대비 매출 '+esc(String(s.growth))+'% · 영업이익률 '+esc(String(s.before))+'% → '+esc(String(s.margin))+'%';
+        const mixed=s.change>0 && m.margin<0?'<p>영업이익률이 올랐지만 매출총이익률은 떨어졌습니다. 비용 절감과 제품별 수익성 변화를 나눠 확인하세요.</p>':'';
+        return '<details class="fund-item"><summary>'+esc(r.ticker)+' · '+verdict+'</summary>'+
+          (c?keys.map(([k,title,q])=>'<p><b>'+title+'</b></p><p>'+q+'</p>'+
+            (c[k]?'<blockquote lang="en">'+esc(c[k])+'</blockquote>':'<small>본문에서 일치 문장 미확인 · 표와 주석 확인 필요</small>')).join(''):
+          '<p>'+(r.checkAttempts>=2 || a.error || r.attempts>=2 && !a.url?'공시 수집 미완료':'공시 본문 분석 대기')+'</p>')+
+          '<p><b>사업 확장성</b><br>'+numbers+'</p>'+mixed+
+          '<p>재무 점검 · '+esc(r.status)+' · '+esc(r.reason)+'</p>'+
+          (/^https:\/\/www\.sec\.gov\/Archives\//.test(a.url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(a.url)+'">'+esc(a.filed)+' 연차보고서 ↗</a>':'')+'</details>';
+      }).join('')+'</details></section>';
+  }
   function annualPanel(results,sector) {
     if (!results.length) return '';
     const count=results.filter(r=>r.annual?.evidence?.length).length;
@@ -3265,7 +3294,7 @@
       '<details><summary>분야별 조사 목록 · '+s.pool.length+'곳 / 재무 비교 가능 '+(s.available ?? '미확인')+'곳</summary><p>'+s.pool.map(esc).join(' · ')+'</p><p>핵심 기업과 잠재 공급사를 포함합니다. 실제 공급 관계와 수익 기여는 별도 검증이 필요합니다.</p>'+
       (last?'<b>'+esc(last.date)+' · 최근 재무 점검</b>':'')+
       results.map(r=>'<p>'+esc(r.ticker)+' · '+esc(r.status)+' · '+esc(r.reason)+'</p>').join('')+'</details>'+
-      communityPanel(results,last?.date)+peerPanel(results,last?.date)+
+      fundamentalPanel(results)+communityPanel(results,last?.date)+peerPanel(results,last?.date)+
       '<h3>먼저 조사할 기업</h3><div class="op-grid">'+s.firms.map(f=>{
       const status=results.find(r=>r.acc===f.acc && r.ticker===f.t)?.status || (state.history?.[s.name]?.[f.t]?.acc===f.acc && f.acc && state.done?.[f.acc]) || (f.acc?'재무 확인 대기':'비교 자료 없음');
       const intro=businessIntro(f.t);

@@ -1,4 +1,5 @@
 """Find supporting and contrary passages in annual filings. No investment verdicts."""
+import fundamentals
 import hashlib
 import json
 import re
@@ -73,7 +74,7 @@ class Search:
         return np.concatenate(vectors)
 
 
-def passages(raw, index, model):
+def sentences_from(raw):
     from lxml import html
     root = html.fromstring(raw,parser=html.HTMLParser(encoding="utf-8",no_network=True))
     for el in root.xpath("//script|//style|//table|//head"):
@@ -87,6 +88,10 @@ def passages(raw, index, model):
             if 65<=len(line)<=390 and line.endswith(".") and len(line.split())>=12 and not re.search(
                     r"forward.looking|item 1a|table of contents|see note|10-k|accounting policies|stock-based compensation",line,re.I):
                 sentences[line] = None
+    return list(sentences)
+
+
+def passages(sentences, index, model):
     theme = THEMES[index]
     terms = set(re.findall(r"[a-z]{4,}",theme.lower()))
     # Keep the CPU budget bounded while representing all three questions.
@@ -126,25 +131,40 @@ def annual(cik, index, model, get=download):
     if not acc.isdigit() or not re.fullmatch(r"[\w.-]+\.html?",name,re.I):
         return {"error":"공시 파일 형식 확인 필요"}
     url=f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{name}"
-    return dict(url=url, form=recent["form"][i], filed=recent["filingDate"][i],
-                evidence=passages(get(url),index,model))
+    lines=sentences_from(get(url))
+    return dict(url=url, checks=fundamentals.evidence(lines), form=recent["form"][i], filed=recent["filingDate"][i],
+                evidence=passages(lines,index,model))
 
 
 def enrich(data, universe, folder, model_factory=Search, get=download):
     state=data.get("dailyReview",{})
     if state.get("paused") or not state.get("results"):
         return
-    ciks={r["acc"]:r["cik"] for r in universe["rows"]}
+    facts={r["acc"]:r for r in universe["rows"]}
+    ciks={k:r["cik"] for k,r in facts.items()}
+    for row in state["results"]:
+        row["scale"]=fundamentals.scale(facts.get(row["acc"]))
+    state["bySector"][state["sector"]]["results"]=state["results"]
     pending=[r for r in state["results"] if not r.get("annual") and r["acc"] in ciks]
     pending.sort(key=lambda r:r.get("attempts",0))
     pending=[r for r in pending if r.get("attempts",0)<2]
-    if not pending:
-        return
-    model=model_factory(folder)
+    # Upgrade earlier rows once without rerunning the semantic model.
+    upgrade=[r for r in state["results"] if r.get("annual",{}).get("url")
+             and "checks" not in r["annual"] and r.get("checkAttempts",0)<2]
+    model=model_factory(folder) if pending else None
     start=time.monotonic()
-    for row in pending[:5]:
+    for row in (pending+upgrade)[:5]:
         if time.monotonic()-start>100:
             break
+        if row.get("annual"):
+            row["checkAttempts"]=row.get("checkAttempts",0)+1
+            url=row["annual"]["url"]
+            if re.fullmatch(r"https://www\.sec\.gov/Archives/edgar/data/\d+/\d+/[\w.-]+\.html?",url):
+                try:
+                    row["annual"]["checks"]=fundamentals.evidence(sentences_from(get(url)))
+                except Exception as exc:
+                    print("SEC checks",row["ticker"],type(exc).__name__)
+            continue
         row["attempts"]=row.get("attempts",0)+1
         try:
             row["annual"]=annual(ciks[row["acc"]],state["index"],model,get)
