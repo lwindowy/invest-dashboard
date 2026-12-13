@@ -117,6 +117,11 @@ jobs:
         timeout-minutes: 3
         run: python scripts/industry_links.py
 
+      - name: 미국 계약·보조금 지급과 설비투자 변화
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python scripts/capital_flows.py
+
       - name: 산업 연구 입력과 최근 7일 분석 기록
         continue-on-error: true
         run: python scripts/research_digest.py
