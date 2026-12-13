@@ -799,3 +799,10 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .annual-proof summary { cursor:pointer; font-weight:600; }
 .annual-proof p { margin:7px 0; }
 .annual-proof p[lang=en] { color:var(--sub); word-break:normal; }
+.peer-panel { margin:18px 0; line-height:1.6; overflow-wrap:anywhere; }
+.peer-panel details { padding:10px 0; border-top:1px solid var(--line); }
+.peer-panel summary { cursor:pointer; font-weight:650; }
+.peer-line { display:flex; flex-wrap:wrap; gap:4px 14px; padding:6px 0; font-size:13px; }
+.peer-line b { min-width:48px; }
+.peer-panel p { margin:8px 0; word-break:keep-all; }
+.peer-line { border-left:2px solid var(--line); padding-left:10px; }
