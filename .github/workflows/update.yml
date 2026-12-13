@@ -126,6 +126,11 @@ jobs:
         continue-on-error: true
         run: python scripts/bottlenecks.py
 
+      - name: 공시 기반 공급사와 특허·계약 대조
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python scripts/suppliers.py
+
       - name: 산업 연구 입력과 최근 7일 분석 기록
         continue-on-error: true
         run: python scripts/research_digest.py

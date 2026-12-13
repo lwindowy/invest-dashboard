@@ -1,5 +1,6 @@
 """Find supporting and contrary passages in annual filings. No investment verdicts."""
 import bottlenecks
+import supply_evidence
 import fundamentals
 import hashlib
 import json
@@ -132,8 +133,9 @@ def annual(cik, index, model, get=download):
     if not acc.isdigit() or not re.fullmatch(r"[\w.-]+\.html?",name,re.I):
         return {"error":"공시 파일 형식 확인 필요"}
     url=f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{name}"
-    lines=sentences_from(get(url))
-    return dict(url=url, constraints=bottlenecks.mine(lines,model), checks=fundamentals.evidence(lines), form=recent["form"][i], filed=recent["filingDate"][i],
+    raw=get(url)
+    lines=sentences_from(raw)
+    return dict(url=url, operations=supply_evidence.extract(lines,raw,url), constraints=bottlenecks.mine(lines,model), checks=fundamentals.evidence(lines), form=recent["form"][i], filed=recent["filingDate"][i],
                 evidence=passages(lines,index,model))
 
 
@@ -151,20 +153,23 @@ def enrich(data, universe, folder, model_factory=Search, get=download):
     pending=[r for r in pending if r.get("attempts",0)<2]
     # Upgrade earlier rows once without rerunning the semantic model.
     upgrade=[r for r in state["results"] if r.get("annual",{}).get("url")
-             and ("checks" not in r["annual"] or "constraints" not in r["annual"]) and r.get("constraintAttempts",0)<2]
+             and ("operations" not in r["annual"] or "checks" not in r["annual"] or "constraints" not in r["annual"]) and r.get("operationAttempts",0)<2]
     model=model_factory(folder) if pending else None
     start=time.monotonic()
     for row in (pending+upgrade)[:5]:
         if time.monotonic()-start>100:
             break
         if row.get("annual"):
-            row["constraintAttempts"]=row.get("constraintAttempts",0)+1
+            row["operationAttempts"]=row.get("operationAttempts",0)+1
             url=row["annual"]["url"]
             if re.fullmatch(r"https://www\.sec\.gov/Archives/edgar/data/\d+/\d+/[\w.-]+\.html?",url):
                 try:
-                    lines=sentences_from(get(url))
+                    raw=get(url)
+                    lines=sentences_from(raw)
+                    row["annual"]["operations"]=supply_evidence.extract(lines,raw,url)
                     row["annual"]["checks"]=fundamentals.evidence(lines)
-                    row["annual"]["constraints"]=bottlenecks.mine(lines,model)
+                    if "constraints" not in row["annual"]:
+                        row["annual"]["constraints"]=bottlenecks.mine(lines,model)
                 except Exception as exc:
                     print("SEC checks",row["ticker"],type(exc).__name__)
             continue
