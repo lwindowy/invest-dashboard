@@ -779,3 +779,6 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .week-panel button { align-self:flex-start; }
 #week-hyp { display:flex; flex-direction:column; gap:6px; }
 @media(max-width:700px) { .week-grid { grid-template-columns:1fr; gap:10px; } .week-panel { padding:14px; } }
+.review-log { color:var(--sub); font-size:13px; }
+.review-log summary { cursor:pointer; font-weight:600; }
+.review-log div,.review-log p { margin-top:8px; border-top:1px solid var(--line); padding-top:8px; }

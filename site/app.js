@@ -3554,6 +3554,25 @@
     ['더 비싸게 팔았을까요, 더 많이 팔았을까요?', '매출은 가격과 판매량에 따라 변합니다. 원료비가 더 빨리 오르면 매출이 늘어도 이익은 줄 수 있습니다.', '판매가격이 원래대로 돌아가도 이익이 남을까요?', 'FF'],
     ['좋은 산업에서 누가 돈을 벌까요?', '고객이 급하게 필요로 하는데 공급이 부족한 부분을 병목이라고 합니다.', '고객은 어떤 문제를 빨리 해결하려고 돈을 더 낼까요?', 'EROC']
   ];
+  function reviewStatus() {
+    const d=DATA.dailyReview;
+    if (!d) return '';
+    if (d.paused) return '<small>자동 심사 일시정지 · '+esc(d.paused)+'</small>';
+    const rows=d.results || [], queue=d.queue || [];
+    const fail=rows.filter(r=>r.status==='수집 실패').length;
+    const num=(v,unit)=>Number.isFinite(v)?fmt(v,1)+unit:'미확인';
+    return '<details class="review-log"><summary>'+esc(d.date)+' · 재무 심사 '+(rows.length-fail)+'곳 · 정성 검토 대기 '+queue.length+'곳'+
+      (fail?' · 수집 실패 '+fail+'곳':'')+'</summary>'+
+      '<p>하루 최대 20곳 · 남은 공시 '+esc(d.remaining)+'건. 재무 통과 후 사업 경쟁력과 가격을 별도로 검토합니다.</p>'+
+      (queue.length?'<p>누적 검토 대기 · '+queue.map(r=>esc(r.ticker)).join(', ')+'</p>':'')+
+      rows.map(r=>{
+        const m=r.metrics;
+        return '<div><b>'+esc(r.ticker)+' · '+esc(r.status)+'</b> '+esc(r.reason)+
+          (m?'<br>누적 영업현금 '+money(m.cash,'USD')+' · 유동비율 '+num(m.liquidity,'배')+
+          ' · 주식 수 변화 '+num(m.dilution,'%')+' · 매출총이익률 변화 '+num(m.margin,'%p'):'')+'</div>';
+      }).join('')+
+      '<p>탐색 기준 · 매출 증가율 직전 10%·최근 15% 이상, 영업흑자와 이익률 개선, 누적 영업현금흐름 양수, 유동비율 1.2배 이상, 주식 수 증가 10% 이하, 매출총이익률 하락 2%p 이내, 동종 업종 성장률 중앙값보다 10%p 이상 높음. 적자기업은 숨은 기회에서 따로 확인하세요.</p></details>';
+  }
   function weeklyCompanies(w,today) {
     const feed=DATA.discoveries;
     if (!Array.isArray(feed)) return '<p>등록된 기업이 없습니다. 자동 심사는 아직 연결되지 않았습니다.</p>';
@@ -3561,9 +3580,9 @@
     return feed.filter(r=>r && r.status==='approved' && r.date>=w.start && r.date<=today &&
       r.ticker && r.reason && r.counter && /^https:\/\//.test(r.source))
       .sort((a,b)=>b.date.localeCompare(a.date)).filter(r=>!seen.has(r.ticker) && seen.add(r.ticker))
-      .slice(0,3).map(r=>'<div><b>'+esc(r.ticker)+'</b> · '+esc(r.reason)+'<p>반론 · '+esc(r.counter)+
+      .slice(0,3).map(r=>'<div><b>'+esc(r.ticker)+'</b> · '+esc(r.reason)+'<p>반론 · '+esc(r.counter)+'</p><p>가격 검토 · '+esc(r.valuation)+'</p><p>재검토 조건 · '+esc(r.invalidate)+
       '</p><a href="'+esc(r.source)+'" target="_blank" rel="noopener noreferrer">근거 확인 ↗</a></div>').join('') ||
-      '<p>이번 주 기준을 통과한 기업이 없습니다.</p>';
+      '<p>이번 주 최종 검토를 통과한 신규 기업이 없습니다.</p>';
   }
   function weekHypotheses() {
     const today=kstToday(), w=weekRange(today);
@@ -3608,7 +3627,7 @@
       return '<section class="card week-panel '+extra+'"><div class="card-head"><h2>'+title+'</h2>'+link+'</div>'+body+'</section>';
     }
     return '<div class="week-head"><strong>'+md(w.start)+' – '+md(w.end)+' · 이번 주</strong><a href="#home/market">전체 시장 보기 →</a></div><div class="week-grid">'+
-      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today),'week-wide')+
+      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today)+reviewStatus(),'week-wide')+
       panel('관심 기업 가설 변화','<a href="#opportunities">가설 추적 →</a>','<div id="week-hyp">'+weekHypotheses()+'</div>')+
       panel('산업 변화','<a href="#industry">산업 보기 →</a>',weekIndustry(today))+
       panel('주요 일정 · 오늘부터 7일','<a href="#calendar">달력 →</a>',events.slice(0,4).map(e=>
