@@ -816,3 +816,9 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .supply186 { padding:12px 14px; border-radius:10px; background:rgba(58,139,145,.07); margin:12px 0; }
 .supply186 summary { line-height:1.65; }
 .supply186 small { display:block; line-height:1.6; }
+.audit187 { margin:12px 0; border:1px solid var(--line); border-radius:12px; padding:12px 16px; line-height:1.6; overflow-wrap:anywhere; }
+.audit187 summary { font-weight:650; cursor:pointer; }
+.audit187 details { border-top:1px solid var(--line); padding:10px 0; }
+.audit187 h4 { margin:14px 0 5px; }
+.audit-row { display:grid; grid-template-columns:65px repeat(3,1fr); gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
+@media(max-width:650px){.audit-row { grid-template-columns:1fr; gap:4px; }.audit-row br {display:none}.audit-row small{margin-left:6px}}
