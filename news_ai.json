@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated_at": "2026-12-14T22:42+09:00",
+ "updated_at": "2026-12-15T02:41+09:00",
  "by": "Claude 예약 작업 (구독)",
  "items": {
   "c8c869c2c6cf": {
@@ -26691,6 +26691,942 @@
    "event": "hynix gsa award",
    "reason": "일상·홍보성 소식",
    "classified_at": "2026-12-14T22:42+09:00"
+  },
+  "85b5cdc94369": {
+   "ticker": "IREN",
+   "title": "IREN Has a $20.3 Billion Backlog. Could Its Stock Have More Room to Run?",
+   "title_ko": "IREN, 203억 달러 수주잔고 보유… 주가 더 오를 여지 있을까",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/iren-20-3-billion-backlog-171703614.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-15T02:17+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "iren backlog funding",
+   "reason": "수주잔고를 다룬 해설성 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "d9ec5a1b13fd": {
+   "ticker": "IREN",
+   "title": "IREN Sinks 12% on Broadcom’s Neocloud Warning. A $6 Billion Funding Gap Makes It Worse",
+   "title_ko": "브로드컴의 네오클라우드 경고에 IREN 12% 급락… 60억 달러 자금 부족이 부담 키워",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/iren-sinks-12-broadcom-neocloud-155049925.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T00:50+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "iren funding gap",
+   "reason": "급락과 자금 부족을 다룬 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "d302c05150e3": {
+   "ticker": "IREN",
+   "title": "IREN Faces $6 Billion Funding Gap Despite $20 Billion Backlog",
+   "title_ko": "IREN, 200억 달러 수주잔고에도 60억 달러 자금 부족 직면",
+   "url": "https://finance.yahoo.com/technology/ai/articles/iren-faces-6-billion-funding-153316506.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T00:33+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "iren funding gap",
+   "reason": "자금 조달 부족 문제를 다룬 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "10095c415136": {
+   "ticker": "IREN",
+   "title": "IREN Expands Microsoft Capacity: Will Deliveries Stay on Track?",
+   "title_ko": "IREN, 마이크로소프트 용량 확대… 인도는 일정대로 갈까",
+   "url": "https://finance.yahoo.com/technology/ai/articles/iren-expands-microsoft-capacity-deliveries-145100223.html",
+   "publisher": "Zacks",
+   "at": "2026-12-14T23:51+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "iren microsoft capacity",
+   "reason": "마이크로소프트 관련 용량 확대 소식",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "980196e8bb4b": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab Stock Climbs on $591 Million Viasat Satellite Order",
+   "title_ko": "로켓랩 주가, 5억 9,100만 달러 바이아샛 위성 주문에 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/rocket-lab-stock-climbs-591-165453496.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T01:54+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "rklb viasat equatys order",
+   "reason": "대형 위성 주문 수주",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "e5b296b6c1bc": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab Secures Deal to Supply 160 Satellite Platforms",
+   "title_ko": "로켓랩, 위성 플랫폼 160기 공급 계약 체결",
+   "url": "https://finance.yahoo.com/technology/articles/rocket-lab-secures-deal-supply-165120147.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T01:51+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "rklb viasat equatys order",
+   "reason": "대형 위성 공급 계약",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "de1541b26314": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab Won't Set a Neutron Launch Date Until Testing Wraps Up in Early 2027. I'll Make the Prediction for It.",
+   "title_ko": "로켓랩, 뉴트론 발사일은 2027년 초 시험 종료 후에야 확정… 전망해 본다",
+   "url": "https://finance.yahoo.com/technology/articles/rocket-lab-wont-set-neutron-165001133.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-15T01:50+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "rklb neutron timing",
+   "reason": "뉴트론 일정을 다룬 전망 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "9e64e8e16265": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab Secures $591M Viasat Contract To Build 160 Satellite Buses For Equatys",
+   "title_ko": "로켓랩, 에퀴티스용 위성 버스 160기 제작하는 5억 9,100만 달러 바이아샛 계약 체결",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/rocket-lab-secures-591m-viasat-154343830.html",
+   "publisher": "Stocktwits",
+   "at": "2026-12-15T00:43+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "rklb viasat equatys order",
+   "reason": "대형 위성 계약 체결",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "6253fc0539a8": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab's Electron Completes 102nd Mission With Successful Satellite Deployment",
+   "title_ko": "로켓랩 일렉트론, 102번째 임무에서 위성 배치 성공",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/rocket-lab-apos-electron-completes-145631647.html",
+   "publisher": "MT Newswires",
+   "at": "2026-12-14T23:56+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "rklb electron 102nd",
+   "reason": "정기 발사 성공 소식",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "8c6ec1f238d0": {
+   "ticker": "RKLB",
+   "title": "Cathie Wood Added to Her Rocket Lab Bet This Fall. The Stock Has Sunk 20% This Year, but Viasat Just Handed It a $591 Million Satellite Order",
+   "title_ko": "캐시 우드, 가을에 로켓랩 추가 매수… 올해 주가 20% 하락했지만 바이아샛이 5억 9,100만 달러 위성 주문",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/cathie-wood-added-her-rocket-145545058.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-14T23:55+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "rklb viasat equatys order",
+   "reason": "주가와 주문을 묶은 해설 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "3300bc85e715": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab stock rises on $591M Viasat satellite bus contract",
+   "title_ko": "로켓랩 주가, 5억 9,100만 달러 바이아샛 위성 버스 계약에 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/rocket-lab-stock-rises-591m-144545108.html",
+   "publisher": "Investing.com",
+   "at": "2026-12-14T23:45+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "rklb viasat equatys order",
+   "reason": "대형 위성 계약 체결",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "5132fa451f4d": {
+   "ticker": "RKLB",
+   "title": "MISSION SUCCESS: Rocket Lab Launches 102nd Electron Mission and 23rd Launch in 2026",
+   "title_ko": "임무 성공: 로켓랩, 일렉트론 102번째 임무이자 2026년 23번째 발사 수행",
+   "url": "https://finance.yahoo.com/technology/articles/mission-success-rocket-lab-launches-140200685.html",
+   "publisher": "GlobeNewswire",
+   "at": "2026-12-14T23:02+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "rklb electron 102nd",
+   "reason": "정기 발사 성공 홍보 소식",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "b02a61f7a791": {
+   "ticker": "CRWV",
+   "title": "Anthropic, GM, and Hilton stocks set to join the Nasdaq-100 next week, while CoreWeave will get booted",
+   "title_ko": "앤트로픽·GM·힐튼, 다음 주 나스닥-100 편입… 코어위브는 제외",
+   "url": "https://finance.yahoo.com/markets/article/anthropic-gm-and-hilton-stocks-set-to-join-the-nasdaq-100-next-week-while-coreweave-will-get-booted-170724636.html",
+   "publisher": "Yahoo Finance",
+   "at": "2026-12-15T02:07+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "crwv nasdaq100 removal",
+   "reason": "지수 편출 소식",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "0c2be1d5c3f9": {
+   "ticker": "CRWV",
+   "title": "CoreWeave Secures $4.3 Billion Funding to Fuel AI Cloud Expansion",
+   "title_ko": "코어위브, AI 클라우드 확장 위해 43억 달러 자금 확보",
+   "url": "https://finance.yahoo.com/m/b31b812b-8cf6-3ca4-8df6-539f93e38642/coreweave-secures-%244.3.html",
+   "publisher": "Barrons.com",
+   "at": "2026-12-15T02:07+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "crwv 4.3b loan",
+   "reason": "대규모 자금 조달",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "e7f901858464": {
+   "ticker": "CRWV",
+   "title": "David Tepper’s Appaloosa Added CoreWeave Shares Last Quarter. The Stock Has Plunged 43% This Year and Is Now Getting Cut From the Nasdaq-100",
+   "title_ko": "데이비드 테퍼의 아팔루사, 지난 분기 코어위브 추가 매수… 올해 43% 급락, 나스닥-100에서도 제외",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/david-tepper-appaloosa-added-coreweave-170247553.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-15T02:02+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "crwv nasdaq100 removal",
+   "reason": "보유 현황과 주가를 다룬 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "c265ab332a9e": {
+   "ticker": "CRWV",
+   "title": "CoreWeave Secures $4.3B Investment-Grade Loan To Expand AI Infrastructure — Aims To Further Lower Debt Costs",
+   "title_ko": "코어위브, AI 인프라 확장 위해 43억 달러 투자등급 대출 확보… 부채 비용 추가 절감 목표",
+   "url": "https://finance.yahoo.com/technology/ai/articles/coreweave-secures-4-3b-investment-165253079.html",
+   "publisher": "Stocktwits",
+   "at": "2026-12-15T01:52+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "crwv 4.3b loan",
+   "reason": "대규모 투자등급 대출 확보",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "0f34510732d6": {
+   "ticker": "CRWV",
+   "title": "CoreWeave Makes Major Move to Ease Wall Street's Biggest Fear",
+   "title_ko": "코어위브, 월가의 가장 큰 우려 덜어줄 중대 조치",
+   "url": "https://finance.yahoo.com/technology/ai/articles/coreweave-makes-major-move-ease-164812552.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T01:48+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "crwv 4.3b loan",
+   "reason": "자금 우려 완화 관련 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "b48ffd52371a": {
+   "ticker": "CRWV",
+   "title": "Nebius Rises 2% as CoreWeave’s “Investment-Grade” $4.3 Billion Loan Eases Neocloud Financing Fears",
+   "title_ko": "네비우스 2% 상승, 코어위브 43억 달러 투자등급 대출이 네오클라우드 자금 우려 완화",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nebius-rises-2-coreweave-investment-164238089.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T01:42+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "crwv 4.3b loan",
+   "reason": "대출이 업계 우려를 덜었다는 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "0029a56f8e4e": {
+   "ticker": "CRWV",
+   "title": "CoreWeave Secures $4.3 Billion Financing Deal for AI Expansion",
+   "title_ko": "코어위브, AI 확장용 43억 달러 금융 계약 체결",
+   "url": "https://finance.yahoo.com/technology/ai/articles/coreweave-secures-4-3-billion-162821273.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T01:28+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "crwv 4.3b loan",
+   "reason": "대규모 자금 조달",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "a8de878f07ba": {
+   "ticker": "CRWV",
+   "title": "CoreWeave Rises 4% on Investment-Grade $4.3 Billion Loan: “A Clear Sign of the Confidence Lenders Have”",
+   "title_ko": "코어위브 4% 상승, 투자등급 43억 달러 대출: “대출기관 신뢰의 분명한 신호”",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/coreweave-rises-4-investment-grade-154153123.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T00:41+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "crwv 4.3b loan",
+   "reason": "대출 소식과 주가 반응",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "b1451d64883c": {
+   "ticker": "NBIS",
+   "title": "David Tepper’s Appaloosa Added CoreWeave Shares Last Quarter. The Stock Has Plunged 43% This Year and Is Now Getting Cut From the Nasdaq-100",
+   "title_ko": "데이비드 테퍼의 아팔루사, 지난 분기 코어위브 추가 매수… 올해 43% 급락, 나스닥-100에서도 제외",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/david-tepper-appaloosa-added-coreweave-170247553.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-15T02:02+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "crwv nasdaq100 removal",
+   "reason": "코어위브가 주인공인 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "1adba9a796d8": {
+   "ticker": "NBIS",
+   "title": "Nebius Rises 2% as CoreWeave’s “Investment-Grade” $4.3 Billion Loan Eases Neocloud Financing Fears",
+   "title_ko": "네비우스 2% 상승, 코어위브 43억 달러 투자등급 대출이 네오클라우드 자금 우려 완화",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nebius-rises-2-coreweave-investment-164238089.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T01:42+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "crwv 4.3b loan",
+   "reason": "네비우스가 언급된 업계 흐름 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "3e096bc5c62b": {
+   "ticker": "NBIS",
+   "title": "CoreWeave Rises 4% on Investment-Grade $4.3 Billion Loan: “A Clear Sign of the Confidence Lenders Have”",
+   "title_ko": "코어위브 4% 상승, 투자등급 43억 달러 대출: “대출기관 신뢰의 분명한 신호”",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/coreweave-rises-4-investment-grade-154153123.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T00:41+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "crwv 4.3b loan",
+   "reason": "코어위브가 주인공인 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "5e8bde517144": {
+   "ticker": "NBIS",
+   "title": "The AI Trade Has a Delivery Problem—Cloudflare and Nebius Have a Plan",
+   "title_ko": "AI 거래의 납품 문제… 클라우드플레어와 네비우스에겐 계획이 있다",
+   "url": "https://finance.yahoo.com/technology/ai/articles/ai-trade-delivery-problem-cloudflare-145500362.html",
+   "publisher": "MarketBeat",
+   "at": "2026-12-14T23:55+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nbis ai delivery",
+   "reason": "해설·전망 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "10faa92654ee": {
+   "ticker": "NVDA",
+   "title": "Why Shares in GE Vernova Popped Today (Hint: The AI Infrastructure Market Is Far From in Decline)",
+   "title_ko": "GE 버노바 주가가 오늘 오른 이유(힌트: AI 인프라 시장은 위축과 거리가 멀다)",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/why-shares-ge-vernova-popped-172021185.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-15T02:20+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "ge vernova rally",
+   "reason": "엔비디아가 주인공이 아닌 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "0fdca486a365": {
+   "ticker": "NVDA",
+   "title": "Don’t Own Nvidia? Your Retirement Account Might",
+   "title_ko": "엔비디아를 안 갖고 있다고요? 은퇴 계좌가 갖고 있을 수 있습니다",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/don-t-own-nvidia-retirement-170041585.html",
+   "publisher": "MoneyLion",
+   "at": "2026-12-15T02:00+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "nvda retirement accounts",
+   "reason": "일반 홍보성 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "742654be882f": {
+   "ticker": "NVDA",
+   "title": "NVIDIA Stocks Edge Higher as Its Own Filing Details a Widening Federal Inquiry",
+   "title_ko": "엔비디아 주가 소폭 상승… 자체 공시가 연방 조사 확대를 상세히 밝혀",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-stocks-edge-higher-own-170003268.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T02:00+09:00",
+   "importance": 2,
+   "type": "규제",
+   "event": "nvda federal inquiry",
+   "reason": "연방 조사 확대를 다룬 규제 관련 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "7058386518a1": {
+   "ticker": "NVDA",
+   "title": "Chip Stocks Have Lost More Than A Third Of Their Value Since June. Could A Nvidia Forecast Cut Be The Turning Point?",
+   "title_ko": "반도체주, 6월 이후 가치 3분의 1 이상 하락… 엔비디아 전망 하향이 전환점 될까",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/chip-stocks-lost-more-third-163317599.html",
+   "publisher": "International Business Times",
+   "at": "2026-12-15T01:33+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "chip stocks slump",
+   "reason": "업종 흐름 해설 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "677ab50ee987": {
+   "ticker": "NVDA",
+   "title": "Bank of America Sends a Chilling Warning to Nvidia Stock Investors",
+   "title_ko": "뱅크오브아메리카, 엔비디아 투자자에 섬뜩한 경고",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/bank-america-sends-chilling-warning-162621427.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T01:26+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nvda bofa warning",
+   "reason": "애널리스트 경고를 다룬 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "da8ab0b0632d": {
+   "ticker": "NVDA",
+   "title": "Top Midday Stories: Nscale in Talks With Nvidia on Financial Guarantee for Data Center; Anthropic Shares Rise After Buy Ratings",
+   "title_ko": "오전 주요 소식: 엔스케일, 데이터센터용 금융 보증 놓고 엔비디아와 협의 중; 앤트로픽 주가, 매수 의견에 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/top-midday-stories-nscale-talks-162135279.html",
+   "publisher": "MT Newswires",
+   "at": "2026-12-15T01:21+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "nscale nvidia guarantee",
+   "reason": "엔비디아 관련 금융 보증 협의 소식",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "e99bbadb485b": {
+   "ticker": "NVDA",
+   "title": "‘Big Short’ Investor Steve Eisman Says ‘The Era of Cheap Money Is Over’ as Nvidia-Backed Nscale Pauses Anthropic Data Center",
+   "title_ko": "‘빅 쇼트’ 투자자 스티브 아이즈먼 “저금리 시대는 끝”… 엔비디아가 후원하는 엔스케일, 앤트로픽 데이터센터 중단",
+   "url": "https://finance.yahoo.com/economy/policy/articles/big-short-investor-steve-eisman-162006631.html",
+   "publisher": "Benzinga Prediction Markets",
+   "at": "2026-12-15T01:20+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "nscale anthropic pause",
+   "reason": "엔비디아 후원 업체의 사업 중단 소식",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "b2c8bf389ec3": {
+   "ticker": "NVDA",
+   "title": "Here’s How NVIDIA Corporation (NVDA) Outperformed Multiple Contraction",
+   "title_ko": "엔비디아(NVDA)는 어떻게 멀티플 축소를 이겨냈나",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-corporation-nvda-outperformed-multiple-161754547.html",
+   "publisher": "Insider Monkey",
+   "at": "2026-12-15T01:17+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nvda multiple contraction",
+   "reason": "주가 움직임 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "03453205ccac": {
+   "ticker": "SPCX",
+   "title": "‘That Elon Guy Is Really Difficult to Deal With,’ Says Elon Musk. Tesla Just Gained 5% a Week After SpaceX Merger Talks Collapsed",
+   "title_ko": "“그 일론이라는 사람은 상대하기 정말 어렵다”라고 머스크가 말해… 스페이스X 합병 협상 결렬 일주일 뒤 테슬라 5% 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/elon-guy-really-difficult-deal-155336861.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-15T00:53+09:00",
+   "importance": 3,
+   "type": "M&A",
+   "event": "spcx tsla merger collapse",
+   "reason": "합병 협상 결렬 관련 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "320ae01e97da": {
+   "ticker": "SPCX",
+   "title": "Bill Ackman: SpaceX Just Raised Debt at an “8.259% Interest Rate.” Musk’s Own Warning Now Hits SpaceX",
+   "title_ko": "빌 애크먼: 스페이스X, 방금 “8.259% 금리”로 부채 조달… 머스크 본인의 경고가 이제 스페이스X를 겨냥",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/bill-ackman-spacex-just-raised-154800932.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T00:48+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "spcx debt raise",
+   "reason": "부채 조달 금리를 다룬 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "c257bc149b8d": {
+   "ticker": "SPCX",
+   "title": "A $1,000 bet on SpaceX: What it could be worth in 2030",
+   "title_ko": "스페이스X에 1,000달러 투자: 2030년엔 얼마가 될까",
+   "url": "https://finance.yahoo.com/personal-finance/investing/article/a-1000-bet-on-spacex-what-it-could-be-worth-in-2030-153426758.html",
+   "publisher": "Yahoo Personal Finance",
+   "at": "2026-12-15T00:34+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "spcx 1000 bet",
+   "reason": "전망 해설 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "ed424b6bc7be": {
+   "ticker": "SPCX",
+   "title": "SpaceX Shows Relative Strength as Lockup Pressure Subsides",
+   "title_ko": "스페이스X, 락업 압력 완화 속 상대적 강세",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/spacex-shows-relative-strength-lockup-152400093.html",
+   "publisher": "Zacks",
+   "at": "2026-12-15T00:24+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "spcx lockup",
+   "reason": "주가 움직임 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "d233c995f90a": {
+   "ticker": "SPCX",
+   "title": "SpaceX shares begin flowing into Trump Accounts",
+   "title_ko": "스페이스X 주식, 트럼프 계좌로 유입 시작",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/spacex-shares-begin-flowing-trump-151900754.html",
+   "publisher": "Proactive",
+   "at": "2026-12-15T00:19+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "spcx trump accounts",
+   "reason": "주식 유입 관련 소식",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "4409c133a322": {
+   "ticker": "SPCX",
+   "title": "SpaceX Runs a “Full-Duration Static Fire” on the Booster for Starship Flight 16. Cadence Is What the Stock Needs",
+   "title_ko": "스페이스X, 스타십 16차 비행용 부스터 ‘전체 시간 정적 점화’ 시험… 주가에 필요한 건 발사 주기",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/spacex-runs-full-duration-static-151539278.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T00:15+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "spcx starship 16 static fire",
+   "reason": "스타십 시험 진행 소식",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "3f450406eceb": {
+   "ticker": "SPCX",
+   "title": "Musk: Grok Bot Is the “Fastest Growth of a Product” He’s Ever Seen. Can SpaceX Make It Pay?",
+   "title_ko": "머스크: 그록 봇은 “내가 본 가장 빠른 제품 성장”… 스페이스X가 수익으로 만들 수 있을까",
+   "url": "https://finance.yahoo.com/technology/ai/articles/musk-grok-bot-fastest-growth-150506816.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T00:05+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "spcx grok growth",
+   "reason": "해설 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "8f764efb462b": {
+   "ticker": "SPCX",
+   "title": "Tesla's merger premium is gone. SpaceX has nearly erased its losses.",
+   "title_ko": "테슬라의 합병 프리미엄은 사라졌다. 스페이스X는 손실을 거의 만회했다",
+   "url": "https://finance.yahoo.com/technology/article/teslas-merger-premium-is-gone-spacex-has-nearly-erased-its-losses-145414341.html",
+   "publisher": "Yahoo Finance",
+   "at": "2026-12-14T23:54+09:00",
+   "importance": 3,
+   "type": "M&A",
+   "event": "spcx tsla merger collapse",
+   "reason": "합병 협상 결렬 후 주가 반응",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "f08a6dd616bf": {
+   "ticker": "ORCL",
+   "title": "Stock market today: Dow, S&P 500, Nasdaq fall with Oracle earnings, AI trade in focus",
+   "title_ko": "오늘의 증시: 오라클 실적과 AI 거래 주목 속에 다우·S&P 500·나스닥 하락",
+   "url": "https://finance.yahoo.com/markets/live/stock-market-today-monday-december-14-dow-sp-500-nasdaq-ai-trade-151411918.html",
+   "publisher": "Yahoo Finance",
+   "at": "2026-12-15T01:58+09:00",
+   "importance": 3,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 발표 관련 시황 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "db6078bfc52d": {
+   "ticker": "ORCL",
+   "title": "Oracle Stock Traders Make Surprising Bets Before Earnings",
+   "title_ko": "오라클 주식 트레이더, 실적 앞두고 의외의 베팅",
+   "url": "https://finance.yahoo.com/markets/options/articles/oracle-stock-traders-surprising-bets-165233349.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T01:52+09:00",
+   "importance": 4,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 전 옵션 동향 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "4094d33ad942": {
+   "ticker": "ORCL",
+   "title": "Why I'm Buying Oracle While Others Sell",
+   "title_ko": "남들이 팔 때 내가 오라클을 사는 이유",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/why-im-buying-oracle-while-164350608.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-15T01:43+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "orcl buy opinion",
+   "reason": "투자 의견 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "638f414b57d7": {
+   "ticker": "ORCL",
+   "title": "Week ahead: Wall Street faces another test as AI jitters, retail sales and Oracle earnings take center stage",
+   "title_ko": "이번 주 전망: AI 불안, 소매판매, 오라클 실적이 월가의 또 다른 시험대",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/week-ahead-wall-street-faces-161000733.html",
+   "publisher": "Proactive",
+   "at": "2026-12-15T01:10+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "week ahead market",
+   "reason": "여러 이슈를 나열한 시황 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "44e265caaef4": {
+   "ticker": "ORCL",
+   "title": "Oracle Faces Crucial Earnings Test After 50% Stock Slide",
+   "title_ko": "오라클, 50% 주가 하락 뒤 중대한 실적 시험대에",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/oracle-faces-crucial-earnings-test-155449636.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T00:54+09:00",
+   "importance": 3,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 발표 앞둔 기대치 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "6bbc77a5e2a3": {
+   "ticker": "ORCL",
+   "title": "Oracle On Deck: Stock Rallies Ahead Of Earnings",
+   "title_ko": "오라클 대기 중: 실적 앞두고 주가 반등",
+   "url": "https://finance.yahoo.com/m/99c37b5a-6a83-3b49-98c2-8760f3b52349/oracle-on-deck%3A-stock-rallies.html",
+   "publisher": "Investor's Business Daily",
+   "at": "2026-12-15T00:45+09:00",
+   "importance": 4,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 전 주가 움직임",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "083cadfb384d": {
+   "ticker": "ORCL",
+   "title": "Oracle Stock Is Down 50%. Earnings Could Show Whether Its Massive AI Bet Is Paying Off.",
+   "title_ko": "오라클 주가 50% 하락. 실적이 거대한 AI 투자의 성과 여부를 보여줄 수 있다",
+   "url": "https://finance.yahoo.com/m/30090c53-d59f-3023-89ab-99fe0f7a083f/oracle-stock-is-down-50%25..html",
+   "publisher": "Barrons.com",
+   "at": "2026-12-15T00:15+09:00",
+   "importance": 3,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 발표 앞둔 기대치 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "24a965b00b6e": {
+   "ticker": "ORCL",
+   "title": "Oracle, Micron, Anthropic, Bristol Myers, Boeing, and More Stocks That Explain Today’s Market",
+   "title_ko": "오라클, 마이크론, 앤트로픽, 브리스톨 마이어스, 보잉 등 오늘 시장을 설명하는 종목들",
+   "url": "https://finance.yahoo.com/m/4f18590b-0020-3c3e-aabf-26722aee419a/oracle%2C-micron%2C-anthropic%2C.html",
+   "publisher": "Barrons.com",
+   "at": "2026-12-15T00:14+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "market movers roundup",
+   "reason": "여러 종목 나열 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "bf5eeca518fe": {
+   "ticker": "IONQ",
+   "title": "IonQ Ranks 67th on 2026 Deloitte Technology Fast 500 Following 1,068% Revenue Growth Over Three Years",
+   "title_ko": "아이온큐, 3년간 매출 1,068% 성장으로 2026 딜로이트 기술 패스트 500 67위",
+   "url": "https://finance.yahoo.com/technology/articles/ionq-ranks-67th-2026-deloitte-162422258.html",
+   "publisher": "InvestorsHub",
+   "at": "2026-12-15T01:24+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "ionq deloitte fast500",
+   "reason": "순위 선정 소식",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "f0b7d7f6e4f1": {
+   "ticker": "TSLA",
+   "title": "Musk: “Access Your Grok Bots From Your Tesla!” The Merger Is Dead. So What Does Tesla Get Out of It?",
+   "title_ko": "머스크: “테슬라에서 그록 봇을 쓰세요!” 합병은 끝났다. 테슬라는 무엇을 얻나?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/musk-access-grok-bots-tesla-172058097.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T02:20+09:00",
+   "importance": 3,
+   "type": "M&A",
+   "event": "spcx tsla merger collapse",
+   "reason": "합병 무산 후 테슬라 영향 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "2c37836cb2fc": {
+   "ticker": "TSLA",
+   "title": "Tesla Stock Jumps on Major FSD Move in China",
+   "title_ko": "테슬라 주가, 중국에서의 FSD 관련 중대 조치에 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tesla-stock-jumps-major-fsd-165235093.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T01:52+09:00",
+   "importance": 2,
+   "type": "규제",
+   "event": "tsla fsd china",
+   "reason": "중국 FSD 관련 조치로 주가 상승",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "7532f5843473": {
+   "ticker": "TSLA",
+   "title": "Tesla Sets Up Supercharger Stations Exclusively For Robotaxi; Shares Jump",
+   "title_ko": "테슬라, 로보택시 전용 슈퍼차저 구축… 주가 상승",
+   "url": "https://finance.yahoo.com/m/ebb3e580-feb6-3f92-88bb-f6abd82eef85/tesla-sets-up-supercharger.html",
+   "publisher": "Investor's Business Daily",
+   "at": "2026-12-15T01:31+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "tsla robotaxi supercharger",
+   "reason": "로보택시 인프라 소식",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "9b4c58dedff1": {
+   "ticker": "TSLA",
+   "title": "Stifel Cuts Tesla Price Target to $426 as Spending Risks Grow",
+   "title_ko": "스티펠, 지출 위험 커졌다며 테슬라 목표가 426달러로 하향",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/stifel-cuts-tesla-price-target-162406684.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T01:24+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "tsla stifel pt cut",
+   "reason": "애널리스트 목표가 변경",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "645b4ae180a3": {
+   "ticker": "TSLA",
+   "title": "‘That Elon Guy Is Really Difficult to Deal With,’ Says Elon Musk. Tesla Just Gained 5% a Week After SpaceX Merger Talks Collapsed",
+   "title_ko": "“그 일론이라는 사람은 상대하기 정말 어렵다”라고 머스크가 말해… 스페이스X 합병 협상 결렬 일주일 뒤 테슬라 5% 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/elon-guy-really-difficult-deal-155336861.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-15T00:53+09:00",
+   "importance": 3,
+   "type": "M&A",
+   "event": "spcx tsla merger collapse",
+   "reason": "합병 협상 결렬 관련 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "431283ff711a": {
+   "ticker": "TSLA",
+   "title": "Why Tesla Stock Is Still a Buy After Getting a Price Target Cut",
+   "title_ko": "목표가 인하 뒤에도 테슬라 주식이 여전히 매수인 이유",
+   "url": "https://finance.yahoo.com/m/8dfb81f2-fed6-3d47-8508-82f7eead14a7/why-tesla-stock-is-still-a.html",
+   "publisher": "Barrons.com",
+   "at": "2026-12-15T00:43+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "tsla stifel pt cut",
+   "reason": "투자 의견 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "4afb54c7fd1f": {
+   "ticker": "TSLA",
+   "title": "Tesla Trades at About 200 Times Earnings and Just Lost Its Takeover Premium. Here's the Price at Which I'd Finally Buy.",
+   "title_ko": "테슬라, 실적 대비 약 200배에 거래되며 인수 프리미엄 잃어… 마침내 사겠다는 가격은",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tesla-trades-200-times-earnings-153502478.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-15T00:35+09:00",
+   "importance": 4,
+   "type": "M&A",
+   "event": "spcx tsla merger collapse",
+   "reason": "밸류에이션 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "705b21226782": {
+   "ticker": "TSLA",
+   "title": "Tesla's merger premium is gone. SpaceX has nearly erased its losses.",
+   "title_ko": "테슬라의 합병 프리미엄은 사라졌다. 스페이스X는 손실을 거의 만회했다",
+   "url": "https://finance.yahoo.com/technology/article/teslas-merger-premium-is-gone-spacex-has-nearly-erased-its-losses-145414341.html",
+   "publisher": "Yahoo Finance",
+   "at": "2026-12-14T23:54+09:00",
+   "importance": 3,
+   "type": "M&A",
+   "event": "spcx tsla merger collapse",
+   "reason": "합병 협상 결렬 후 주가 반응",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "dcf70b242230": {
+   "ticker": "AMD",
+   "title": "AMD Rises 103% in a Year: Should You Buy, Sell or Hold the Stock?",
+   "title_ko": "AMD 1년간 103% 상승: 사야 할까, 팔아야 할까, 보유할까?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/amd-rises-103-buy-sell-161000176.html",
+   "publisher": "Zacks",
+   "at": "2026-12-15T01:10+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "amd buy sell hold",
+   "reason": "주가 해설 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "70a2dd561f82": {
+   "ticker": "AMD",
+   "title": "Cathie Wood Just Bought $18.5 Million of Nvidia's Biggest Rival",
+   "title_ko": "캐시 우드, 엔비디아의 최대 경쟁사 1,850만 달러어치 매수",
+   "url": "https://finance.yahoo.com/technology/ai/articles/cathie-wood-just-bought-18-155306017.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T00:53+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "amd cathie wood buy",
+   "reason": "제목에 회사 이름이 없는 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "6e3575e44cab": {
+   "ticker": "AMD",
+   "title": "AI Inference GPU Market Forecast to Grow from $14.87 Billion (2026) to $57.29 Billion by 2031, Profiling NVIDIA, AMD, Intel & 12 Other Key Players",
+   "title_ko": "AI 추론 GPU 시장, 2026년 148억 7,000만 달러에서 2031년 572억 9,000만 달러로 성장 전망… 엔비디아·AMD·인텔 등 분석",
+   "url": "https://finance.yahoo.com/technology/ai/articles/ai-inference-gpu-market-forecast-154200804.html",
+   "publisher": "GlobeNewswire",
+   "at": "2026-12-15T00:42+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "ai inference gpu market report",
+   "reason": "여러 업체를 나열한 시장 보고서 홍보",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "104e857daf1f": {
+   "ticker": "AMD",
+   "title": "AI-Written Chip Code Threatens “Nvidia’s Software Moat.” That’s Great News for AMD",
+   "title_ko": "AI가 쓴 칩 코드가 “엔비디아의 소프트웨어 해자”를 위협… AMD엔 좋은 소식",
+   "url": "https://finance.yahoo.com/technology/ai/articles/ai-written-chip-code-threatens-150743418.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T00:07+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "amd nvidia software moat",
+   "reason": "업계 흐름 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "330676a9e879": {
+   "ticker": "AMD",
+   "title": "Broadcom Says XPUs Are “Rapidly Gaining Share” From GPUs. AMD Has the Most to Lose",
+   "title_ko": "브로드컴 “XPU가 GPU의 점유율을 빠르게 잠식”… 가장 잃을 게 많은 건 AMD",
+   "url": "https://finance.yahoo.com/technology/ai/articles/broadcom-says-xpus-rapidly-gaining-143321937.html",
+   "publisher": "TIKR",
+   "at": "2026-12-14T23:33+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "broadcom xpu share",
+   "reason": "브로드컴 발언이 AMD에 미칠 영향",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "b457b45ec59d": {
+   "ticker": "AMD",
+   "title": "Data Center Accelerator Market Forecast to Grow from $52.08 Billion (2026) to $145.79 Billion by 2032, Profiling NVIDIA, AMD, Intel, Broadcom, Qualcomm & 22 Other Key Players",
+   "title_ko": "데이터센터 가속기 시장, 2026년 520억 8,000만 달러에서 2032년 1,457억 9,000만 달러로 성장 전망… 엔비디아·AMD·인텔·브로드컴·퀄컴 등 분석",
+   "url": "https://finance.yahoo.com/technology/ai/articles/data-center-accelerator-market-forecast-140900162.html",
+   "publisher": "GlobeNewswire",
+   "at": "2026-12-14T23:09+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "dc accelerator market report",
+   "reason": "여러 업체를 나열한 시장 보고서 홍보",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "c4100c8ab8ea": {
+   "ticker": "MP",
+   "title": "Surprised By MP Materials' Slide? What Investors Overlooked",
+   "title_ko": "MP 머티리얼즈 하락에 놀라셨나요? 투자자들이 놓친 것",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/surprised-mp-materials-slide-investors-171010789.html",
+   "publisher": "Simply Wall St.",
+   "at": "2026-12-15T02:10+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "mp slide",
+   "reason": "주가 하락 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "a4e2abe484f7": {
+   "ticker": "005930.KS",
+   "title": "Samsung Electronics Stocks Edge Lower as Foreign Funds Sell 960 Billion Won",
+   "title_ko": "외국인 9,600억 원 순매도에 삼성전자 소폭 하락",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/samsung-electronics-stocks-edge-lower-165923098.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T01:59+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "samsung foreign selling",
+   "reason": "주가 움직임 설명",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "6f65b6caf7bc": {
+   "ticker": "005930.KS",
+   "title": "TSMC and Samsung Top This Emerging Markets ETF. It Also Adds $6,000 of Treasury Exposure to Every $10,000 Invested",
+   "title_ko": "TSMC와 삼성이 이 신흥시장 ETF 상위… 1만 달러당 6,000달러 국채 노출도 추가",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tsmc-samsung-top-emerging-markets-153311521.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-15T00:33+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "em etf roundup",
+   "reason": "ETF 소개 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "3e8e7447f8b4": {
+   "ticker": "005930.KS",
+   "title": "Artificial Intelligence in Neuromorphic Computing Market Forecast to Grow from $2.76 Billion (2026) to $9.28 Billion by 2030, Profiling Samsung, IBM, Intel & 18 Other Key Players",
+   "title_ko": "뉴로모픽 컴퓨팅 AI 시장, 2026년 27억 6,000만 달러에서 2030년 92억 8,000만 달러로 성장 전망… 삼성·IBM·인텔 등 분석",
+   "url": "https://finance.yahoo.com/technology/ai/articles/artificial-intelligence-neuromorphic-computing-market-144400506.html",
+   "publisher": "GlobeNewswire",
+   "at": "2026-12-14T23:44+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "neuromorphic market report",
+   "reason": "여러 업체를 나열한 시장 보고서 홍보",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "321696d6961d": {
+   "ticker": "005930.KS",
+   "title": "Asia-Pacific Major Home Appliance Market Forecast to Grow from $268.21 Billion (2025) to $298.62 Billion by 2035, Profiling Haier, Midea, LG Electronics, Samsung, Panasonic & 3 Other Key Players",
+   "title_ko": "아시아태평양 대형 가전 시장, 2025년 2,682억 1,000만 달러에서 2035년 2,986억 2,000만 달러로 성장 전망… 하이얼·메이디어·LG전자·삼성 등 분석",
+   "url": "https://finance.yahoo.com/real-estate/articles/asia-pacific-major-home-appliance-140300866.html",
+   "publisher": "GlobeNewswire",
+   "at": "2026-12-14T23:03+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "appliance market report",
+   "reason": "여러 업체를 나열한 시장 보고서 홍보",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "cac58b009ac1": {
+   "ticker": "000660.KS",
+   "title": "SK hynix Stocks Climb 2.23% as Bargain Hunters Return to Korean Memory",
+   "title_ko": "한국 메모리에 저가 매수세 복귀, SK하이닉스 2.23% 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/sk-hynix-stocks-climb-2-170059165.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-15T02:00+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "skhynix bargain hunters",
+   "reason": "주가 움직임 설명",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "4f919d2ad05d": {
+   "ticker": "000660.KS",
+   "title": "SK Hynix Beats TSMC on Valuation—Why Memory Cyclicality Still Scares Wall Street",
+   "title_ko": "SK하이닉스, 밸류에이션에서 TSMC 앞서… 그래도 메모리 경기 순환이 월가를 두렵게 하는 이유",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/sk-hynix-beats-tsmc-valuation-154555564.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-15T00:45+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "skhynix valuation",
+   "reason": "밸류에이션 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "ba4eafc6a145": {
+   "ticker": "000660.KS",
+   "title": "HBM Is “One of the Most Complex Semiconductor Products That’s Ever Been Built,” Says Micron’s DeBoer. Rivals Can’t Rush That",
+   "title_ko": "마이크론 디보어: HBM은 “지금까지 만들어진 가장 복잡한 반도체 제품 중 하나”… 경쟁사가 서두를 수 없다",
+   "url": "https://finance.yahoo.com/technology/articles/hbm-one-most-complex-semiconductor-153644066.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T00:36+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "hbm complexity",
+   "reason": "제목에 회사 이름이 없는 기사",
+   "classified_at": "2026-12-15T02:41+09:00"
+  },
+  "58616af6fb5c": {
+   "ticker": "000660.KS",
+   "title": "“More Than Half of Everything” Korea Exported Was Memory Chips, per Morgan Stanley. SK Hynix Now Carries a Country",
+   "title_ko": "모건스탠리: 한국 수출의 “절반 이상”이 메모리 칩… SK하이닉스는 이제 한 나라를 짊어졌다",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/more-half-everything-korea-exported-145115729.html",
+   "publisher": "TIKR",
+   "at": "2026-12-14T23:51+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "korea memory exports",
+   "reason": "수출 비중을 다룬 해설",
+   "classified_at": "2026-12-15T02:41+09:00"
   }
  },
  "monthly": {
@@ -26698,25 +27634,19 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "네오클라우드 자금 우려 속에 에버코어와 BofA가 목표주가를 낮춤",
+     "text": "자체 공시에서 연방 조사 확대가 상세히 드러남",
      "sources": [
-      "d2c0eb823ad0"
+      "742654be882f"
      ]
     },
     {
-     "text": "상무장관의 엔비디아 증언을 앞두고 시장이 AI 거래를 점검",
+     "text": "엔스케일이 데이터센터 금융 보증을 놓고 엔비디아와 협의 중",
      "sources": [
-      "1268d2e0bf6e"
-     ]
-    },
-    {
-     "text": "딜로이트는 메모리가 하이퍼스케일러 설비투자의 36%를 차지한다고 봄",
-     "sources": [
-      "e185f0125d8b"
+      "da8ab0b0632d"
      ]
     }
    ],
-   "updated_at": "2026-12-14T22:45+09:00"
+   "updated_at": "2026-12-15T02:45+09:00"
   },
   "IONQ": {
    "month": "2026-12",
@@ -26746,26 +27676,27 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "스페이스X 합병 협상 결렬 뒤 테슬라 주가 2,730억 달러 증발이라는 보도",
+     "text": "스페이스X 합병 협상 결렬 이후 합병 프리미엄이 사라졌다는 평가",
      "sources": [
-      "7cf58407d9a5",
-      "b605cd640ce5"
+      "705b21226782",
+      "645b4ae180a3"
      ]
     },
     {
-     "text": "무역 당국의 배터리 수입 조사가 메가팩 사업에 부담이라는 분석",
+     "text": "스티펠이 목표가를 426달러로 낮춤",
      "sources": [
-      "72fbeab131d3"
+      "9b4c58dedff1"
      ]
     },
     {
-     "text": "머스크가 AI4 차량 로보택시에 대해 새 주장을 함",
+     "text": "중국 FSD 관련 조치와 로보택시 전용 슈퍼차저 소식에 주가가 올랐다",
      "sources": [
-      "382886cf0f3f"
+      "2c37836cb2fc",
+      "7532f5843473"
      ]
     }
    ],
-   "updated_at": "2026-12-14T22:45+09:00"
+   "updated_at": "2026-12-15T02:45+09:00"
   },
   "005930.KS": {
    "month": "2026-12",
@@ -26819,26 +27750,20 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "코어위브가 나스닥 100에서 빠질 예정이며 네비우스가 유일한 네오클라우드로 남음",
+     "text": "43억 달러 투자등급 대출을 확보해 AI 인프라 확장 자금을 마련",
      "sources": [
-      "f410c64f9d6a",
-      "47238727b546"
+      "c265ab332a9e",
+      "0c2be1d5c3f9"
      ]
     },
     {
-     "text": "엔비디아가 네오클라우드 자금 지연을 지적한 뒤 코어위브 등 하락",
+     "text": "나스닥-100에서 제외될 예정",
      "sources": [
-      "5ea8db80f1e0"
-     ]
-    },
-    {
-     "text": "엔비디아의 금융 지원이 덜 후해졌다는 지적에 코어위브가 가장 먼저 체감한다는 분석",
-     "sources": [
-      "19c892de76c2"
+      "b02a61f7a791"
      ]
     }
    ],
-   "updated_at": "2026-12-14T22:45+09:00"
+   "updated_at": "2026-12-15T02:45+09:00"
   },
   "NBIS": {
    "month": "2026-12",
@@ -26868,64 +27793,50 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "바이어샛이 에쿼티스 위성군용 위성 본체 160기 제작사로 로켓랩을 선정",
+     "text": "5억 9,100만 달러 규모 바이아샛 위성 버스 160기 계약을 따냄",
      "sources": [
-      "4d4ef51dce99",
-      "ba474e36e6eb"
+      "9e64e8e16265",
+      "3300bc85e715"
      ]
     },
     {
-     "text": "로켓랩이 HASTE 미사일 방어 임무 발사를 앞둠",
+     "text": "뉴트론 발사일은 2027년 초 시험 종료 뒤에야 정해질 예정",
      "sources": [
-      "f0ce21f91646"
-     ]
-    },
-    {
-     "text": "6개월간 51% 하락 속에서도 새 미사일 방어 임무를 확보했다고 보도됨",
-     "sources": [
-      "9e4b4c98e82c"
+      "de1541b26314"
      ]
     }
    ],
-   "updated_at": "2026-12-14T22:45+09:00"
+   "updated_at": "2026-12-15T02:45+09:00"
   },
   "SPCX": {
    "month": "2026-12",
    "lines": [
     {
-     "text": "테슬라와 스페이스X의 합병 협상이 결렬됨",
+     "text": "테슬라와의 합병 협상 결렬 뒤 스페이스X가 손실을 거의 만회했다는 평가",
      "sources": [
-      "3b72ffd5e2ee",
-      "27c84431e5c5",
-      "1c96638217d5"
+      "8f764efb462b"
      ]
     },
     {
-     "text": "제프리스는 2027년 중국 외 AI 용량의 21%를 스페이스X가 차지한다고 봄",
+     "text": "스타십 16차 비행용 부스터가 전체 시간 정적 점화 시험을 수행",
      "sources": [
-      "ee7bdc92eb3f"
+      "4409c133a322"
      ]
     }
    ],
-   "updated_at": "2026-12-14T22:45+09:00"
+   "updated_at": "2026-12-15T02:45+09:00"
   },
   "AMD": {
    "month": "2026-12",
    "lines": [
     {
-     "text": "미국이 중국 AI 칩 허점 3개를 막아 AMD 등이 주목받음",
+     "text": "브로드컴이 XPU가 GPU 점유율을 빠르게 잠식한다고 밝혀 AMD에 부담이라는 분석",
      "sources": [
-      "fb499c327279"
-     ]
-    },
-    {
-     "text": "AMD가 이번 주 16% 하락했지만 올해는 약 88% 상승",
-     "sources": [
-      "42edc39a721f"
+      "330676a9e879"
      ]
     }
    ],
-   "updated_at": "2026-12-14T22:45+09:00"
+   "updated_at": "2026-12-15T02:45+09:00"
   },
   "PLTR": {
    "month": "2026-12",
@@ -26950,45 +27861,32 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "실적 발표를 앞두고 오라클의 오픈AI 구축 관련 불안이 거론됨",
+     "text": "주가 50% 하락 뒤 실적 발표가 AI 투자의 성과를 가늠할 시험대로 주목받음",
      "sources": [
-      "5d7e8de2d950",
-      "189d7357e90e"
-     ]
-    },
-    {
-     "text": "실적 발표까지 보유할지 묻는 해설이 나옴",
-     "sources": [
-      "61f1c1fd3b93"
+      "44e265caaef4",
+      "083cadfb384d"
      ]
     }
    ],
-   "updated_at": "2026-12-14T22:45+09:00"
+   "updated_at": "2026-12-15T02:45+09:00"
   },
   "IREN": {
    "month": "2026-12",
    "lines": [
     {
-     "text": "엔비디아가 네오클라우드 자금 지연을 지적한 뒤 IREN 등이 하락",
+     "text": "60억 달러 자금 부족 우려로 브로드컴 경고 속에 주가가 12% 급락",
      "sources": [
-      "0f26ba783fdf"
+      "d9ec5a1b13fd"
      ]
     },
     {
-     "text": "브로드컴 임원의 '5곳이 아니면 관심 없다' 발언에 IREN이 8% 하락",
+     "text": "200억 달러대 수주잔고에도 자금 조달 부족이 부각됨",
      "sources": [
-      "833be20c1f9e",
-      "c9db9c853927"
-     ]
-    },
-    {
-     "text": "자금난 우려 속 네오클라우드 중 취약한 종목이 어디인지 비교하는 기사가 나옴",
-     "sources": [
-      "43b067775a7c"
+      "d302c05150e3"
      ]
     }
    ],
-   "updated_at": "2026-12-14T22:45+09:00"
+   "updated_at": "2026-12-15T02:45+09:00"
   },
   "MP": {
    "month": "2026-12",
