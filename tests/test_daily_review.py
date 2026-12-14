@@ -22,6 +22,13 @@ class ReviewTest(unittest.TestCase):
                            reason="demand",counter="risk",valuation="test",invalidate="test")
         self.m = dict(cash=100,liquidity=2,dilution=0,margin=1)
 
+    def test_korean_comparisons_keep_limit(self):
+        data={"alerts":[]}
+        with patch.object(dr,"metrics",return_value=self.m):
+            dr.run(data,{},self.u,self.day,lambda _: {},[],lambda i,day:dict(date=str(day),items=[{},{}]))
+            self.assertEqual(len(data["dailyReview"]["results"]),18)
+            dr.run({},data,self.u,self.day,lambda _: {},[],lambda *_: self.fail())
+
     def batch(self, previous, approvals):
         d = dict(alerts=[],generated_at="test")
         with patch.object(dr,"metrics",return_value=self.m):

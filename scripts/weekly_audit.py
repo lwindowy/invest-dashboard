@@ -26,6 +26,7 @@ if __name__=="__main__":
     data=json.loads(path.read_text())
     record(data,json.loads(prev.read_text()) if prev.exists() else {},dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date())
     data["replay"]=json.loads(Path(__file__).with_name("replay_summary.json").read_text())
+    data["replay"]["cases"]=json.loads(Path(__file__).with_name("industry_cases.json").read_text())
     tmp=path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(",",":")))
     tmp.replace(path)

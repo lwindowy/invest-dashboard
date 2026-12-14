@@ -27,14 +27,14 @@ def forward(stock,index,day,years):
 
 def join(report,path):
     prices={k:series(path/k,dt.date.fromisoformat(report["end"])) for k in
-            ("SPY","NVDA","PLTR","^KS11","005930.KS","000660.KS","BTC-USD")}
+            ("SPY","NVDA","PLTR","^KS11","005930.KS","000660.KS")}
     for row in report["examples"]:
         row["returns"]=[forward(prices[row["ticker"]],prices["SPY"],dt.date.fromisoformat(row["day"]),y)
                         for y in (1,3,5)]
     report["priceOnly"]=[dict(ticker=k,day=str(day),returns=[
-        forward(prices[k],prices["^KS11"] if k.endswith(".KS") else None,day,y) for y in (1,3,5)])
+        forward(prices[k],prices["^KS11"] ,day,y) for y in (1,3,5)])
         for year in range(2017,2026) for day in [dt.date(year,1,1)]
-        for k in ("005930.KS","000660.KS","BTC-USD")]
+        for k in ("005930.KS","000660.KS")]
     return report
 
 if __name__=="__main__":

@@ -41,6 +41,7 @@ def run(folder, temp, today):
     packet["context"]={k:group.get(k) for k in ("demand","now","next","risk","radar","sources","chain","funding","discovery")}
     if group.get("discovery"):
         packet["context"]["discovery"]={k:v for k,v in group["discovery"].items() if k not in ("seen","archive")}
+    packet["korea"]=state.get("bySector",{}).get(state.get("sector"),{}).get("korea")
     packet["hiring"]=state.get("bySector",{}).get(state.get("sector"),{}).get("hiring")
     if (group.get("radar") or {}).get("capex"):
         packet["investment"]=data.get("investment")

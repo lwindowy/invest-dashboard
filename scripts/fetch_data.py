@@ -35,6 +35,7 @@ import sp500map
 import os
 import hidden
 import daily_review
+import kr_peers
 import sec
 import thesis
 
@@ -1542,7 +1543,7 @@ def main():
     try:
         source = out.parent / "hidden.json"
         universe = json.loads(source.read_text(encoding="utf-8")) if source.exists() else {}
-        notices = daily_review.run(data, prev, universe, today)
+        notices = daily_review.run(data, prev, universe, today, compare=kr_peers.compare)
         if notices and os.getenv("RUNNER_TEMP"):
             (Path(os.environ["RUNNER_TEMP"]) / "new-reviews.json").write_text(json.dumps(notices))
     except Exception as exc:

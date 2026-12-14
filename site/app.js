@@ -3413,12 +3413,29 @@
       '<small>산업별 질문과 가까운 영어 원문을 찾습니다. 한글 질문은 키워드에 따른 검토 예시이며, 기업의 주장은 별도 검증이 필요합니다.</small>'+
       results.map(r=>r.annual?.evidence?annualEvidence(r,sector):'<p>'+esc(r.ticker)+' · '+annualEvidence(r,sector)+'</p>').join('')+'</div>';
   }
+  function krComparison(last) {
+    const k=last?.korea;
+    if (!k) return '<small>국내 비교는 다음 산업 심사부터 시작합니다.</small>';
+    const signed=x=>(x>0?'+':'')+fmt(x,1);
+    return '<details class="krPeers"><summary>'+esc(k.date)+' · 미국 심사 '+last.results.length+'곳 · 국내 실적 비교 '+k.items.length+'곳</summary>'+
+      k.items.map(x=>'<p><a href="https://m.stock.naver.com/domestic/stock/'+esc(x.code)+'/finance" target="_blank" rel="noopener noreferrer">'+esc(x.name)+' ↗</a> · '+esc(x.role)+' · '+esc(x.period.slice(0,4)+'.'+x.period.slice(4))+
+        '<br>매출 전년 동기 대비 '+signed(x.growth)+'% · 영업이익률 '+fmt(x.margin,1)+'% ('+signed(x.change)+'%p)</p>').join('')+
+      '<p>'+(k.attempted?'국내 비교사는 미리 정한 표본입니다. 회사 전체 실적이며 미국 공시 기반 최종 선정에서 제외합니다.':'등록된 국내 비교사가 없어 미국 기업 위주로 검토합니다.')+
+      (k.attempted>k.items.length?' 실적을 확인하지 못한 기업은 제외했습니다.':'')+'</p></details>';
+  }
+  function industryCases(r) {
+    return (r.cases||[]).map(c=>'<article class="historyCase"><h4>'+esc(c.day)+' · '+esc(c.sector)+'</h4>'+
+      c.signals.map(x=>'<p><b>'+esc(x.label)+'</b> · '+esc(x.tickers.join(', ')||'미확인')+'</p>').join('')+
+      '<p>'+(c.sector==='반도체·장비'?'엔비디아와 인텔 모두 데이터센터 수요와 설계 관련 표현이 있습니다. 고객이 다음 세대에도 같은 플랫폼을 선택하는지 확인해야 두 회사를 구별할 수 있습니다.':
+      '팔란티어는 고객 확대와 해지 위험을 함께 언급합니다. 계약 금액 중 실제로 갱신되고 매출로 이어진 비중이 핵심입니다.')+'</p>'+
+      '<details><summary>당시 공시 '+c.filings.length+'건과 분류 근거</summary>'+c.filings.map(x=>'<p><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.ticker+' '+x.form+' · '+x.filed)+' ↗</a><br>'+esc(x.hits.join(' · ')||'일치 표현 미확인')+'</p>').join('')+'</details></article>').join('');
+  }
   function sectorCandidates(s) {
     const state=DATA.dailyReview || {};
     const last=state.bySector?.[s.name];
     const results=last?.results || [];
     const relevant=(DATA.discoveries || []).filter(r=>r.sector===s.name && r.status==='approved' && r.date>=weekRange().start && r.date<=kstToday());
-    return focusSector(s)+'<p><strong>이번 주 최종 발굴</strong> '+(relevant.map(r=>esc(r.ticker)+' · '+esc(r.reason)).join(' / ') || '없음')+'</p>'+
+    return krComparison(last)+focusSector(s)+'<p><strong>이번 주 최종 발굴</strong> '+(relevant.map(r=>esc(r.ticker)+' · '+esc(r.reason)).join(' / ') || '없음')+'</p>'+
       '<details><summary>분야별 조사 목록 · '+s.pool.length+'곳 / 재무 비교 가능 '+(s.available ?? '미확인')+'곳</summary><p>'+s.pool.map(esc).join(' · ')+'</p><p>핵심 기업과 잠재 공급사를 포함합니다. 실제 공급 관계와 수익 기여는 별도 검증이 필요합니다.</p>'+
       (last?'<b>'+esc(last.date)+' · 최근 재무 점검</b>':'')+
       results.map(r=>'<p>'+esc(r.ticker)+' · '+esc(r.status)+' · '+esc(r.reason)+'</p>').join('')+'</details>'+
@@ -3442,11 +3459,12 @@
     const bounds=n=>[n.doubled||0,(n.doubled||0)+n.eligible-n.matched].map(x=>(100*x/n.eligible).toFixed(1)).join('~')+'%';
     const row=x=>'<p><b>'+esc(x.ticker)+' · '+esc(x.day)+'</b> '+esc(x.status||'가격만 비교')+'<br>'+
       x.returns.map((v,i)=>[1,3,5][i]+'년 '+(v?v.multiple.toFixed(2)+'배'+(v.excess==null?'':' ('+(v.excess>0?'+':'')+v.excess+'%p)'):'–')).join(' · ')+'</p>';
-    return '<details class="audit187"><summary>과거 발굴 검증 · 재무 심사 재현 | 최종 적중률 미산출</summary>'+
+    return '<details class="audit187"><summary>과거 발굴 검증 · 산업과 재무 | 최종 적중률 미산출</summary>'+
       '<h3>성장 가능성이 큰 기업을 미리 걸러냈을까?</h3>'+
       '<p>2016년 12월 14일부터 2026년 3분기 자료까지 미국 SEC 10-Q '+total.toLocaleString('ko-KR')+'건 · 발행사 '+r.companies.toLocaleString('ko-KR')+'곳</p>'+
-      '<p>당시 공개된 수치로 재무 심사만 다시 계산했습니다. 과거 산업 목록과 주간 최종 승인 이력이 부족해 최종 발굴 여부는 판정할 수 없습니다.</p>'+
+      '<p>당시 공개된 수치로 재무 심사를 다시 계산하고 두 시점의 산업 단서를 비교했습니다. 과거 산업 목록과 주간 최종 승인 이력이 부족해 최종 발굴 여부는 판정할 수 없습니다.</p>'+
       '<p>'+Object.entries(r.counts).map(([k,v])=>esc(k)+' '+v.toLocaleString('ko-KR')+'건').join(' · ')+'</p>'+
+      '<h3>같은 시기 다른 기업도 같은 신호를 보였을까?</h3><small>결과를 알고 고른 미국 기업 8곳의 사례입니다. 공시에서 관련 표현을 찾았습니다. 위험 경고도 포함되며 실제 병목 발생이나 경쟁 우위를 확정할 수 없습니다.</small>'+industryCases(r)+
       '<h4>같은 분기 매출이 2배 이상 늘어난 비율</h4>'+
       '<small>건수는 달성 / 비교 가능입니다. 괄호는 후속 자료가 없어 제외한 건수입니다. 같은 회사가 여러 분기에 포함됩니다.</small>'+
       [1,3,5].map(y=>'<div class="audit-row"><b>'+y+'년 뒤</b>'+
@@ -3457,7 +3475,7 @@
       ['NVDA','PLTR'].map(k=>{const x=r.examples.slice().reverse().find(v=>v.ticker===k&&v.status==='정성 검토');return x?row(x):'';}).join('')+
       '<p>주말 이후 첫 거래일의 수정 종가 대비 배수입니다. 괄호는 SPY 대비 차이입니다. 예시는 사후 선정해 적중 실적에서 제외합니다.</p>'+
       '<details><summary>두 기업의 보류·자료 부족 포함 전체 이력</summary>'+r.examples.map(row).join('')+'</details>'+
-      '<details><summary>한국·비트코인 · 가격 경로만 확인</summary><p>삼성전자와 SK하이닉스는 KOSPI 가격지수와 비교합니다. 배당 반영 방식이 다릅니다. BTC는 독립 사례입니다. 매년 1월 1일 이후 첫 거래일 기준이며 실제 선정 기록은 없습니다.</p>'+r.priceOnly.map(row).join('')+'</details>'+
+      '<details><summary>한국 · 가격 경로만 확인</summary><p>삼성전자와 SK하이닉스는 KOSPI 가격지수와 비교합니다. 배당 반영 방식이 다릅니다. 매년 1월 1일 이후 첫 거래일 기준이며 실제 선정 기록은 없습니다.</p>'+r.priceOnly.map(row).join('')+'</details>'+
       '<details><summary>주간 최종 선정 기록 · '+log.length+'주</summary><p>주 시작일과 수집한 날짜 수입니다. 누락된 날은 미확인으로 남깁니다. 주당 최대 3곳만 기록합니다.</p>'+
       log.map(([week,x])=>'<p>'+esc(week)+' · '+x.days.length+'/7일 · '+(x.picks.map(p=>esc(p.ticker)+' 최초 확인 '+esc(p.seen)).join(', ')||'관측일 선정 없음')+'</p>').join('')+'</details>'+
       '<details><summary>자료와 한계</summary><p>SEC 분기 자료 '+r.files.length+'개에서 보고일 이후 첫 일요일마다 당시 확인 가능한 동일 업종을 비교했습니다. 10-K에서 계산해야 하는 4분기와 이전 분기 공백, 해외 발행사, 거래소별 상장·폐지 이력은 불완전합니다. 한국 전 종목의 공시 재현은 아직 포함되지 않았습니다.</p>'+
