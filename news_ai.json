@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated_at": "2026-12-15T04:41+09:00",
+ "updated_at": "2026-12-15T07:41+09:00",
  "by": "Claude 예약 작업 (구독)",
  "items": {
   "c8c869c2c6cf": {
@@ -28017,6 +28017,435 @@
    "event": "samsung modexus cash offer",
    "reason": "삼성의 현금 인수 제안을 다룬 기사(확정 여부는 제목만으로 알 수 없음)",
    "classified_at": "2026-12-15T04:41+09:00"
+  },
+  "2b9e9c1a8e58": {
+   "ticker": "RKLB",
+   "title": "AST SpaceMobile vs. Rocket Lab: Which Space Stock Is a Better Buy for 2027?",
+   "title_ko": "AST 스페이스모바일 vs. 로켓랩: 2027년에 더 살 만한 우주 주식은?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/ast-spacemobile-vs-rocket-lab-210501373.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-15T06:05+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "rklb vs asts comparison",
+   "reason": "두 종목을 비교하는 투자 전망 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "fa581d5b106b": {
+   "ticker": "CRWV",
+   "title": "CoreWeave Just Found a Cheaper Way to Fund Its AI Buildout",
+   "title_ko": "코어위브, AI 설비 확충 자금을 더 싸게 조달할 방법 찾아",
+   "url": "https://finance.yahoo.com/m/b31b812b-8cf6-3ca4-8df6-539f93e38642/coreweave-just-found-a.html",
+   "publisher": "Barrons.com",
+   "at": "2026-12-15T04:29+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "crwv cheaper funding",
+   "reason": "회사의 자금 조달 소식이 주제인 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "a70daf6c44ff": {
+   "ticker": "NBIS",
+   "title": "Snowflake (SNOW) Is One of AI’s Clearest Software Winners",
+   "title_ko": "스노우플레이크(SNOW), AI의 가장 확실한 소프트웨어 승자 중 하나",
+   "url": "https://finance.yahoo.com/technology/ai/articles/snowflake-snow-one-ai-clearest-211900319.html",
+   "publisher": "TipRanks",
+   "at": "2026-12-15T06:19+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "snow ai software winner",
+   "reason": "제목에 네비우스가 없고 다른 회사가 주인공인 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "a940ff3c84bc": {
+   "ticker": "NVDA",
+   "title": "Why Nvidia Stock Will Be Nursing Its Scandal Hangover for a Long Time",
+   "title_ko": "엔비디아 주가, 스캔들 후유증 오래 겪을 것",
+   "url": "https://finance.yahoo.com/m/c9230e4a-4786-39ea-8598-71402ecbd24b/why-nvidia-stock-will-be.html",
+   "publisher": "Barrons.com",
+   "at": "2026-12-15T07:18+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nvda scandal hangover",
+   "reason": "주가 전망을 해설하는 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "861ea1a74e26": {
+   "ticker": "NVDA",
+   "title": "Nvidia erases Huang comeback rally—and then some",
+   "title_ko": "엔비디아, 황 CEO 복귀 랠리 상승분 모두 반납",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-erases-huang-comeback-rally-221415017.html",
+   "publisher": "Investing.com",
+   "at": "2026-12-15T07:14+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nvda selloff dec 14",
+   "reason": "주가 움직임을 설명하는 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "693cea8ae774": {
+   "ticker": "NVDA",
+   "title": "Dow Jones Futures: S&P 500, Nasdaq, Nvidia Sell Off But Anthropic, SpaceX, Tesla Rally; Oracle Climbs On Earnings",
+   "title_ko": "다우 선물: S&P 500·나스닥·엔비디아 하락, 앤트로픽·스페이스X·테슬라 상승, 오라클은 실적에 상승",
+   "url": "https://finance.yahoo.com/m/168e3edf-639c-3715-b2fe-d64f7a61200e/dow-jones-futures%3A-s%26p-500%2C.html",
+   "publisher": "Investor's Business Daily",
+   "at": "2026-12-15T07:06+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "dow futures dec 14",
+   "reason": "여러 종목을 나열한 시황 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "4dff69eefcad": {
+   "ticker": "NVDA",
+   "title": "Update: Dow Extends Pullback to Fourth Session Amid Boeing, Nvidia Sell-Off",
+   "title_ko": "업데이트: 다우, 보잉·엔비디아 매도 속에 4거래일째 하락",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/dow-extends-pullback-fourth-session-213802586.html",
+   "publisher": "MT Newswires",
+   "at": "2026-12-15T06:38+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "dow pullback dec 14",
+   "reason": "여러 종목이 나오는 시황 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "60fd2f0fe518": {
+   "ticker": "NVDA",
+   "title": "Amdocs Accelerates the Path to Autonomous Network Engineering Powered by NVIDIA and Amdocs aOS",
+   "title_ko": "암도크스, 엔비디아·암도크스 aOS 기반 자율 네트워크 엔지니어링 가속",
+   "url": "https://finance.yahoo.com/technology/ai/articles/amdocs-accelerates-path-autonomous-network-210500645.html",
+   "publisher": "ACCESS Newswire",
+   "at": "2026-12-15T06:05+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "amdocs nvidia aos",
+   "reason": "엔비디아 기술을 활용한 제휴 소식",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "8b5910293aa0": {
+   "ticker": "NVDA",
+   "title": "Elon Musk Calls Nvidia's Chips \"the Best.\" So Why Is He Building His Own?",
+   "title_ko": "머스크는 엔비디아 칩이 '최고'라면서 왜 자체 칩을 만들까?",
+   "url": "https://finance.yahoo.com/technology/ai/articles/elon-musk-calls-nvidias-chips-205102050.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-15T05:51+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "musk own chips",
+   "reason": "해설 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "e6e9d89c410a": {
+   "ticker": "NVDA",
+   "title": "Perplexity raises at $35 billion valuation with participation from Nvidia",
+   "title_ko": "퍼플렉시티, 엔비디아 참여로 350억 달러 가치에 투자 유치",
+   "url": "https://finance.yahoo.com/technology/ai/articles/perplexity-raises-35-billion-valuation-204152322.html",
+   "publisher": "TechCrunch",
+   "at": "2026-12-15T05:41+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "perplexity raise nvda",
+   "reason": "엔비디아가 투자에 참여한 소식",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "1b272758cf0d": {
+   "ticker": "PLTR",
+   "title": "Cathie Wood Is Pulling Millions From Palantir and Cloudflare Stocks. Here’s Why.",
+   "title_ko": "캐시 우드, 팔란티어·클라우드플레어 주식 수백만 달러어치 매도… 이유는?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/cathie-wood-pulling-millions-palantir-140003002.html",
+   "publisher": "Barchart",
+   "at": "2026-12-14T23:00+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "ark sells pltr",
+   "reason": "펀드 매매를 해설하는 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "d29557f25865": {
+   "ticker": "SPCX",
+   "title": "Dow Jones Futures: S&P 500, Nasdaq, Nvidia Sell Off But Anthropic, SpaceX, Tesla Rally; Oracle Climbs On Earnings",
+   "title_ko": "다우 선물: S&P 500·나스닥·엔비디아 하락, 앤트로픽·스페이스X·테슬라 상승, 오라클은 실적에 상승",
+   "url": "https://finance.yahoo.com/m/168e3edf-639c-3715-b2fe-d64f7a61200e/dow-jones-futures%3A-s%26p-500%2C.html",
+   "publisher": "Investor's Business Daily",
+   "at": "2026-12-15T07:06+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "dow futures dec 14",
+   "reason": "여러 종목을 나열한 시황 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "d81a1460a107": {
+   "ticker": "SPCX",
+   "title": "Why SpaceX’s Latest Starship Stunt Is a High Stakes Gamble",
+   "title_ko": "스페이스X의 최근 스타십 시도, 고위험 도박인 이유",
+   "url": "https://finance.yahoo.com/m/95b04719-352c-38db-9c84-152b73fb0639/why-spacex%E2%80%99s-latest-starship.html",
+   "publisher": "Barrons.com",
+   "at": "2026-12-15T06:34+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "spcx starship gamble",
+   "reason": "해설 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "5218f7f4d8de": {
+   "ticker": "SPCX",
+   "title": "‘Tesla Makes Great Cars,’ Says Elon Musk. The Stock Just Climbed 4%, but It’s Still Down 11% in a Week After the SpaceX Merger Talks Collapsed",
+   "title_ko": "머스크 '테슬라는 훌륭한 차를 만든다'… 스페이스X 합병 논의 무산 뒤 일주일간 11% 하락한 주가 4% 반등",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tesla-makes-great-cars-says-200222141.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-15T05:02+09:00",
+   "importance": 3,
+   "type": "M&A",
+   "event": "tesla spacex merger collapse",
+   "reason": "합병 논의 무산을 다룬 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "df3b65a05b5a": {
+   "ticker": "SPCX",
+   "title": "Shots Fired: Musk Says Starliner Is “Why SpaceX Had to Rescue the Astronauts.” Boeing’s 777X Isn’t Faring Better",
+   "title_ko": "머스크 '스타라이너 때문에 스페이스X가 우주비행사를 구해야 했다'… 보잉 777X도 사정 나을 것 없어",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/shots-fired-musk-says-starliner-194757919.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T04:47+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "musk starliner remark",
+   "reason": "스페이스X가 주인공이 아닌 발언 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "ef6f67437d60": {
+   "ticker": "SPCX",
+   "title": "Musk: SpaceX’s Unreleased 1.7T Is “Our Best Model So Far.” Morgan Stanley Values Its AI Arm Above the Whole Stock",
+   "title_ko": "머스크, 스페이스X 미공개 1.7T 모델은 '지금까지 최고'… 모건스탠리는 AI 부문 가치를 주식 전체보다 높게 평가",
+   "url": "https://finance.yahoo.com/technology/ai/articles/musk-spacex-unreleased-1-7t-193546351.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T04:35+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "spcx ai model valuation",
+   "reason": "AI 부문 평가를 다룬 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "2ad3f6068883": {
+   "ticker": "SPCX",
+   "title": "A Small China Update Sends Tesla Stock 5% Higher After SpaceX Merger Collapse",
+   "title_ko": "중국 관련 소소한 소식에 테슬라 주가 5% 상승, 스페이스X 합병 무산 이후",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/small-china-sends-tesla-stock-183533979.html",
+   "publisher": "BeInCrypto",
+   "at": "2026-12-15T03:35+09:00",
+   "importance": 3,
+   "type": "M&A",
+   "event": "tesla spacex merger collapse",
+   "reason": "합병 무산 이후 주가 움직임 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "ab52aac42e8b": {
+   "ticker": "ORCL",
+   "title": "Stock Market Today, Dec. 14: S&P 500 Sinks 1% as Oracle Earnings Raise the Stakes for Micron and the AI Trade",
+   "title_ko": "12월 14일 증시: 오라클 실적에 S&P 500 1% 하락, 마이크론과 AI 트레이드에 관심",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/stock-market-today-dec-14-221423836.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-15T07:14+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "시황 기사로 오라클이 주인공이 아님",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "6e4314f66350": {
+   "ticker": "ORCL",
+   "title": "Dow Jones Futures: S&P 500, Nasdaq, Nvidia Sell Off But Anthropic, SpaceX, Tesla Rally; Oracle Climbs On Earnings",
+   "title_ko": "다우 선물: S&P 500·나스닥·엔비디아 하락, 앤트로픽·스페이스X·테슬라 상승, 오라클은 실적에 상승",
+   "url": "https://finance.yahoo.com/m/168e3edf-639c-3715-b2fe-d64f7a61200e/dow-jones-futures%3A-s%26p-500%2C.html",
+   "publisher": "Investor's Business Daily",
+   "at": "2026-12-15T07:06+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "dow futures dec 14",
+   "reason": "여러 종목을 나열한 시황 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "1a8c61c08766": {
+   "ticker": "ORCL",
+   "title": "Oracle Second-Quarter Results Top Estimates as Cloud Infrastructure Sales Surge",
+   "title_ko": "오라클 2분기 실적 예상 상회, 클라우드 인프라 매출 급증",
+   "url": "https://finance.yahoo.com/technology/articles/oracle-second-quarter-results-top-220003869.html",
+   "publisher": "MT Newswires",
+   "at": "2026-12-15T07:00+09:00",
+   "importance": 1,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 발표 자체를 다룬 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "fb2d0ef13257": {
+   "ticker": "ORCL",
+   "title": "Stock Market Today, Dec. 14: Oracle's AI Revenue Surges 146%, but Massive Spending Raises Questions",
+   "title_ko": "12월 14일 증시: 오라클 AI 매출 146% 급증, 그러나 막대한 지출에 의문",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/stock-market-today-dec-14-215750560.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-15T06:57+09:00",
+   "importance": 1,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 발표와 지출 우려를 다룬 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "3e45d6b9b60f": {
+   "ticker": "ORCL",
+   "title": "Oracle stock climbs as Q2 earnings and revenue top estimates",
+   "title_ko": "오라클 주가, 2분기 순이익·매출 예상 상회에 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/oracle-stock-climbs-q2-earnings-215354095.html",
+   "publisher": "Investing.com",
+   "at": "2026-12-15T06:53+09:00",
+   "importance": 1,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 발표 자체를 다룬 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "463924d8a707": {
+   "ticker": "ORCL",
+   "title": "Oracle: Fiscal Q2 Earnings Snapshot",
+   "title_ko": "오라클: 회계연도 2분기 실적 요약",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/oracle-fiscal-q2-earnings-snapshot-214927557.html",
+   "publisher": "Associated Press",
+   "at": "2026-12-15T06:49+09:00",
+   "importance": 1,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 발표 자체를 다룬 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "f32ed8bdfde1": {
+   "ticker": "ORCL",
+   "title": "Oracle Stock Rallies As Tech Giant's Revenue Jumps 38%",
+   "title_ko": "오라클 주가 상승, 매출 38% 증가",
+   "url": "https://finance.yahoo.com/m/99c37b5a-6a83-3b49-98c2-8760f3b52349/oracle-stock-rallies-as-tech.html",
+   "publisher": "Investor's Business Daily",
+   "at": "2026-12-15T06:48+09:00",
+   "importance": 1,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 발표 자체를 다룬 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "3e440c402b49": {
+   "ticker": "ORCL",
+   "title": "Oracle Smashes Earnings, Bleeds Cash",
+   "title_ko": "오라클, 실적은 압도적이나 현금은 줄줄 샌다",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/oracle-smashes-earnings-bleeds-cash-214710189.html",
+   "publisher": "Moby",
+   "at": "2026-12-15T06:47+09:00",
+   "importance": 1,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 발표와 현금 흐름을 다룬 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "35e0767762ac": {
+   "ticker": "IONQ",
+   "title": "IonQ (IONQ) Ranked No. 67 On The 2026 Technology Fast 500",
+   "title_ko": "아이온큐(IONQ), 2026 테크놀로지 패스트 500에서 67위",
+   "url": "https://finance.yahoo.com/technology/ai/articles/ionq-ionq-ranked-no-67-190852484.html",
+   "publisher": "Simply Wall St.",
+   "at": "2026-12-15T04:08+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "ionq fast 500",
+   "reason": "일상·홍보성 순위 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "58763c8a5d0f": {
+   "ticker": "TSLA",
+   "title": "Dow Jones Futures: S&P 500, Nasdaq, Nvidia Sell Off But Anthropic, SpaceX, Tesla Rally; Oracle Climbs On Earnings",
+   "title_ko": "다우 선물: S&P 500·나스닥·엔비디아 하락, 앤트로픽·스페이스X·테슬라 상승, 오라클은 실적에 상승",
+   "url": "https://finance.yahoo.com/m/168e3edf-639c-3715-b2fe-d64f7a61200e/dow-jones-futures%3A-s%26p-500%2C.html",
+   "publisher": "Investor's Business Daily",
+   "at": "2026-12-15T07:06+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "dow futures dec 14",
+   "reason": "여러 종목을 나열한 시황 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "ff0a77fed09b": {
+   "ticker": "TSLA",
+   "title": "Elon Musk Frames Robotaxi Use As Cheaper Alternative To Vehicle Ownership Even As Tesla Eyes Selling Its Cybercabs",
+   "title_ko": "머스크, 로보택시를 차량 소유의 저렴한 대안으로 제시… 테슬라는 사이버캡 판매도 검토",
+   "url": "https://finance.yahoo.com/technology/articles/elon-musk-frames-robotaxi-cheaper-210442664.html",
+   "publisher": "Stocktwits",
+   "at": "2026-12-15T06:04+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "tsla robotaxi ownership",
+   "reason": "테슬라 로보택시 사업 방향 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "3f9befd5f625": {
+   "ticker": "TSLA",
+   "title": "‘Tesla Makes Great Cars,’ Says Elon Musk. The Stock Just Climbed 4%, but It’s Still Down 11% in a Week After the SpaceX Merger Talks Collapsed",
+   "title_ko": "머스크 '테슬라는 훌륭한 차를 만든다'… 스페이스X 합병 논의 무산 뒤 일주일간 11% 하락한 주가 4% 반등",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tesla-makes-great-cars-says-200222141.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-15T05:02+09:00",
+   "importance": 3,
+   "type": "M&A",
+   "event": "tesla spacex merger collapse",
+   "reason": "합병 논의 무산을 다룬 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "8e14bfec10ed": {
+   "ticker": "TSLA",
+   "title": "Tesla Soars 5% on FSD Expansion: Musk Says AI4 Cars Are “Capable of Being a Robotaxi”",
+   "title_ko": "테슬라 FSD 확대에 5% 급등: 머스크 'AI4 차량은 로보택시가 될 수 있다'",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tesla-soars-5-fsd-expansion-194657218.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T04:46+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "tsla fsd expansion",
+   "reason": "FSD 확대 소식",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "10d3f4908679": {
+   "ticker": "TSLA",
+   "title": "Musk: Owning a Car Will Be “a Choice.” JPMorgan’s $319 Billion Robotaxi Case Needs Tesla to Own the Cars",
+   "title_ko": "머스크 '차 소유는 선택이 될 것'… JP모건의 3,190억 달러 로보택시 전망은 테슬라의 차량 소유가 전제",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/musk-owning-car-choice-jpmorgan-193617379.html",
+   "publisher": "TIKR",
+   "at": "2026-12-15T04:36+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "tsla robotaxi ownership",
+   "reason": "전망 해설 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "765ae1f77935": {
+   "ticker": "AMD",
+   "title": "Advanced Micro Devices (AMD) Pushes Brain Interface Hardware And Joins AI Rules Fight",
+   "title_ko": "AMD, 뇌 인터페이스 하드웨어 추진하고 AI 규정 논쟁에 합류",
+   "url": "https://finance.yahoo.com/technology/ai/articles/advanced-micro-devices-amd-pushes-211009762.html",
+   "publisher": "Simply Wall St.",
+   "at": "2026-12-15T06:10+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "amd bci ai rules",
+   "reason": "AMD가 주인공인 신사업·정책 소식",
+   "classified_at": "2026-12-15T07:41+09:00"
+  },
+  "ff56fa2d8696": {
+   "ticker": "AMD",
+   "title": "Cathie Wood’s ARK Bought $11 Million of AMD Last Week While Selling NVIDIA. AMD Stock Has Sunk 25% in a Month Despite a 94% Gain This Year",
+   "title_ko": "캐시 우드의 ARK, 지난주 AMD 1,100만 달러어치 매수·엔비디아 매도. AMD는 올해 94% 올랐지만 한 달간 25% 하락",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/cathie-wood-ark-bought-11-195706657.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-15T04:57+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "ark amd buy",
+   "reason": "펀드 매매와 주가 움직임 해설 기사",
+   "classified_at": "2026-12-15T07:41+09:00"
   }
  },
  "monthly": {
@@ -28066,20 +28495,25 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "모델 Y 가격 인상, 모델 Y L은 약 6만 4천 달러",
+     "text": "스페이스X 합병 논의 무산 뒤 일주일간 11% 하락했다가 4% 반등했다는 보도",
      "sources": [
-      "eea273a333b5",
-      "7e3c43994d42"
+      "3f9befd5f625"
      ]
     },
     {
-     "text": "FSD 구독 목록에 중국이 등장해 주가가 4.44% 상승",
+     "text": "FSD 확대 소식에 5% 급등했다는 보도",
      "sources": [
-      "66cf598a3e84"
+      "8e14bfec10ed"
+     ]
+    },
+    {
+     "text": "머스크가 로보택시를 차량 소유의 저렴한 대안으로 제시했고 사이버캡 판매도 검토 중이라는 보도",
+     "sources": [
+      "ff0a77fed09b"
      ]
     }
    ],
-   "updated_at": "2026-12-15T04:45+09:00"
+   "updated_at": "2026-12-15T07:40+09:00"
   },
   "005930.KS": {
    "month": "2026-12",
@@ -28232,14 +28666,27 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "주가 50% 하락 뒤 실적 발표가 AI 투자의 성과를 가늠할 시험대로 주목받음",
+     "text": "2분기 실적이 예상을 웃돌았고 클라우드 인프라 매출이 급증했다고 보도됨",
      "sources": [
-      "44e265caaef4",
-      "083cadfb384d"
+      "1a8c61c08766",
+      "3e45d6b9b60f"
+     ]
+    },
+    {
+     "text": "매출이 38% 늘었다는 보도와 함께 주가가 올랐다",
+     "sources": [
+      "f32ed8bdfde1"
+     ]
+    },
+    {
+     "text": "AI 매출이 146% 급증했지만 막대한 지출과 현금 유출에 대한 우려도 나옴",
+     "sources": [
+      "fb2d0ef13257",
+      "3e440c402b49"
      ]
     }
    ],
-   "updated_at": "2026-12-15T02:45+09:00"
+   "updated_at": "2026-12-15T07:40+09:00"
   },
   "IREN": {
    "month": "2026-12",
