@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated_at": "2026-12-16T02:41+09:00",
+ "updated_at": "2026-12-16T04:41+09:00",
  "by": "Claude 예약 작업 (구독)",
  "items": {
   "c8c869c2c6cf": {
@@ -30110,6 +30110,578 @@
    "event": "samsung cheap returns capital",
    "reason": "밸류에이션 해설 기사",
    "classified_at": "2026-12-16T02:41+09:00"
+  },
+  "1306e189af9f": {
+   "ticker": "IREN",
+   "title": "TeraWulf Rises 5% as Anthropic Reportedly Agrees to Help Pay Interest on $5.25 Billion Bond",
+   "title_ko": "테라울프, 앤트로픽이 52.5억 달러 채권 이자 지원에 합의했다는 보도에 5% 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/terawulf-rises-5-anthropic-reportedly-171459513.html",
+   "publisher": "TIKR",
+   "at": "2026-12-16T02:14+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "terawulf anthropic bond",
+   "reason": "제목의 주인공이 테라울프라 IREN과 직접 관련 적음",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "f8b41db9f78b": {
+   "ticker": "IREN",
+   "title": "IREN Rises 4% on Bullish New Street Call as Oracle Says Its AI Build Is “Fully Funded”",
+   "title_ko": "IREN, 월가 강세 의견과 오라클의 'AI 구축 자금 확보' 발언에 4% 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/iren-rises-4-bullish-street-170341812.html",
+   "publisher": "TIKR",
+   "at": "2026-12-16T02:03+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "iren street call oracle funded",
+   "reason": "주가 상승 배경을 설명하는 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "2f2ca546700b": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab Stocks Rise 3.14% as $591 Million Viasat Order Keeps Lifting Shares",
+   "title_ko": "로켓랩, 5억 9,100만 달러 비아샛 수주에 3.14% 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/rocket-lab-stocks-rise-3-183535947.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-16T03:35+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "rklb viasat order",
+   "reason": "대형 수주가 주가를 끌어올린 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "6f6075c96944": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab (RKLB) Wins $2.6 Billion Commercial Satellite Contract",
+   "title_ko": "로켓랩, 26억 달러 상업용 위성 계약 수주",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/rocket-lab-rklb-wins-2-171252651.html",
+   "publisher": "Simply Wall St.",
+   "at": "2026-12-16T02:12+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "rklb 2.6b satellite contract",
+   "reason": "대형 계약 수주",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "0228cb4f8a69": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab stock jumps on record 23rd Electron launch of the year",
+   "title_ko": "로켓랩 주가, 올해 23번째 일렉트론 발사 기록에 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/rocket-lab-stock-jumps-record-170325968.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-16T02:03+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "rklb electron 23rd launch",
+   "reason": "발사 실적 관련 알아 둘 소식",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "92f6f1cfc3b1": {
+   "ticker": "CRWV",
+   "title": "Anthropic gets an elite club seat the day CoreWeave loses one",
+   "title_ko": "앤트로픽은 엘리트 클럽 자리를 얻고, 코어위브는 하나를 잃은 날",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/anthropic-gets-elite-club-seat-181700874.html",
+   "publisher": "TheStreet",
+   "at": "2026-12-16T03:17+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "crwv anthropic club seat",
+   "reason": "해설 성격 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "42e0ab8430bf": {
+   "ticker": "CRWV",
+   "title": "Zacks Investment Ideas feature highlights: SpaceX, Nvidia, Anthropic, Nebius and CoreWeave",
+   "title_ko": "Zacks 투자 아이디어: 스페이스X, 엔비디아, 앤트로픽, 네비우스, 코어위브",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/zacks-investment-ideas-feature-highlights-174000779.html",
+   "publisher": "Zacks",
+   "at": "2026-12-16T02:40+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "zacks multi ai picks dec16",
+   "reason": "여러 종목 나열 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "a4a2fc83659d": {
+   "ticker": "CRWV",
+   "title": "CoreWeave Rises 5% as Oracle Beat and New Street Buy Ease Funding Fears",
+   "title_ko": "코어위브, 오라클 호실적과 신규 매수 의견에 자금 우려 완화되며 5% 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/coreweave-rises-5-oracle-beat-172319381.html",
+   "publisher": "TIKR",
+   "at": "2026-12-16T02:23+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "crwv oracle beat funding fears",
+   "reason": "주가 움직임 설명",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "c882bbff8a70": {
+   "ticker": "CRWV",
+   "title": "CoreWeave Stock: My Price Target Reflects a Major Growth Opportunity",
+   "title_ko": "코어위브 주식: 내 목표주가는 큰 성장 기회를 반영",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/coreweave-stock-price-target-reflects-171744069.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-16T02:17+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "crwv price target opinion",
+   "reason": "개인 전망 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "172a2bede8de": {
+   "ticker": "NBIS",
+   "title": "Zacks Investment Ideas feature highlights: SpaceX, Nvidia, Anthropic, Nebius and CoreWeave",
+   "title_ko": "Zacks 투자 아이디어: 스페이스X, 엔비디아, 앤트로픽, 네비우스, 코어위브",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/zacks-investment-ideas-feature-highlights-174000779.html",
+   "publisher": "Zacks",
+   "at": "2026-12-16T02:40+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "zacks multi ai picks dec16",
+   "reason": "여러 종목 나열 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "dd821d52e490": {
+   "ticker": "NBIS",
+   "title": "CoreWeave Rises 5% as Oracle Beat and New Street Buy Ease Funding Fears",
+   "title_ko": "코어위브, 오라클 호실적과 신규 매수 의견에 자금 우려 완화되며 5% 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/coreweave-rises-5-oracle-beat-172319381.html",
+   "publisher": "TIKR",
+   "at": "2026-12-16T02:23+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "crwv oracle beat funding fears",
+   "reason": "제목에 네비우스가 없고 코어위브가 주인공",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "1aea32332d6e": {
+   "ticker": "NBIS",
+   "title": "5 Stocks That Will Go to the Moon According to Reddit",
+   "title_ko": "레딧 의견에 따라 달까지 갈 5개 종목",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/5-stocks-moon-according-reddit-172042938.html",
+   "publisher": "Insider Monkey",
+   "at": "2026-12-16T02:20+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "reddit moon stocks",
+   "reason": "여러 종목 나열 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "3b8125c5ffab": {
+   "ticker": "NVDA",
+   "title": "Nvidia Dips Below $120 as Polymarket’s ‘AI Bubble Burst’ Odds Hit 86%",
+   "title_ko": "엔비디아, 폴리마켓 'AI 거품 붕괴' 확률 86%에 120달러 아래로",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-dips-below-120-polymarket-193007810.html",
+   "publisher": "Benzinga Prediction Markets",
+   "at": "2026-12-16T04:30+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nvda ai bubble odds",
+   "reason": "주가 움직임 설명",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "1a989ffb9fb4": {
+   "ticker": "NVDA",
+   "title": "Update: US Equity Indexes Drop as Financials Hit Bear Market Amid Hotter Core Producer Prices, Nvidia Weighs",
+   "title_ko": "속보: 도매물가 상승 속에 금융주 약세장 진입, 미국 증시 하락… 엔비디아도 부담",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/us-equity-indexes-drop-financials-192725633.html",
+   "publisher": "MT Newswires",
+   "at": "2026-12-16T04:27+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "us market wrap dec15",
+   "reason": "시장 전체 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "58b66c50e3da": {
+   "ticker": "NVDA",
+   "title": "Is Broadcom a Smarter AI Chip Bet Than Nvidia Right Now?",
+   "title_ko": "지금은 브로드컴이 엔비디아보다 똑똑한 AI 칩 투자일까?",
+   "url": "https://finance.yahoo.com/technology/ai/articles/broadcom-smarter-ai-chip-bet-192002262.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-16T04:20+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nvda vs avgo opinion",
+   "reason": "비교 해설 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "547c684a5d98": {
+   "ticker": "NVDA",
+   "title": "Cathie Wood Sold $5.26M in Nvidia Stock. Here’s What She Bought on the Same Day",
+   "title_ko": "캐시 우드, 엔비디아 526만 달러어치 매도… 같은 날 사들인 종목은",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/cathie-wood-sold-5-26m-191500417.html",
+   "publisher": "TipRanks",
+   "at": "2026-12-16T04:15+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "cathie wood nvda sale",
+   "reason": "소규모 펀드 매매 소식",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "bec3bd6a6c43": {
+   "ticker": "NVDA",
+   "title": "Nvidia Spent Years Fighting To Keep China Sales Alive. Now It's Halting Shipments Of AI Chips Washington Hasn't Banned.",
+   "title_ko": "엔비디아, 중국 판매 유지에 수년간 매달렸지만 이제 워싱턴이 금지하지 않은 AI 칩 출하까지 중단",
+   "url": "https://finance.yahoo.com/technology/ai/articles/nvidia-spent-years-fighting-keep-191019862.html",
+   "publisher": "International Business Times",
+   "at": "2026-12-16T04:10+09:00",
+   "importance": 2,
+   "type": "규제",
+   "event": "nvda china shipment halt",
+   "reason": "중국향 칩 출하 중단은 매출에 영향 큰 규제 이슈",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "657dc9ce767e": {
+   "ticker": "NVDA",
+   "title": "TSMC Stocks Fall 1.21% as Nvidia China Shipment Report Hits Taiwan Chip Shares",
+   "title_ko": "TSMC 주가 1.21% 하락, 엔비디아 중국 출하 보도가 대만 칩주 압박",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tsmc-stocks-fall-1-21-185734818.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-16T03:57+09:00",
+   "importance": 5,
+   "type": "규제",
+   "event": "nvda china shipment halt",
+   "reason": "TSMC가 주인공인 파급 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "b6c3374b97e3": {
+   "ticker": "NVDA",
+   "title": "Amazon Stocks Move Higher 0.22% After FT Reports Year-Long Payment Terms on Nvidia Chips",
+   "title_ko": "FT, 엔비디아 칩 1년 지급 조건 보도에 아마존 주가 0.22% 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/amazon-stocks-move-higher-0-185636219.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-16T03:56+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "amzn nvda payment terms",
+   "reason": "아마존이 주인공인 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "a34d1569031f": {
+   "ticker": "NVDA",
+   "title": "Nvidia Stocks Fall 2.69% After Reuters Reports Halt to China-Compliant AI Chip Shipments",
+   "title_ko": "로이터, 중국용 AI 칩 출하 중단 보도에 엔비디아 2.69% 하락",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-stocks-fall-2-69-185540339.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-16T03:55+09:00",
+   "importance": 2,
+   "type": "규제",
+   "event": "nvda china shipment halt",
+   "reason": "중국향 칩 출하 중단 보도",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "459e51d17c12": {
+   "ticker": "PLTR",
+   "title": "Zacks Investment Ideas feature highlights: Palantir Technologies, Zeta Global and Meta Platforms",
+   "title_ko": "Zacks 투자 아이디어: 팔란티어, 제타 글로벌, 메타",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/zacks-investment-ideas-feature-highlights-173700423.html",
+   "publisher": "Zacks",
+   "at": "2026-12-16T02:37+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "zacks pltr zeta meta",
+   "reason": "여러 종목 나열 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "d76b12ed10fe": {
+   "ticker": "PLTR",
+   "title": "Palantir shares climb on Zeta Global $525 million Tealium deal",
+   "title_ko": "제타 글로벌의 5억 2,500만 달러 티얼리움 인수에 팔란티어 주가 상승",
+   "url": "https://finance.yahoo.com/technology/ai/articles/palantir-shares-climb-zeta-global-170430422.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-16T02:04+09:00",
+   "importance": 5,
+   "type": "M&A",
+   "event": "zeta tealium deal",
+   "reason": "인수 주체는 제타 글로벌",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "a2a15bcc46ff": {
+   "ticker": "PLTR",
+   "title": "Palantir CEO Alex Karp Calls Anthropic’s Dario Amodei ‘Absolute Titan’, But Warns Against One AI Giant Ruling Them All",
+   "title_ko": "팔란티어 CEO 알렉스 카프, 앤트로픽 다리오 아모데이를 '절대적 거인'이라 평하면서도 AI 한 곳의 독주 경계",
+   "url": "https://finance.yahoo.com/technology/ai/articles/palantir-ceo-alex-karp-calls-163005956.html",
+   "publisher": "Benzinga",
+   "at": "2026-12-16T01:30+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "pltr karp amodei comments",
+   "reason": "CEO 발언 해설",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "3822a4a26b02": {
+   "ticker": "SPCX",
+   "title": "Wells Fargo sends clear message to SpaceX stock investors",
+   "title_ko": "웰스파고, 스페이스X 투자자에게 분명한 메시지",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/wells-fargo-sends-clear-message-190045908.html",
+   "publisher": "TheStreet",
+   "at": "2026-12-16T04:00+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "spcx wells fargo note",
+   "reason": "애널리스트 의견 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "142a788492d0": {
+   "ticker": "SPCX",
+   "title": "SpaceX Is Ending 2026 Just Above Its $135 IPO Price. Here's the Price Where I'd Buy for 2027.",
+   "title_ko": "스페이스X, 2026년을 공모가 135달러 바로 위에서 마감… 2027년 매수 가격대는",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/spacex-ending-2026-just-above-183501726.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-16T03:35+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "spcx year end price view",
+   "reason": "주가 해설 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "c5ca5d67c5c0": {
+   "ticker": "SPCX",
+   "title": "Zacks Investment Ideas feature highlights: SpaceX, Nvidia, Anthropic, Nebius and CoreWeave",
+   "title_ko": "Zacks 투자 아이디어: 스페이스X, 엔비디아, 앤트로픽, 네비우스, 코어위브",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/zacks-investment-ideas-feature-highlights-174000779.html",
+   "publisher": "Zacks",
+   "at": "2026-12-16T02:40+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "zacks multi ai picks dec16",
+   "reason": "여러 종목 나열 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "bf469a13e6fc": {
+   "ticker": "ORCL",
+   "title": "Is Oracle Stock A Bargain Or A Margin Trap?",
+   "title_ko": "오라클 주식은 저가 매수 기회일까, 마진 함정일까?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/oracle-stock-bargain-margin-trap-185650209.html",
+   "publisher": "Trefis",
+   "at": "2026-12-16T03:56+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "orcl bargain or trap",
+   "reason": "해설 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "24dd780ee8b7": {
+   "ticker": "ORCL",
+   "title": "Oracle Jumps 11% as Cloud Infrastructure Revenue Surges 146%, Even as the Market Falls. The Stock Is Still Down 43% This Year",
+   "title_ko": "오라클 11% 급등, 클라우드 인프라 매출 146% 증가… 시장은 하락했고 올해 낙폭은 아직 43%",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/oracle-jumps-11-cloud-infrastructure-185444530.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-16T03:54+09:00",
+   "importance": 1,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "실적 발표와 주가 급등",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "ae81105d1f61": {
+   "ticker": "ORCL",
+   "title": "Why Oracle Stock Is Up Today",
+   "title_ko": "오늘 오라클 주가가 오른 이유",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/why-oracle-stock-today-184002117.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-16T03:40+09:00",
+   "importance": 4,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "주가 상승 이유 설명",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "63324aad66d8": {
+   "ticker": "ORCL",
+   "title": "Chip stocks attempt comeback as Oracle earnings beat lifts AI trade",
+   "title_ko": "오라클 실적 호조가 AI 거래를 살리며 칩주 반등 시도",
+   "url": "https://finance.yahoo.com/markets/article/nvidia-edges-higher-as-chip-stocks-attempt-comeback-141649141.html",
+   "publisher": "Yahoo Finance",
+   "at": "2026-12-16T03:08+09:00",
+   "importance": 3,
+   "type": "실적",
+   "event": "orcl q2 fy27 earnings",
+   "reason": "오라클 실적이 시장에 미친 영향",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "c66846184301": {
+   "ticker": "ORCL",
+   "title": "Oracle, Nvidia, Anthropic, Cloudflare, Pfizer, Grail, and More Stocks That Explain Today’s Market",
+   "title_ko": "오늘 시장을 설명하는 종목들: 오라클, 엔비디아, 앤트로픽, 클라우드플레어, 화이자, 그레일 등",
+   "url": "https://finance.yahoo.com/m/97a401b5-e9ba-3118-be24-f8310a8ba170/oracle%2C-nvidia%2C-anthropic%2C.html",
+   "publisher": "Barrons.com",
+   "at": "2026-12-16T03:01+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "market movers dec15",
+   "reason": "여러 종목 나열 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "01eca44bf1b8": {
+   "ticker": "ORCL",
+   "title": "Oracle’s AI Profit Engine Is Warming Up With a Cash Flow Turnaround in Sight",
+   "title_ko": "오라클의 AI 수익 엔진이 달아오르고 있다… 현금흐름 반전 눈앞",
+   "url": "https://finance.yahoo.com/technology/ai/articles/oracle-ai-profit-engine-warming-180000035.html",
+   "publisher": "MarketBeat",
+   "at": "2026-12-16T03:00+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "orcl cash flow outlook",
+   "reason": "전망 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "9f6e125865e5": {
+   "ticker": "TSLA",
+   "title": "Michael Burry doubles down on BYD as Tesla faces new questions",
+   "title_ko": "마이클 버리, BYD에 추가 베팅… 테슬라는 새로운 의문에 직면",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/michael-burry-doubles-down-byd-183300896.html",
+   "publisher": "TheStreet",
+   "at": "2026-12-16T03:33+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "burry byd tesla",
+   "reason": "BYD 중심 투자자 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "2029f25b1ed1": {
+   "ticker": "TSLA",
+   "title": "Tesla Stocks Climb 3.51% After EU Member States Back Assisted Driving Bloc-Wide",
+   "title_ko": "EU 회원국이 보조 주행 전역 허용 지지하자 테슬라 3.51% 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tesla-stocks-climb-3-51-182403452.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-16T03:24+09:00",
+   "importance": 3,
+   "type": "규제",
+   "event": "tsla eu fsd approval",
+   "reason": "EU 승인에 따른 주가 반응",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "a37948ef5eab": {
+   "ticker": "TSLA",
+   "title": "Is Tryg (CPSE:TRYG) A Bargain On Its Tesla Insurance Discount Move?",
+   "title_ko": "트리그(CPSE:TRYG), 테슬라 보험 할인 조치로 저가 매수 기회일까?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tryg-cpse-tryg-bargain-tesla-181116710.html",
+   "publisher": "Simply Wall St.",
+   "at": "2026-12-16T03:11+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "tryg tesla insurance",
+   "reason": "트리그가 주인공인 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "7f292d4b85e2": {
+   "ticker": "TSLA",
+   "title": "What Could Texas Lawmakers Taking Away Tesla (TSLA) Tax Breaks Mean?",
+   "title_ko": "텍사스 의원들이 테슬라 세금 감면을 없애면 어떤 의미일까?",
+   "url": "https://finance.yahoo.com/economy/policy/articles/could-texas-lawmakers-taking-away-180833214.html",
+   "publisher": "Simply Wall St.",
+   "at": "2026-12-16T03:08+09:00",
+   "importance": 3,
+   "type": "규제",
+   "event": "tsla texas tax breaks",
+   "reason": "세제 혜택 변화 관련 소식",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "a15d05d52fa1": {
+   "ticker": "TSLA",
+   "title": "Tesla Quietly Removes China From FSD Subscription List as Europe Gives Musk A Major Win",
+   "title_ko": "테슬라, FSD 구독 목록에서 중국 조용히 제외… 유럽은 머스크에게 큰 승리",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tesla-quietly-removes-china-fsd-175307219.html",
+   "publisher": "Benzinga Prediction Markets",
+   "at": "2026-12-16T02:53+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "tsla china fsd list",
+   "reason": "시장별 FSD 판매 변화",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "ef16984fc2ce": {
+   "ticker": "TSLA",
+   "title": "Zacks Investment Ideas feature highlights: Meta Platforms, Alphabet, Tesla, Oracle and Nvidia",
+   "title_ko": "Zacks 투자 아이디어: 메타, 알파벳, 테슬라, 오라클, 엔비디아",
+   "url": "https://finance.yahoo.com/technology/ai/articles/zacks-investment-ideas-feature-highlights-173300516.html",
+   "publisher": "Zacks",
+   "at": "2026-12-16T02:33+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "zacks tsla meta alphabet",
+   "reason": "여러 종목 나열 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "b853e2efcdeb": {
+   "ticker": "TSLA",
+   "title": "Tesla gets green light to sell its assisted driving software across the EU",
+   "title_ko": "테슬라, EU 전역에서 보조 주행 소프트웨어 판매 허가 획득",
+   "url": "https://finance.yahoo.com/technology/ai/articles/tesla-gets-green-light-sell-172556414.html",
+   "publisher": "TechCrunch",
+   "at": "2026-12-16T02:25+09:00",
+   "importance": 2,
+   "type": "규제",
+   "event": "tsla eu fsd approval",
+   "reason": "EU 전역 판매 허가는 중요한 규제 승인",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "274279e06081": {
+   "ticker": "TSLA",
+   "title": "Humanoid Robot Market Forecast to Grow from $5.41 Billion (2026) to $50.27 Billion by 2035, Profiling Tesla, Unitree Robotics, UBTECH Robotics & 14 Other Key Players",
+   "title_ko": "휴머노이드 로봇 시장, 2026년 54.1억 달러에서 2035년 502.7억 달러로 성장 전망… 테슬라 등 17개 업체 소개",
+   "url": "https://finance.yahoo.com/technology/ai/articles/humanoid-robot-market-forecast-grow-170300622.html",
+   "publisher": "GlobeNewswire",
+   "at": "2026-12-16T02:03+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "humanoid robot market report",
+   "reason": "시장 보고서 홍보성 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "61a23da5d8d8": {
+   "ticker": "AMD",
+   "title": "AMD Is Up 97% This Year but Has Tumbled 21% in the Past Month. Can AMD Stock Climb to $500 Before the End of 2027?",
+   "title_ko": "AMD, 올해 97% 올랐지만 최근 한 달 21% 하락… 2027년 말까지 500달러 갈 수 있을까?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/amd-97-tumbled-21-past-190225234.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-16T04:02+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "amd price outlook",
+   "reason": "주가 해설 기사",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "d2b3a963a191": {
+   "ticker": "AMD",
+   "title": "AMD Stocks Move Lower After Bank of America Cuts Target to $550",
+   "title_ko": "뱅크오브아메리카가 목표가를 550달러로 낮추자 AMD 하락",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/amd-stocks-move-lower-bank-185231725.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-16T03:52+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "amd bofa target cut",
+   "reason": "애널리스트 목표가 변경",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "0aab4e471c02": {
+   "ticker": "AMD",
+   "title": "Advanced Micro Devices (AMD): Why BofA Kept Its Buy After a Cut",
+   "title_ko": "AMD: 뱅크오브아메리카가 목표가를 낮추고도 매수 의견을 유지한 이유",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/advanced-micro-devices-amd-why-172041953.html",
+   "publisher": "Insider Monkey",
+   "at": "2026-12-16T02:20+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "amd bofa target cut",
+   "reason": "목표가 조정 해설",
+   "classified_at": "2026-12-16T04:41+09:00"
+  },
+  "9615c6f8f6f3": {
+   "ticker": "000660.KS",
+   "title": "SK hynix Stocks Fall 3.02% as Japan Packaging Plant Report Meets Seoul Chip Selloff",
+   "title_ko": "SK하이닉스 3.02% 하락, 일본 패키징 공장 보도에 서울 반도체 매도세",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/sk-hynix-stocks-fall-3-174746916.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-16T02:47+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "hynix japan packaging plant",
+   "reason": "공장 관련 보도와 주가 하락",
+   "classified_at": "2026-12-16T04:41+09:00"
   }
  },
  "monthly": {
@@ -30117,20 +30689,25 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "중국행 저가 칩 출하 중단이 소형 AI 모델 훈련용 칩까지 확대됨",
+     "text": "로이터가 중국용 AI 칩 출하 중단을 보도해 주가가 2.69% 하락",
      "sources": [
-      "ab82789829cf",
-      "3fa04498e2b6"
+      "a34d1569031f"
      ]
     },
     {
-     "text": "주가는 2025년 5월 이후 최저 종가 근처로 하락",
+     "text": "워싱턴이 금지하지 않은 AI 칩 출하까지 중단했다는 보도",
      "sources": [
-      "f398b55e75d3"
+      "bec3bd6a6c43"
+     ]
+    },
+    {
+     "text": "폴리마켓 'AI 거품 붕괴' 확률 86%와 함께 120달러 아래로 밀림",
+     "sources": [
+      "3b8125c5ffab"
      ]
     }
    ],
-   "updated_at": "2026-12-16T02:45+09:00"
+   "updated_at": "2026-12-16T05:00+09:00"
   },
   "IONQ": {
    "month": "2026-12",
@@ -30148,15 +30725,31 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "EU 국가들이 보조 주행 기술을 승인해 유럽 출시 길이 열리고 주가 상승",
+     "text": "EU 전역에서 보조 주행 소프트웨어 판매 허가를 받음",
      "sources": [
-      "acd89952024b",
-      "58e99262048c",
-      "cd039abf4e5d"
+      "b853e2efcdeb"
+     ]
+    },
+    {
+     "text": "EU 회원국 지지 소식에 주가 3.51% 상승",
+     "sources": [
+      "2029f25b1ed1"
+     ]
+    },
+    {
+     "text": "FSD 구독 목록에서 중국이 조용히 빠졌다는 보도",
+     "sources": [
+      "a15d05d52fa1"
+     ]
+    },
+    {
+     "text": "텍사스 의원들이 세금 감면을 없애는 방안을 논의",
+     "sources": [
+      "7f292d4b85e2"
      ]
     }
    ],
-   "updated_at": "2026-12-16T02:45+09:00"
+   "updated_at": "2026-12-16T05:00+09:00"
   },
   "005930.KS": {
    "month": "2026-12",
@@ -30192,20 +30785,19 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "43억 달러를 투자등급 수준 금리로 차입해 자금 조달 부담을 낮춤",
+     "text": "오라클 호실적과 신규 매수 의견으로 자금 우려가 풀리며 5% 상승",
      "sources": [
-      "da664e028136"
+      "a4a2fc83659d"
      ]
     },
     {
-     "text": "CFO는 수요가 공급을 계속 앞선다고 밝혔으나 네오클라우드 부도 우려도 함께 거론됨",
+     "text": "앤트로픽이 엘리트 클럽 자리를 얻은 날 코어위브는 하나를 잃었다는 해설",
      "sources": [
-      "3ec6181699dc",
-      "9f506113e830"
+      "92f6f1cfc3b1"
      ]
     }
    ],
-   "updated_at": "2026-12-16T02:45+09:00"
+   "updated_at": "2026-12-16T05:00+09:00"
   },
   "NBIS": {
    "month": "2026-12",
@@ -30223,13 +30815,25 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "바이샛과 5억 9,100만 달러 위성 계약을 수주",
+     "text": "5억 9,100만 달러 비아샛 수주가 주가를 끌어올림",
      "sources": [
-      "195cebf152af"
+      "2f2ca546700b"
+     ]
+    },
+    {
+     "text": "26억 달러 상업용 위성 계약 수주 보도",
+     "sources": [
+      "6f6075c96944"
+     ]
+    },
+    {
+     "text": "올해 23번째 일렉트론 발사로 기록 경신",
+     "sources": [
+      "0228cb4f8a69"
      ]
     }
    ],
-   "updated_at": "2026-12-15T22:50+09:00"
+   "updated_at": "2026-12-16T05:00+09:00"
   },
   "SPCX": {
    "month": "2026-12",
@@ -30253,13 +30857,25 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "AI 부문 리더십 개편이 투자 논리에 영향을 줄 수 있다는 분석",
+     "text": "뱅크오브아메리카가 목표가를 550달러로 낮춤",
      "sources": [
-      "c560e55a800c"
+      "d2b3a963a191"
+     ]
+    },
+    {
+     "text": "목표가를 낮추고도 매수 의견은 유지",
+     "sources": [
+      "0aab4e471c02"
+     ]
+    },
+    {
+     "text": "올해 97% 올랐지만 최근 한 달 21% 하락",
+     "sources": [
+      "61a23da5d8d8"
      ]
     }
    ],
-   "updated_at": "2026-12-16T02:45+09:00"
+   "updated_at": "2026-12-16T05:00+09:00"
   },
   "PLTR": {
    "month": "2026-12",
@@ -30278,21 +30894,25 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "회계 2분기 실적이 예상을 웃돌고 클라우드 인프라 매출이 146% 급증, 주가 8.17% 급등",
+     "text": "클라우드 인프라 매출이 146% 늘며 주가 11% 급등",
      "sources": [
-      "1724ad4fded9",
-      "88c5aa063c35"
+      "24dd780ee8b7"
      ]
     },
     {
-     "text": "AI 구축은 '자금 확보 완료'라고 밝혔으나 실적에 부정적인 점도 지적됨",
+     "text": "실적 호조가 AI 거래와 칩주 반등을 이끎",
      "sources": [
-      "bca771456a23",
-      "ce47fee06dd1"
+      "63324aad66d8"
+     ]
+    },
+    {
+     "text": "올해 낙폭은 아직 43%로 남아 있음",
+     "sources": [
+      "24dd780ee8b7"
      ]
     }
    ],
-   "updated_at": "2026-12-16T02:45+09:00"
+   "updated_at": "2026-12-16T05:00+09:00"
   },
   "IREN": {
    "month": "2026-12",
