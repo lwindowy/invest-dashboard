@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated_at": "2026-12-17T02:41+09:00",
+ "updated_at": "2026-12-17T04:41+09:00",
  "by": "Claude 예약 작업 (구독)",
  "items": {
   "c8c869c2c6cf": {
@@ -32749,6 +32749,487 @@
    "event": "memory stocks rebound",
    "reason": "주가 움직임 설명",
    "classified_at": "2026-12-17T02:41+09:00"
+  },
+  "8564201825b8": {
+   "ticker": "RKLB",
+   "title": "Investor Alert: Rocket Lab's $8 Billion Acquisition of Iridium Communications Just Received FCC Approval",
+   "title_ko": "투자자 주의: 로켓랩의 80억 달러 규모 이리듐 커뮤니케이션즈 인수가 FCC 승인을 받았다",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/investor-alert-rocket-labs-8-192501327.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-17T04:25+09:00",
+   "importance": 1,
+   "type": "M&A",
+   "event": "rklb iridium acquisition fcc",
+   "reason": "로켓랩의 이리듐 인수에 대한 FCC 승인을 다룬 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "216926872804": {
+   "ticker": "RKLB",
+   "title": "Nvidia, Micron, GE Vernova, Caterpillar, Jabil, Rocket Lab, and More Stocks That Explain Today’s Market",
+   "title_ko": "엔비디아, 마이크론, GE 베르노바, 캐터필러, 자빌, 로켓랩 등 오늘 시장을 설명하는 종목들",
+   "url": "https://finance.yahoo.com/m/e999557f-a5f6-3cae-af7d-848b9a30732f/nvidia%2C-micron%2C-ge-vernova%2C.html",
+   "publisher": "Barrons.com",
+   "at": "2026-12-17T02:52+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "market roundup 1216",
+   "reason": "여러 종목을 나열한 시황 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "2ce96b30a764": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab Lands a $591 Million Satellite Deal—Can It Turn the Stock Around?",
+   "title_ko": "로켓랩, 5억 9,100만 달러 위성 계약 따내... 주가를 되돌릴 수 있을까?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/rocket-lab-lands-591-million-172500700.html",
+   "publisher": "MarketBeat",
+   "at": "2026-12-17T02:25+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "rklb 591m satellite deal",
+   "reason": "대형 위성 계약 수주를 다룬 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "5e8a1d7df3ce": {
+   "ticker": "RKLB",
+   "title": "Rocket Lab Stock Sinks After FCC Approves Iridium Deal. Why SpaceX Stands Apart.",
+   "title_ko": "FCC가 이리듐 인수를 승인한 뒤 로켓랩 주가 하락... 스페이스X가 다른 이유",
+   "url": "https://finance.yahoo.com/m/96256018-f44f-3d80-83b1-569e19248626/rocket-lab-stock-sinks-after.html",
+   "publisher": "Barrons.com",
+   "at": "2026-12-17T02:18+09:00",
+   "importance": 1,
+   "type": "M&A",
+   "event": "rklb iridium acquisition fcc",
+   "reason": "이리듐 인수 FCC 승인 후 주가 하락을 다룬 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "a0e0e79f263d": {
+   "ticker": "CRWV",
+   "title": "Neocloud Capex Forecast Cut “From $1.2 Trillion Down to $700 Billion,” per George Noble. CoreWeave’s Landlords Feel It First",
+   "title_ko": "조지 노블 \"네오클라우드 설비투자 전망, 1조 2천억 달러에서 7천억 달러로 하향\"... 코어위브 임대주들이 먼저 타격",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/neocloud-capex-forecast-cut-1-191725384.html",
+   "publisher": "TIKR",
+   "at": "2026-12-17T04:17+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "neocloud capex forecast cut",
+   "reason": "네오클라우드 투자 전망 하향이 코어위브에 미치는 영향 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "25def899f231": {
+   "ticker": "CRWV",
+   "title": "CoreWeave’s Debt Is Sinking the Stock, But Its Backlog Could Still Save It",
+   "title_ko": "코어위브의 부채가 주가를 끌어내리고 있지만, 수주잔고가 구할 수도 있다",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/coreweave-debt-sinking-stock-backlog-122411222.html",
+   "publisher": "Barchart",
+   "at": "2026-12-16T21:24+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "crwv debt backlog",
+   "reason": "부채와 수주잔고를 다룬 해설 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "d639f4959e29": {
+   "ticker": "NBIS",
+   "title": "Nebius Stock Has Plunged 70%. This is a Golden Buying Opportunity With 180% Upside Ahead.",
+   "title_ko": "네비우스 주가 70% 폭락, 상승 여력 180%의 절호의 매수 기회?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nebius-stock-plunged-70-golden-123003513.html",
+   "publisher": "Barchart",
+   "at": "2026-12-16T21:30+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nbis plunge buying opportunity",
+   "reason": "주가 하락 후 매수 기회를 논하는 해설 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "906e7a443470": {
+   "ticker": "NVDA",
+   "title": "Will Nvidia Be a $5 Trillion Stock Again in 2027?",
+   "title_ko": "엔비디아가 2027년에 다시 5조 달러 종목이 될까?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-5-trillion-stock-again-192501152.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-17T04:25+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "nvda 5t 2027",
+   "reason": "시가총액 전망 해설 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "976d4f5288b3": {
+   "ticker": "NVDA",
+   "title": "Musk: Agents Will Use “1000X More Tokens Than Humans” Within 2 to 3 Years. That’s Great News for Nvidia",
+   "title_ko": "머스크 \"에이전트가 2~3년 안에 사람보다 1000배 많은 토큰 사용\"... 엔비디아에 호재",
+   "url": "https://finance.yahoo.com/technology/ai/articles/musk-agents-1000x-more-tokens-191831032.html",
+   "publisher": "TIKR",
+   "at": "2026-12-17T04:18+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "musk agents tokens",
+   "reason": "AI 에이전트 수요 전망 해설 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "63a366cead79": {
+   "ticker": "NVDA",
+   "title": "Michael Burry Flips On Nvidia With Long Calls While Doubling Down On Beaten-Down Value Stocks",
+   "title_ko": "마이클 버리, 엔비디아 롱 콜옵션으로 돌아서... 저평가 가치주에는 비중 확대",
+   "url": "https://finance.yahoo.com/markets/options/articles/michael-burry-flips-nvidia-long-185845890.html",
+   "publisher": "Stocktwits",
+   "at": "2026-12-17T03:58+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "burry nvda calls",
+   "reason": "유명 투자자의 엔비디아 콜옵션 매수 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "05d82276fb40": {
+   "ticker": "NVDA",
+   "title": "Nvidia's $200 Million Chip Heist Exposes Growing AI Risk",
+   "title_ko": "엔비디아 2억 달러 칩 도난 사건, AI 위험 커지는 현실 드러내",
+   "url": "https://finance.yahoo.com/technology/ai/articles/nvidias-200-million-chip-heist-185423538.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-17T03:54+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "nvda chip heist",
+   "reason": "2억 달러 규모 칩 도난 사건 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "8c615823e64f": {
+   "ticker": "NVDA",
+   "title": "Stock Market Today: Dow, Nasdaq Rebounding As Nvidia Turns Up; Bitcoin, Crypto Names Drop (Live Coverage)",
+   "title_ko": "오늘의 증시: 엔비디아 반등에 다우·나스닥 회복, 비트코인·암호화폐 관련주 하락 (실시간)",
+   "url": "https://finance.yahoo.com/m/e984e570-ded6-3ce1-bf95-659486a14b54/stock-market-today%3A-dow%2C.html",
+   "publisher": "Investor's Business Daily",
+   "at": "2026-12-17T03:48+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "market live 1216",
+   "reason": "시황 라이브 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "a1f0ad9dc693": {
+   "ticker": "NVDA",
+   "title": "Best’s Special Report: Scrutiny on Nvidia Illustrates the Importance of Enterprise Risk Management Practices",
+   "title_ko": "베스트 특별 보고서: 엔비디아를 둘러싼 감시가 기업 리스크 관리의 중요성을 보여준다",
+   "url": "https://finance.yahoo.com/technology/articles/best-special-report-scrutiny-nvidia-184500127.html",
+   "publisher": "Business Wire",
+   "at": "2026-12-17T03:45+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "best nvda scrutiny erm",
+   "reason": "리스크 관리 해설 보고서",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "f2b02bf4a7cb": {
+   "ticker": "NVDA",
+   "title": "Forget Nvidia: Super Micro Has More to Lose From Bloomberg’s Report on an Alibaba Executive’s Firm",
+   "title_ko": "엔비디아는 잊어라: 알리바바 임원 회사에 대한 블룸버그 보도로 잃을 게 더 많은 곳은 슈퍼마이크로",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/forget-nvidia-super-micro-more-183621914.html",
+   "publisher": "TIKR",
+   "at": "2026-12-17T03:36+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "smci alibaba bloomberg",
+   "reason": "슈퍼마이크로가 주인공인 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "0c13c05269e9": {
+   "ticker": "PLTR",
+   "title": "Billionaire CEO Alex Karp says that at his $425 billion firm, Palantir, he likes to hire the ‘unusually jagged’ talent that often gets fired elsewhere",
+   "title_ko": "억만장자 CEO 알렉스 카프, 시총 4,250억 달러 팔란티어에서 다른 곳에서 해고되는 '들쭉날쭉한' 인재를 뽑는다",
+   "url": "https://finance.yahoo.com/technology/ai/articles/billionaire-ceo-alex-karp-says-155418687.html",
+   "publisher": "Fortune",
+   "at": "2026-12-17T00:54+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "karp hiring jagged",
+   "reason": "CEO 인터뷰 성격의 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "6b1847efd114": {
+   "ticker": "SPCX",
+   "title": "Prediction: A $10,000 Investment in SpaceX Made Now Will Be Worth This Much by the End of 2027",
+   "title_ko": "예측: 지금 스페이스X에 1만 달러를 투자하면 2027년 말에 얼마가 될까",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/prediction-10-000-investment-spacex-185250127.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-17T03:52+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "spcx 10k prediction",
+   "reason": "주가 전망 해설 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "500f6b0f5190": {
+   "ticker": "SPCX",
+   "title": "Should Investors Buy SpaceX Stock Before 2027? The Bull and Bear Case",
+   "title_ko": "2027년 전에 스페이스X 주식을 사야 할까? 강세론과 약세론",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/investors-buy-spacex-stock-2027-175202373.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-17T02:52+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "spcx bull bear 2027",
+   "reason": "매수 여부 해설 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "abea24b53202": {
+   "ticker": "SPCX",
+   "title": "Musk: Starlink “Was Built to Fund” Mars. With Net Adds Slowing, SpaceX Holders Should Watch Where the Cash Goes",
+   "title_ko": "머스크 \"스타링크는 화성을 위한 자금 마련용\"... 순증 둔화 속 스페이스X 주주는 현금의 향방을 지켜봐야",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/musk-starlink-built-fund-mars-173624069.html",
+   "publisher": "TIKR",
+   "at": "2026-12-17T02:36+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "musk starlink mars",
+   "reason": "스타링크 가입자 증가 둔화 관련 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "af8dd406867e": {
+   "ticker": "SPCX",
+   "title": "Rocket Lab Stock Sinks After FCC Approves Iridium Deal. Why SpaceX Stands Apart.",
+   "title_ko": "FCC가 이리듐 인수를 승인한 뒤 로켓랩 주가 하락... 스페이스X가 다른 이유",
+   "url": "https://finance.yahoo.com/m/96256018-f44f-3d80-83b1-569e19248626/rocket-lab-stock-sinks-after.html",
+   "publisher": "Barrons.com",
+   "at": "2026-12-17T02:18+09:00",
+   "importance": 5,
+   "type": "M&A",
+   "event": "rklb iridium acquisition fcc",
+   "reason": "로켓랩이 주인공인 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "10b2856c7e1a": {
+   "ticker": "ORCL",
+   "title": "Oracle Stocks Climb 5.39% Even as Filing Reveals $13.3 Billion Customer Refunds",
+   "title_ko": "오라클 주가 5.39% 상승, 공시에서 133억 달러 고객 환불 드러나",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/oracle-stocks-climb-5-39-185201267.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-17T03:52+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "orcl customer refunds filing",
+   "reason": "공시로 드러난 대규모 고객 환불 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "31d28f1fde75": {
+   "ticker": "ORCL",
+   "title": "Xint Discloses Oracle24Shell, a Vulnerability in Oracle Database Allowing Pre-Authenticated Remote Code Execution",
+   "title_ko": "Xint, 인증 없이 원격 코드 실행이 가능한 오라클 데이터베이스 취약점 'Oracle24Shell' 공개",
+   "url": "https://finance.yahoo.com/technology/ai/articles/xint-discloses-oracle24shell-vulnerability-oracle-174000749.html",
+   "publisher": "Business Wire",
+   "at": "2026-12-17T02:40+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "orcl database rce vuln",
+   "reason": "데이터베이스 보안 취약점 공개 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "ae9afa9dde5b": {
+   "ticker": "ORCL",
+   "title": "What Does Oracle (ORCL) Reselling A GPU Cluster So Quickly Say About AI Demand?",
+   "title_ko": "오라클(ORCL)이 GPU 클러스터를 이렇게 빨리 재판매한 것은 AI 수요에 대해 무엇을 말해줄까?",
+   "url": "https://finance.yahoo.com/technology/ai/articles/does-oracle-orcl-reselling-gpu-171035282.html",
+   "publisher": "Simply Wall St.",
+   "at": "2026-12-17T02:10+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "orcl gpu cluster resale",
+   "reason": "AI 수요 해설 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "26ecab2159e0": {
+   "ticker": "ORCL",
+   "title": "Oracle Just Struck a Rare Chip-Swap Deal With Google—Why I Can’t Stop Buying Even After a 9% Jump",
+   "title_ko": "오라클, 구글과 드문 칩 교환 거래 체결... 9% 오른 뒤에도 계속 사는 이유",
+   "url": "https://finance.yahoo.com/technology/articles/oracle-just-struck-rare-chip-154512713.html",
+   "publisher": "24/7 Wall St.",
+   "at": "2026-12-17T00:45+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "orcl google chip swap",
+   "reason": "구글과의 칩 교환 거래 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "cfac631c910d": {
+   "ticker": "TSLA",
+   "title": "Tesla Applies For California Robotaxi Permit. The EV Giant Will Have To Do This.",
+   "title_ko": "테슬라, 캘리포니아 로보택시 허가 신청... 전기차 대기업이 거쳐야 할 절차",
+   "url": "https://finance.yahoo.com/m/634d7e64-b065-3279-8882-4a01d71bc7b1/tesla-applies-for-california.html",
+   "publisher": "Investor's Business Daily",
+   "at": "2026-12-17T04:00+09:00",
+   "importance": 3,
+   "type": "규제",
+   "event": "tsla california robotaxi permit",
+   "reason": "캘리포니아 로보택시 허가 신청 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "d94e50d23f2e": {
+   "ticker": "TSLA",
+   "title": "Elon Musk Once Laughed At BYD. Now It Could Outsell Tesla 2-To-1 This Quarter",
+   "title_ko": "일론 머스크가 한때 비웃던 BYD, 이번 분기 테슬라보다 2배 더 팔 수도",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/elon-musk-once-laughed-byd-183550635.html",
+   "publisher": "Benzinga Prediction Markets",
+   "at": "2026-12-17T03:35+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "byd outsell tesla",
+   "reason": "경쟁사 비교 해설 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "34a64a3414ba": {
+   "ticker": "TSLA",
+   "title": "Tesla’s US Sales Set To Fall 10% In 2026, Toyota To Close Gap On GM, Cox Automotive Says",
+   "title_ko": "콕스 오토모티브 \"테슬라 미국 판매 2026년 10% 감소 전망, 도요타는 GM과 격차 좁혀\"",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/tesla-us-sales-set-fall-180954119.html",
+   "publisher": "Stocktwits",
+   "at": "2026-12-17T03:09+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "tsla us sales 2026 cox",
+   "reason": "미국 판매 감소 전망 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "ead502fe39e8": {
+   "ticker": "TSLA",
+   "title": "Tesla Seeks California’s Approval To Test Fully Driverless Robotaxis: Willing To Face Same ‘Public Scrutiny’ As Waymo, Says Analyst",
+   "title_ko": "테슬라, 캘리포니아에 완전 무인 로보택시 시험 승인 요청: 애널리스트 \"웨이모와 같은 '대중의 감시' 감수할 것\"",
+   "url": "https://finance.yahoo.com/technology/articles/tesla-seeks-california-approval-test-170656134.html",
+   "publisher": "Stocktwits",
+   "at": "2026-12-17T02:06+09:00",
+   "importance": 3,
+   "type": "규제",
+   "event": "tsla california robotaxi permit",
+   "reason": "캘리포니아 로보택시 허가 신청 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "6c3a89777985": {
+   "ticker": "AMD",
+   "title": "Why Advanced Micro Devices Stock Is Up Today",
+   "title_ko": "어드밴스트 마이크로 디바이시스(AMD) 주가가 오늘 오르는 이유",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/why-advanced-micro-devices-stock-185501489.html",
+   "publisher": "Motley Fool",
+   "at": "2026-12-17T03:55+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "amd stock up today",
+   "reason": "주가 움직임 설명 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "dae1bcb2771e": {
+   "ticker": "AMD",
+   "title": "Chips Price in “Almost No Forward Earnings Growth,” per Morgan Stanley’s Mike Wilson. That’s a Gap Nvidia Can Close",
+   "title_ko": "칩 업종은 \"거의 선행 이익 성장 없음\"으로 평가돼, 모건스탠리 마이크 윌슨... 엔비디아가 메울 수 있는 격차",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/chips-price-almost-no-forward-182030145.html",
+   "publisher": "TIKR",
+   "at": "2026-12-17T03:20+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "chips forward earnings wilson",
+   "reason": "AMD가 주인공이 아닌 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "edea07ed9c92": {
+   "ticker": "AMD",
+   "title": "A $26 Billion Placement Puts Five Chip Names Inside the Claude Developer's Nasdaq Debut",
+   "title_ko": "260억 달러 규모 배정이 칩 종목 5개를 클로드 개발사의 나스닥 상장에 포함시켰다",
+   "url": "https://finance.yahoo.com/news/26-billion-placement-puts-five-181400009.html",
+   "publisher": "CNW Group",
+   "at": "2026-12-17T03:14+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "claude dev nasdaq debut placement",
+   "reason": "AMD가 주인공이 아닌 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "d32e417a8d70": {
+   "ticker": "AMD",
+   "title": "Nvidia and AMD Stocks Rise as Trump-Xi Talks Raise China Chip Hopes",
+   "title_ko": "트럼프-시진핑 회담으로 중국 칩 기대 커지며 엔비디아·AMD 주가 상승",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/nvidia-amd-stocks-rise-trump-180131234.html",
+   "publisher": "GuruFocus.com",
+   "at": "2026-12-17T03:01+09:00",
+   "importance": 3,
+   "type": "기타",
+   "event": "china chip hopes trump xi",
+   "reason": "미중 정상회담발 중국 칩 기대 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "ceebd65ac9d4": {
+   "ticker": "005930.KS",
+   "title": "PHȲND’s André Swanston: Gaming will Scale Faster Than CTV Did",
+   "title_ko": "PHȲND의 앙드레 스완스턴: 게임은 CTV보다 빠르게 성장할 것",
+   "url": "https://finance.yahoo.com/media-advertising/articles/ph-nd-andr-swanston-gaming-190013473.html",
+   "publisher": "Beet.TV",
+   "at": "2026-12-17T04:00+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "phynd gaming ctv",
+   "reason": "삼성전자와 무관한 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "6777bd20aaa9": {
+   "ticker": "005930.KS",
+   "title": "Samsung Raises U.S. Semiconductor Investment Plans to $133 Billion",
+   "title_ko": "삼성, 미국 반도체 투자 계획을 1,330억 달러로 상향",
+   "url": "https://finance.yahoo.com/m/8fbcad58-5dfc-324f-acc1-ade5561e1294/samsung-raises-u.s..html",
+   "publisher": "The Wall Street Journal",
+   "at": "2026-12-17T02:34+09:00",
+   "importance": 2,
+   "type": "기타",
+   "event": "samsung us chip investment 133b",
+   "reason": "미국 반도체 투자 확대 발표 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "efc024d8611b": {
+   "ticker": "000660.KS",
+   "title": "Micron stock surges on expanded deal with Apple ahead of highly anticipated earnings",
+   "title_ko": "마이크론 주가, 애플과의 계약 확대로 급등... 실적 발표 앞두고 기대감",
+   "url": "https://finance.yahoo.com/markets/stocks/article/micron-stock-surges-on-expanded-deal-with-apple-ahead-of-highly-anticipated-earnings-180652688.html",
+   "publisher": "Yahoo Finance",
+   "at": "2026-12-17T03:06+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "micron apple deal",
+   "reason": "마이크론이 주인공인 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "a278f6397002": {
+   "ticker": "000660.KS",
+   "title": "SK Hynix Yields “a 39% FCF Yield” on 2027 Estimates, Sandisk 35%, Micron 23%. Micron Isn’t the Cheapest",
+   "title_ko": "SK하이닉스 2027년 추정 기준 잉여현금흐름 수익률 39%, 샌디스크 35%, 마이크론 23%... 마이크론이 가장 싼 것은 아니다",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/sk-hynix-yields-39-fcf-180405252.html",
+   "publisher": "TIKR",
+   "at": "2026-12-17T03:04+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "hynix fcf yield 2027",
+   "reason": "밸류에이션 비교 해설 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "00fbfb6a3220": {
+   "ticker": "000660.KS",
+   "title": "SK Hynix’s Revenue Is Projected to Grow 275% by 2030, Micron’s 195%, per an Investor Post. So Why Own Micron?",
+   "title_ko": "투자자 게시글: SK하이닉스 매출 2030년까지 275% 성장, 마이크론은 195%... 그런데 왜 마이크론을 보유하나?",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/sk-hynix-revenue-projected-grow-165201963.html",
+   "publisher": "TIKR",
+   "at": "2026-12-17T01:52+09:00",
+   "importance": 4,
+   "type": "기타",
+   "event": "hynix revenue growth 2030",
+   "reason": "매출 전망 해설 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
+  },
+  "c9ec749466c4": {
+   "ticker": "000660.KS",
+   "title": "Asian Equities Traded in the US as American Depositary Receipts Decline in Wednesday Trading",
+   "title_ko": "수요일 거래에서 미국 상장 아시아 예탁증서(ADR) 하락",
+   "url": "https://finance.yahoo.com/markets/world-indices/articles/asian-equities-traded-us-american-160639460.html",
+   "publisher": "MT Newswires",
+   "at": "2026-12-17T01:06+09:00",
+   "importance": 5,
+   "type": "기타",
+   "event": "asian adr decline",
+   "reason": "여러 종목 나열 기사",
+   "classified_at": "2026-12-17T04:41+09:00"
   }
  },
  "monthly": {
@@ -32804,44 +33285,32 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "캘리포니아에 무인 주행 시험 허가를 신청했다",
+     "text": "캘리포니아에 로보택시 허가를 신청했다는 보도가 나왔다",
      "sources": [
-      "60439612d023",
-      "621c2580ffff"
+      "cfac631c910d",
+      "ead502fe39e8"
      ]
     },
     {
-     "text": "EU 운전보조 승인의 최종 공표를 앞두고 있다",
+     "text": "콕스 오토모티브는 테슬라의 미국 판매가 2026년 10% 감소할 것으로 전망했다",
      "sources": [
-      "b5e6d218476d"
-     ]
-    },
-    {
-     "text": "머스크가 FSD의 영국 승인 가능성이 높다고 말했다",
-     "sources": [
-      "e39b95545850"
-     ]
-    },
-    {
-     "text": "하원이 중국 자동차 업체를 막기로 표결했다",
-     "sources": [
-      "080cba95141b"
+      "34a64a3414ba"
      ]
     }
    ],
-   "updated_at": "2026-12-17T02:45+09:00"
+   "updated_at": "2026-12-17T04:45+09:00"
   },
   "005930.KS": {
    "month": "2026-12",
    "lines": [
     {
-     "text": "텍사스 반도체 투자를 1,330억 달러로 늘리고 새 공장 3곳을 계획한다",
+     "text": "삼성이 미국 반도체 투자 계획을 1,330억 달러로 올렸다고 월스트리트저널이 보도했다",
      "sources": [
-      "9dbc8b29e09b"
+      "6777bd20aaa9"
      ]
     }
    ],
-   "updated_at": "2026-12-17T02:45+09:00"
+   "updated_at": "2026-12-17T04:45+09:00"
   },
   "000660.KS": {
    "month": "2026-12",
@@ -32895,14 +33364,20 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "80억 달러 이리듐 인수가 마지막 규제 관문을 통과했다",
+     "text": "이리듐 커뮤니케이션즈 인수가 FCC 승인을 받았다는 보도가 나왔고, 승인 뒤 주가는 하락했다고 전해졌다",
      "sources": [
-      "8e93b36ffd93",
-      "29ae9a4164ab"
+      "8564201825b8",
+      "5e8a1d7df3ce"
+     ]
+    },
+    {
+     "text": "5억 9,100만 달러 규모 위성 계약 수주가 보도됐다",
+     "sources": [
+      "2ce96b30a764"
      ]
     }
    ],
-   "updated_at": "2026-12-17T02:45+09:00"
+   "updated_at": "2026-12-17T04:45+09:00"
   },
   "SPCX": {
    "month": "2026-12",
@@ -32987,19 +33462,19 @@
    "month": "2026-12",
    "lines": [
     {
-     "text": "2분기 매출이 클라우드 수요로 예상치를 웃돌았다",
+     "text": "공시에서 133억 달러 고객 환불이 드러난 가운데 주가는 5.39% 올랐다고 보도됐다",
      "sources": [
-      "135f18d8a4e7"
+      "10b2856c7e1a"
      ]
     },
     {
-     "text": "마이크로소프트가 반납한 GPU를 재판매했다는 보도가 나왔다",
+     "text": "구글과 칩 교환 거래를 맺은 것으로 보도됐다",
      "sources": [
-      "ec1c81001d4d"
+      "26ecab2159e0"
      ]
     }
    ],
-   "updated_at": "2026-12-17T02:45+09:00"
+   "updated_at": "2026-12-17T04:45+09:00"
   },
   "IREN": {
    "month": "2026-12",
