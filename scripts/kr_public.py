@@ -13,6 +13,8 @@ RATE = "kr_base_rate"
 ECOS = "한국은행 ECOS"
 ECOS_URL = "https://ecos.bok.or.kr/api/StatisticSearch"
 KST = dt.timezone(dt.timedelta(hours=9))
+CHIPS = {"kr_chip_value": ("403Y001", "한국 반도체 수출금액지수"),
+         "kr_chip_volume": ("403Y002", "한국 반도체 수출물량지수")}
 DART = "https://opendart.fss.or.kr/api"
 CORPS = {"005930.KS": "00126380", "000660.KS": "00164779"}
 ACCOUNTS = {"매출액": "sales", "영업이익": "operating", "영업이익(손실)": "operating",
@@ -57,6 +59,20 @@ def fetch_rate(key, today, get=get_json):
     return parse_rates(get(path), start, today)
 
 
+def same_series(old, prior):
+    if not old or not isinstance(prior, dict):
+        return False
+    dates, values = prior.get("dates"), prior.get("values")
+    if not isinstance(dates, list) or not isinstance(values, list) or not len(dates) == len(values) >= 2:
+        return False
+    try:
+        days = [dt.date.fromisoformat(d) for d in dates]
+        return (days == sorted(set(days)) and dates[-1] == old.get("asof") and
+                values[-1] == old.get("value") and all(math.isfinite(v) for v in values))
+    except (TypeError, ValueError):
+        return False
+
+
 def update_rate(data, history, previous, old_history, today, key, get=get_json):
     manual = data["series"].get(RATE)
     if not manual:
@@ -69,16 +85,7 @@ def update_rate(data, history, previous, old_history, today, key, get=get_json):
     # Only a matching chart may accompany a reused rate. Metadata from the manual
     # input is not evidence of an API observation.
     prior = old_history.get(RATE)
-    intact = False
-    if old and isinstance(prior, dict):
-        dates, values = prior.get("dates"), prior.get("values")
-        if isinstance(dates, list) and isinstance(values, list) and len(dates) == len(values) >= 2:
-            try:
-                days = [dt.date.fromisoformat(d) for d in dates]
-                intact = (days == sorted(set(days)) and dates[-1] == old["asof"] and
-                          values[-1] == old["value"] and all(math.isfinite(v) for v in values))
-            except (TypeError, ValueError):
-                pass
+    intact = same_series(old, prior)
     if key and intact and old.get("checked") == str(today) and not old.get("stale"):
         data["series"][RATE] = dict(old, chart=True)
         history[RATE] = prior
@@ -107,6 +114,80 @@ def update_rate(data, history, previous, old_history, today, key, get=get_json):
                                 spark=values[-63:], chart=True,
                                 note="직전 금리 대비" if diff is not None else "조회 기간 내 변동 없음")
     history[RATE] = chart
+
+
+def parse_chips(payload, code, start, end):
+    table = payload["StatisticSearch"]
+    if len(table["row"]) != int(table["list_total_count"]):
+        raise ValueError("ECOS incomplete")
+    months = {}
+    for r in table["row"]:
+        if (r["STAT_CODE"] != code or r["ITEM_CODE1"] != "3091AA" or r["ITEM_NAME1"] != "반도체" or
+                r["UNIT_NAME"] != "2020=100" or not re.fullmatch("[0-9]{6}", r["TIME"])):
+            raise ValueError("ECOS export index")
+        month = dt.datetime.strptime(r["TIME"], "%Y%m").date()
+        value = float(r["DATA_VALUE"])
+        if month in months or not start <= month <= end or not math.isfinite(value) or value <= 0:
+            raise ValueError("ECOS month or value")
+        months[month] = value
+    return months
+
+
+def fetch_chips(key, today, get):
+    # Only complete calendar months. Use the same span for both indices.
+    end = (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
+    start = today.replace(year=today.year - 5, day=1)
+    points = {}
+    for sid, (code, _) in CHIPS.items():
+        url = f"{ECOS_URL}/{key}/json/kr/1/60/{code}/M/{start:%Y%m}/{end:%Y%m}/3091AA"
+        points[sid] = parse_chips(get(url), code, start, end)
+    dates = sorted(set.intersection(*(set(rows) for rows in points.values())))
+    if len(dates) < 13 or (end - dates[-1]).days > 62:
+        raise ValueError("ECOS export coverage")
+    for a, b in zip(dates, dates[1:]):
+        if (b.year - a.year)*12 + b.month - a.month != 1:
+            raise ValueError("ECOS missing month")
+    return {sid: dict(dates=list(map(str, dates)), values=[rows[d] for d in dates])
+            for sid, rows in points.items()}
+
+
+def update_chips(data, history, previous, old_history, today, key, get=get_json):
+    old = {k: previous.get("series", {}).get(k) or {} for k in CHIPS}
+    if not all(row.get("source") == ECOS and row.get("asof") and row.get("value") is not None
+               for row in old.values()) or len({r["asof"] for r in old.values()}) != 1:
+        old = {}
+    if not key and not old:
+        return
+    intact = old and all(same_series(old[k], old_history.get(k)) for k in old)
+    cached = intact and key and all(r.get("checked") == str(today) and not r.get("stale") for r in old.values())
+    charts = None
+    if key and not cached:
+        try:
+            if not re.fullmatch("[A-Za-z0-9_-]+", key):
+                raise ValueError()
+            charts = fetch_chips(key, today, get)
+            if any(charts[k]["dates"][-1] < row["asof"] for k, row in old.items()):
+                raise ValueError()
+        except Exception:
+            charts = None
+            data["errors"].append(dict(where=ECOS, message="반도체 수출금액·물량지수 갱신 실패"))
+    if not charts:
+        for k, prior in old.items():
+            data["series"][k] = dict(prior, chart=bool(intact))
+            if not cached:
+                data["series"][k]["stale"] = True
+            if intact:
+                history[k] = old_history[k]
+        return
+    for sid, chart in charts.items():
+        values = chart["values"]
+        date = dt.date.fromisoformat(chart["dates"][-1])
+        latest, previous_year = values[-1], values[-13]
+        data["series"][sid] = dict(name=CHIPS[sid][1], value=latest, prev=previous_year,
+            change_pct=round((latest / previous_year - 1)*100, 2), decimals=2, unit="",
+            asof=str(date), period=f"{date.year}년 {date.month}월", checked=str(today), source=ECOS,
+            spark=values[-36:], chart=True, note="전년 동월 대비 · 2020=100")
+        history[sid] = chart
 
 
 def dart_date(value):
@@ -267,8 +348,9 @@ def process(folder, temp):
         except (OSError, ValueError):
             pass
     instant = dt.datetime.fromisoformat(data["generated_at"]).astimezone(KST)
-    update_rate(data, history, previous, old_history if isinstance(old_history, dict) else {},
-                instant.date(), os.environ.get("ECOS_API_KEY"))
+    for update in (update_rate, update_chips):
+        update(data, history, previous, old_history if isinstance(old_history, dict) else {},
+               instant.date(), os.environ.get("ECOS_API_KEY"))
     update_dart(data, previous, instant, os.environ.get("DART_API_KEY"))
     write(folder / "history.json", history)
     write(path, data)

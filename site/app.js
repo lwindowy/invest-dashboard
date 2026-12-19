@@ -4125,7 +4125,9 @@
     $('chart-table').innerHTML = '<div class="ctable"><div class="ctr c2 th"><span>날짜</span><span>값</span></div>' + recent.map(function (r) {
       return '<div class="ctr c2"><span>' + label(r[0], true) + '</span><span>' + esc(fmtV(s, r[1])) + '</span></div>';
     }).join('') + '</div>';
-    $('chart-src').textContent = '출처: ' + (s.source || '') + ' · 최근 1년은 발표된 값 그대로, 그 이전은 주 단위로 줄여 그립니다. 선 위에 마우스를 올리거나 손가락으로 누르면 그 날의 값이 나옵니다.';
+    const unitNote = /^kr_chip_/.test(chart.id) ? '2020년 평균을 100으로 놓은 월별 지수입니다.' :
+      monthly ? '각 기간의 관측값입니다.' : '1년을 넘는 일별 이력은 주 단위로 줄여 그립니다.';
+    $('chart-src').textContent = '출처: ' + (s.source || '') + ' · ' + unitNote + ' 선 위에 마우스를 올리거나 손가락으로 누르면 해당 시점의 값이 나옵니다.';
   }
   window.addEventListener('resize',()=>{
     if ($('chart-dialog').open && HIST && HIST[chart.id]) drawChart();

@@ -63,3 +63,66 @@ class ECOS(unittest.TestCase):
             self.assertEqual(rate["chart"],chart)
             self.assertEqual(rate["value"],2.25)
             self.assertNotIn("TEST_ONLY",json.dumps(again))
+
+
+class MonthlyExports(unittest.TestCase):
+    @staticmethod
+    def fetch(url):
+        code = url.split("/60/")[1][:7]
+        rows = []
+        for offset in range(23):
+            year, month = 2025 + offset//12, offset%12 + 1
+            rows.append(dict(TIME=f"{year}{month:02}", STAT_CODE=code, ITEM_CODE1="3091AA",
+                             ITEM_NAME1="반도체", UNIT_NAME="2020=100", DATA_VALUE=str(100+offset)))
+        return dict(StatisticSearch=dict(row=rows, list_total_count=len(rows)))
+
+    def test_equal_windows_yoy_cache_and_rejected_refresh(self):
+        d, h = dashboard(), {}
+        kr.update_chips(d,h,{}, {},TODAY,"TEST_ONLY",self.fetch)
+        self.assertEqual(set(h), set(kr.CHIPS))
+        for k in kr.CHIPS:
+            s = d["series"][k]
+            self.assertEqual(s["asof"], "2026-11-01")
+            self.assertEqual((s["prev"], s["value"], s["change_pct"]), (110,122,10.91))
+        calls = []
+        def fail(url):
+            calls.append(url)
+            raise ValueError(url)
+        cached, charts = dashboard(), {}
+        kr.update_chips(cached,charts,d,h,TODAY,"TEST_ONLY",fail)
+        self.assertFalse(calls)
+        self.assertEqual((cached,charts),(d,h))
+        stale, charts = dashboard(), {}
+        kr.update_chips(stale,charts,d,h,TODAY+dt.timedelta(days=1),"TEST_ONLY",fail)
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("TEST_ONLY", json.dumps(stale))
+        self.assertTrue(all(stale["series"][k].get("stale") for k in kr.CHIPS))
+        self.assertEqual(charts, h)
+
+    def test_two_series_use_common_release_month(self):
+        def partial(url):
+            reply = self.fetch(url)
+            if "403Y002" in url:
+                reply["StatisticSearch"]["row"].pop()
+                reply["StatisticSearch"]["list_total_count"] -= 1
+            return reply
+        charts = kr.fetch_chips("TEST_ONLY", TODAY, partial)
+        for k in kr.CHIPS:
+            self.assertEqual(charts[k]["dates"][-1], "2026-10-01")
+
+    def test_mixed_basis_or_incomplete_monthly_data(self):
+        for change in (dict(UNIT_NAME="2015=100"),dict(ITEM_NAME1="컴퓨터"),dict(DATA_VALUE="-1"),
+                       dict(TIME="202612"),dict(ITEM_CODE1="309AA"),dict(TIME="202501"),dict(DATA_VALUE="inf")):
+            def bad(url):
+                p = self.fetch(url)
+                p["StatisticSearch"]["row"][2].update(change)
+                return p
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                kr.fetch_chips("TEST_ONLY", TODAY, bad)
+        def missing(url):
+            p = self.fetch(url)
+            p["StatisticSearch"]["row"].pop(-4)
+            p["StatisticSearch"]["list_total_count"] -= 1
+            return p
+        with self.assertRaises(ValueError):
+            kr.fetch_chips("TEST_ONLY", TODAY, missing)
