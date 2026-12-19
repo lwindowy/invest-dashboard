@@ -108,27 +108,64 @@ def fetch_yahoo(symbols):
     return out
 
 
-def fetch_fred(series_id):
+class FredStopped(Exception):
+    """Stop contacting the source for this refresh, preserving all earlier successes."""
+
+
+class FredRequests:
+    """Shared by observations and the release calendar, scoped to one collector run."""
+
+    def __init__(self, seconds=90):
+        self.remaining = seconds
+        self.stopped = False
+        self.dates = {}
+
+    def get(self, url, **kwargs):
+        if self.stopped or self.remaining < 1:
+            self.stopped = True
+            raise FredStopped("요청 시간 소진")
+        start = time.monotonic()
+        try:
+            response = requests.get(url, timeout=min(15, self.remaining), **kwargs)
+            if response.status_code in (403, 429):
+                self.stopped = True
+                raise FredStopped(f"HTTP {response.status_code}")
+            response.raise_for_status()
+            return response
+        finally:
+            self.remaining -= time.monotonic() - start
+
+    def pause(self, seconds):
+        if self.remaining < seconds + 1:
+            self.stopped = True
+            raise FredStopped("요청 시간 소진")
+        time.sleep(seconds)
+        self.remaining -= seconds
+
+
+def fetch_fred(series_id, client):
     """FRED 시계열(약 5년치). 키 없이 받는 공개 CSV."""
     start = (dt.date.today() - dt.timedelta(days=1900)).isoformat()
     last_err = None
     for attempt in range(3):
         if attempt:
-            time.sleep(3 * attempt)
+            client.pause(3 * attempt)
         try:
-            r = requests.get(FRED_CSV, params={"id": series_id, "cosd": start}, timeout=40)
-            r.raise_for_status()
+            r = client.get(FRED_CSV, params={"id": series_id, "cosd": start})
             df = pd.read_csv(io.StringIO(r.text))
             s = pd.to_numeric(df.iloc[:, 1], errors="coerce")
             s.index = pd.to_datetime(df.iloc[:, 0])
             s = s.dropna()
-            if len(s) >= 2:
+            if (len(s) >= 2 and s.index.is_monotonic_increasing and s.index.is_unique
+                    and not s.index.hasnans and np.isfinite(s).all()):
                 return s
-            last_err = "데이터 없음"
+            last_err = "관측값 또는 날짜 확인 필요"
+        except FredStopped:
+            raise
         except requests.HTTPError as exc:
-            if exc.response is not None and exc.response.status_code in (403, 429):
-                raise
             last_err = exc
+            if exc.response is not None and 400 <= exc.response.status_code < 500:
+                break
         except Exception as exc:
             last_err = exc
     warn(f"FRED {series_id}", last_err)
@@ -198,18 +235,26 @@ def period_label(ts, freq):
     return None
 
 
-def next_release(series_id, old, today):
+def next_release(series_id, old, today, client):
     """FRED 지표 페이지의 'Next Release Date'. 아직 지나지 않은 이전 결과가 있으면 다시 받지 않는다."""
     if old and (old.get("next_release") or "") >= today.isoformat():
         return old["next_release"]
+    if client.stopped or series_id in client.dates:
+        return client.dates.get(series_id)
+    release = None
     try:
-        r = requests.get(FRED_PAGE + series_id, timeout=30)
-        r.raise_for_status()
+        r = client.get(FRED_PAGE + series_id)
         m = re.search(r"Next Release Date:\s*(?:<[^>]+>\s*)*([A-Z][a-z]{2} \d{1,2}, \d{4})", r.text)
-        return dt.datetime.strptime(m.group(1), "%b %d, %Y").date().isoformat() if m else None
+        if m:
+            date = dt.datetime.strptime(m.group(1), "%b %d, %Y").date()
+            if date >= today:
+                release = date.isoformat()
+    except FredStopped as exc:
+        warn(f"FRED 발표일 요청 중단 ({exc})", series_id)
     except Exception as exc:
         print(f"[참고] 다음 발표일 {series_id}: {exc}", file=sys.stderr)
-        return None
+    client.dates[series_id] = release
+    return release
 
 
 def src_fred(cfg, ctx):
@@ -238,12 +283,8 @@ def src_fred(cfg, ctx):
     if estimated:
         item["note"] = "1년 전 값이 발표되지 않아 앞뒤 달로 추정해 계산"
     if freq != "D":
-        old =(ctx["prev"] or {}).get("series", {}).get(cfg["_key"])
-        if ctx.get("fred_skipped"):
-            release = (old or {}).get("next_release")
-            item["next_release"] = release if release and release >= ctx["today"].isoformat() else None
-        else:
-            item["next_release"] = next_release(cfg["id"], old, ctx["today"])
+        old = (ctx["prev"] or {}).get("series", {}).get(cfg["_key"])
+        item["next_release"] = next_release(cfg["id"], old, ctx["today"], ctx["fred_client"])
     return item
 
 
@@ -1362,13 +1403,14 @@ def build_brief(data):
 def fetch_fred_batch(ctx, fred_ids):
     """Respect a refusal for this run. Keep series already received."""
     ids = sorted(fred_ids)
+    client = ctx["fred_client"] = FredRequests()
     for index, sid in enumerate(ids):
         try:
-            values = fetch_fred(sid)
-        except requests.HTTPError as exc:
+            values = fetch_fred(sid, client)
+        except FredStopped as exc:
             skipped = ids[index:]
             ctx["fred_skipped"] = set(skipped)
-            warn(f"FRED 요청 중단 (HTTP {exc.response.status_code}, {len(skipped)}개 미갱신)",
+            warn(f"FRED 요청 중단 ({exc}, {len(skipped)}개 미갱신)",
                  ", ".join(skipped))
             break
         if values is not None:
