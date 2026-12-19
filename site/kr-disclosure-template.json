@@ -1,0 +1,14 @@
+{
+  "dart": {
+    "corp_code": "",
+    "corp_cls": "Y",
+    "stock_code": "005930",
+    "rcept_no": "",
+    "rcept_dt": "",
+    "report_nm": ""
+  },
+  "krx": [
+    {"date": "", "corp_code": "", "code": "005930", "market": "KOSPI", "status": "", "close": null},
+    {"date": "", "corp_code": "", "code": "005930", "market": "KOSPI", "status": "", "close": null}
+  ]
+}

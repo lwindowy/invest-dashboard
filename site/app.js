@@ -3450,6 +3450,49 @@
     }).join('')+'</div>'+annualPanel(results,s)+'<small>기업별 해설은 작성 시점의 공시를 바탕으로 한 조사 가설입니다. 최종 발굴에는 재무와 가격 검토가 추가로 필요합니다.</small>';
   }
   let sectorIndex=-1;
+  function krDisclosurePanel() {
+    const stock=DATA.stocks?.['005930.KS'], dates=stock?.chart?.dates;
+    const range=dates?.length?esc(dates[0])+' ~ '+esc(dates[dates.length-1])+(stock.stale?' · 이전 값':''):'시세 없음';
+    return '<details class="audit187" id="kr-disclosure"><summary>삼성전자 · 공시 이후 첫 거래일 확인</summary>'+
+      '<p>접수 다음 날부터 첫 거래일의 종가를 찾습니다. 주간 선정과 적중률 계산에서는 제외합니다.</p>'+
+      '<div class="kr-check"><section><b>저장된 시세로 날짜 살펴보기</b>'+
+      '<small>005930.KS · Yahoo Finance<br>'+range+'</small>'+
+      '<label>기준일 <input id="kr-date" type="date" max="'+kstToday()+'"></label>'+
+      '<output id="kr-reference">날짜를 고르면 이후 차트에 기록된 첫 종가가 표시됩니다.</output>'+
+      '<small>차트만으로는 휴장과 자료 누락을 구분할 수 없습니다.</small></section>'+
+      '<section><b>공시와 거래 이력 대조</b>'+
+      '<small><a href="https://dart.fss.or.kr/" target="_blank" rel="noopener noreferrer">DART ↗</a> 접수 정보와 '+
+      '<a href="https://data.krx.co.kr/" target="_blank" rel="noopener noreferrer">KRX ↗</a> 일별 자료를 한 파일로 준비하세요.</small>'+
+      '<label class="kr-upload"><input type="file" id="kr-file" accept=".json,application/json"><span class="btn small">대조 자료 선택</span></label>'+
+      '<output id="kr-result">파일은 이 기기에서만 읽고 저장하지 않습니다.</output>'+
+      '<small><a download href="kr-disclosure-template.json">JSON 양식 받기</a></small>'+
+      '<details><summary>양식 작성 방법</summary><p>dart에 공시 한 건의 법인코드, 접수번호, 접수일(YYYYMMDD), 보고서명을 넣으세요. 정정 보고서는 정정 접수일을 씁니다.</p>'+
+      '<p>krx에 접수일부터 첫 거래일까지 하루 한 줄씩 넣으세요. 날짜는 YYYY-MM-DD, 법인코드는 공시와 같은 8자리입니다.</p>'+
+      '<p>status는 traded(거래), closed(휴장), suspended(정지), delisted(폐지) 중 하나입니다. close는 원 단위 종가를 숫자로 입력하고 거래가 없으면 null로 둡니다.</p></details>'+
+      '</section></div></details>';
+  }
+  document.addEventListener('change',async e=>{
+    const input=e.target;
+    if (input.id==='kr-date') {
+      const r=KrDisclosure.reference(DATA.stocks?.['005930.KS']?.chart,input.value,kstToday());
+      $('kr-reference').textContent=r.error || input.value+' 기준 → '+r.date+' · 참고 종가 '+fmt(r.price,0)+'원';
+    }
+    if (input.id!=='kr-file') return;
+    const out=$('kr-result'), file=input.files[0];
+    if (!file) { out.textContent='자료 대기'; return; }
+    out.textContent='자료를 확인하고 있습니다.';
+    try {
+      const data=JSON.parse(await file.text());
+      if (file!==input.files[0]) return;
+      const r=KrDisclosure.check(data,kstToday());
+      if (r.error) { out.textContent=r.error; return; }
+      out.innerHTML='<a target="_blank" rel="noopener noreferrer" href="https://dart.fss.or.kr/dsaf001/main.do?rcpNo='+esc(r.receipt)+'">'+esc(r.report)+' ↗</a>'+
+        '<br>접수 '+esc(r.filed)+' → 첫 거래 '+esc(r.date)+'<br>종가 '+fmt(r.price,0)+'원 · 휴장 '+r.closed+'일 · 거래정지 '+r.suspended+'일'+
+        '<br><small>입력 자료 기준입니다. 원문과 일치하는지 확인하세요.</small>';
+    } catch {
+      if (file===input.files[0]) out.textContent='파일을 읽지 못했습니다. JSON 양식을 확인하세요.';
+    }
+  });
   function weeklyAuditPanel() {
     if (!DATA.weeklyAudit) return '';
     const weeks=Object.keys(DATA.weeklyAudit).sort().reverse();
@@ -3504,11 +3547,11 @@
       '<a href="https://www.sec.gov/dera/data/financial-statement-data-sets.html" target="_blank" rel="noopener noreferrer">SEC 원자료 ↗</a> · 가격은 Yahoo Finance, 2026년 12월 14일 이전 자료입니다.</details></details>';
   }
   function sectorBoard() {
-    if (!DATA.sectors?.length) return weeklyAuditPanel()+replayPanel();
+    if (!DATA.sectors?.length) return weeklyAuditPanel()+krDisclosurePanel()+replayPanel();
     const list=DATA.sectors;
     if (sectorIndex<0 || sectorIndex>=list.length) sectorIndex=DATA.dailyReview?.index || 0;
     return '<section class="card sector-board"><div class="card-head"><h2>미래 산업과 병목</h2><small>기업 선별 → 재무 점검 → 가격 검토</small></div>'+
-      weeklyAuditPanel()+replayPanel()+
+      weeklyAuditPanel()+krDisclosurePanel()+replayPanel()+
       (DATA.dailyReview?.sector?'<small>오늘 점검 · '+esc(DATA.dailyReview.sector)+' → 다음 · '+esc(list[(DATA.dailyReview.index+1)%list.length]?.name)+'</small>':'')+
       '<div class="seg wrap">'+list.map((s,i)=>'<button class="btn small" data-focus-sector="'+i+'" aria-pressed="'+(i===sectorIndex)+'">'+esc(s.name)+'</button>').join('')+
       '</div><div id="sector-content">'+sectorCandidates(list[sectorIndex])+'</div></section>';

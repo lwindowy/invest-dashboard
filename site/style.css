@@ -825,3 +825,15 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .historyCase,.krPeers { padding:12px 16px; margin:12px 0; border:1px solid var(--line); border-radius:12px; }
 .historyCase p,.krPeers p { margin:6px 0; }
 .krPeers summary { cursor:pointer; font-weight:650; }
+
+.kr-check { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:12px; }
+#kr-disclosure { word-break:keep-all; }
+.kr-check section { display:flex; flex-direction:column; gap:10px; padding:14px; border-radius:10px; background:var(--bg); min-width:0; }
+.kr-check label { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.kr-check input { background:var(--card); color:var(--ink); padding:7px; border:1px solid var(--line); border-radius:6px; max-width:100%; min-width:0; }
+.kr-upload { position:relative; align-self:flex-start; }
+.kr-upload input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.kr-upload:focus-within { outline:2px solid var(--blue); border-radius:8px; }
+.kr-check output { display:block; background:var(--card); padding:10px; border-radius:8px; font-size:14px; }
+.kr-check small { color:var(--sub); }
+.kr-check a { color:var(--blue); }
