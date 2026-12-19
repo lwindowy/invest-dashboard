@@ -124,6 +124,10 @@ def fetch_fred(series_id):
             if len(s) >= 2:
                 return s
             last_err = "데이터 없음"
+        except requests.HTTPError as exc:
+            if exc.response is not None and exc.response.status_code in (403, 429):
+                raise
+            last_err = exc
         except Exception as exc:
             last_err = exc
     warn(f"FRED {series_id}", last_err)
@@ -234,7 +238,11 @@ def src_fred(cfg, ctx):
         item["note"] = "1년 전 값이 발표되지 않아 앞뒤 달로 추정해 계산"
     if freq != "D":
         old =(ctx["prev"] or {}).get("series", {}).get(cfg["_key"])
-        item["next_release"] = next_release(cfg["id"], old, ctx["today"])
+        if ctx.get("fred_skipped"):
+            release = (old or {}).get("next_release")
+            item["next_release"] = release if release and release >= ctx["today"].isoformat() else None
+        else:
+            item["next_release"] = next_release(cfg["id"], old, ctx["today"])
     return item
 
 
@@ -1320,6 +1328,44 @@ def build_brief(data):
 
 # ───────────────────────── 조립 ─────────────────────────
 
+def fetch_fred_batch(ctx, fred_ids):
+    """Respect a refusal for this run. Keep series already received."""
+    ids = sorted(fred_ids)
+    for index, sid in enumerate(ids):
+        try:
+            values = fetch_fred(sid)
+        except requests.HTTPError as exc:
+            skipped = ids[index:]
+            ctx["fred_skipped"] = set(skipped)
+            warn(f"FRED 요청 중단 (HTTP {exc.response.status_code}, {len(skipped)}개 미갱신)",
+                 ", ".join(skipped))
+            break
+        if values is not None:
+            ctx["fred"][sid] = values
+
+
+def build_series(ctx, series):
+    prev = ctx.get("prev")
+    out_series, history = {}, {}
+    for sid, cfg in series.items():
+        meta = {k: v for k, v in cfg.items() if k in ("name", "decimals", "unit", "change", "diff_unit", "diff_decimals", "signed", "prefix", "help")}
+        try:
+            item = SOURCES[cfg["source"]]({**cfg, "_key": sid}, ctx)
+            hist = item.pop("_history", None)
+            if hist is not None and len(hist) >= 2:
+                history[sid] = compact_history(hist)
+            out_series[sid] = {**meta, **item, "chart": sid in history}
+        except Exception as exc:
+            covered = cfg.get("id") in ctx.get("fred_skipped", ())
+            if not covered and not any(sid_err in str(e["where"]) for e in errors
+                                       for sid_err in (cfg.get("symbol", "∅"), cfg.get("id", "∅"))):
+                warn(f"지표 {cfg['name']}", exc)
+            old = (prev or {}).get("series", {}).get(sid)
+            out_series[sid] = {**old, **meta, "stale": True, "chart": False} if old and old.get("value") is not None else {**meta, "value": None, "error": True}
+
+    return out_series, history
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "site/data/dashboard.json"))
@@ -1381,26 +1427,10 @@ def main():
     today = dt.datetime.now(KST).date()
     ctx = {"config": config, "manual": manual, "prev": prev, "today": today,
            "yahoo": fetch_yahoo(sorted(symbols)), "fred": {}, "holdings": holdings}
-    for sid in sorted(fred_ids):
-        s = fetch_fred(sid)
-        if s is not None:
-            ctx["fred"][sid] = s
+    fetch_fred_batch(ctx, fred_ids)
 
     ctx["valuation"] = build_valuation(ctx)
-    out_series, history = {}, {}
-    for sid, cfg in series.items():
-        meta = {k: v for k, v in cfg.items() if k in ("name", "decimals", "unit", "change", "diff_unit", "diff_decimals", "signed", "prefix", "help")}
-        try:
-            item = SOURCES[cfg["source"]]({**cfg, "_key": sid}, ctx)
-            hist = item.pop("_history", None)
-            if hist is not None and len(hist) >= 2:
-                history[sid] = compact_history(hist)
-            out_series[sid] = {**meta, **item, "chart": sid in history}
-        except Exception as exc:
-            if not any(sid_err in str(e["where"]) for e in errors for sid_err in (cfg.get("symbol", "∅"), cfg.get("id", "∅"))):
-                warn(f"지표 {cfg['name']}", exc)
-            old = (prev or {}).get("series", {}).get(sid)
-            out_series[sid] = {**old, **meta, "stale": True, "chart": False} if old and old.get("value") is not None else {**meta, "value": None, "error": True}
+    out_series, history = build_series(ctx, series)
 
     watch, stocks = {}, {}
     old_stocks = (prev or {}).get("stocks", {})
