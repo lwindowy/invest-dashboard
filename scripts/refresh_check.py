@@ -22,31 +22,58 @@ def load_dashboard(path):
     return obj
 
 
+def matching_chart(item, chart):
+    """Require ordered, finite points ending at the dashboard's displayed observation."""
+    if not isinstance(chart, dict) or not isinstance(item.get("value"), (int, float)):
+        return False
+    dates, values = chart.get("dates"), chart.get("values")
+    if not isinstance(dates, list) or not isinstance(values, list) or len(dates) != len(values) or len(dates) < 2:
+        return False
+    if not all(type(v) in (int, float) and math.isfinite(v) for v in values):
+        return False
+    try:
+        ordered = [dt.date.fromisoformat(d) for d in dates]
+    except (TypeError, ValueError):
+        return False
+    return (dates[-1] == item.get("asof") and ordered == sorted(set(ordered))
+            and math.isclose(values[-1], item["value"], rel_tol=0, abs_tol=0.5 * 10**-item.get("decimals", 4)))
+
+
 def reuse_charts(series, history, previous):
     """Reuse only intact history matching the last observation, never a different release."""
     if not isinstance(previous, dict):
         return
     for key, item in series.items():
-        if not item.get("stale") or key in history or item.get("value") is None:
-            continue
         old = previous.get(key)
-        if not isinstance(old, dict):
-            continue
-        dates, values = old.get("dates"), old.get("values")
-        if not isinstance(dates, list) or not isinstance(values, list) or len(dates) != len(values) or len(dates) < 2:
-            continue
-        if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
-            continue
-        try:
-            ordered = [dt.date.fromisoformat(d) for d in dates]
-        except (TypeError, ValueError):
-            continue
-        if dates[-1] != item.get("asof") or ordered != sorted(set(ordered)):
-            continue
-        if not math.isclose(values[-1], item["value"], rel_tol=0, abs_tol=0.5 * 10**-item.get("decimals", 4)):
-            continue
-        history[key] = dict(dates=dates, values=values)
-        item["chart"] = True
+        if item.get("stale") and key not in history and matching_chart(item, old):
+            history[key] = dict(dates=old["dates"], values=old["values"])
+            item["chart"] = True
+
+
+def verify_stock_files(folder, data):
+    """A partial export would mix price and financial inputs in the same calculator."""
+    from ai_export import file_name
+
+    def read(name):
+        path = folder / name
+        if not path.is_file():
+            raise ValueError(f"{name} 누락")
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    stamp = data["generated_at"]
+    index = read("ai/index.json")
+    if read("brief.json").get("generated_at") != stamp or index.get("generated_at") != stamp:
+        raise ValueError("브리핑 또는 종목 색인 갱신 시각 불일치")
+    tickers = [entry["ticker"] for entry in index.get("stocks", [])]
+    if sorted(tickers) != sorted(data["stocks"]):
+        raise ValueError("종목 색인과 대시보드의 목록 불일치")
+    for ticker in tickers:
+        stock = read("ai/" + file_name(ticker))
+        if stock.get("ticker") != ticker or (stock.get("about") or {}).get("generated_at") != stamp:
+            raise ValueError(f"{ticker} 종목 또는 갱신 시각 불일치")
+        quote = stock.get("price") or {}
+        if any(quote.get(k) != data["stocks"][ticker].get(k) for k in ("price", "asof")):
+            raise ValueError(f"{ticker} 주가 또는 기준일 불일치")
 
 
 def verify_history(before, after):
@@ -94,11 +121,13 @@ def verify_output(folder, previous):
     data = load_dashboard(folder / "dashboard.json")
     verify_history(previous, data)
     history = json.loads((folder / "history.json").read_text(encoding="utf-8"))
-    if any(row.get("chart") and key not in history for key, row in data["series"].items()):
-        raise ValueError("차트 자료 누락")
+    for key, item in data["series"].items():
+        if item.get("chart") and not matching_chart(item, history.get(key)):
+            raise ValueError(f"{key} 차트 누락 또는 마지막 관측값 불일치")
     for market, rows in data["watchlist"].items():
         if len(rows) != len({s["ticker"] for s in rows}):
             raise ValueError(f"{market} 관심 종목 중복")
+    verify_stock_files(folder, data)
     if not data.get("replay", {}).get("counts"):
         raise ValueError("주간 후처리 결과 누락")
     print(f"갱신 검사 통과 · 주간 이력 {len(data['weeklyAudit'])}주 · 차트 {len(history)}개")

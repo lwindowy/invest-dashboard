@@ -83,6 +83,30 @@ class RefreshChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "차트"):
                 check.verify_output(folder, snapshot())
 
+    def test_export_files_must_match_generation_symbol_and_price(self):
+        data = snapshot()
+        stamp = data["generated_at"]
+        data["stocks"]["TEST"] = {"price": 100, "asof": "2026-12-16"}
+        stock = {"ticker": "TEST", "about": {"generated_at": stamp}, "price": dict(data["stocks"]["TEST"])}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder/"ai").mkdir()
+            def put(name, obj):
+                (folder/name).write_text(json.dumps(obj))
+            put("brief.json", {"generated_at": stamp})
+            put("ai/index.json", {"stocks":[{"ticker":"TEST"}], "generated_at":stamp})
+            with self.assertRaisesRegex(ValueError, "누락"):
+                check.verify_stock_files(folder, data)
+            for change in (dict(ticker="OTHER"), dict(about={}), dict(price={}), dict(price={"price":101, "asof":"2026-12-16"})):
+                put("ai/TEST.json", {**stock, **change})
+                with self.assertRaisesRegex(ValueError, "불일치"):
+                    check.verify_stock_files(folder, data)
+            put("ai/TEST.json", stock)
+            check.verify_stock_files(folder, data)
+            put("ai/index.json", {"stocks":[], "generated_at":stamp})
+            with self.assertRaisesRegex(ValueError, "목록 불일치"):
+                check.verify_stock_files(folder, data)
+
     @patch("sp500map.prices", return_value={})
     @patch("sp500map.universe", return_value={"rows": [{"t": "TEST"}]})
     def test_market_outage_preserves_map_and_industry(self, *_):

@@ -1,4 +1,4 @@
-/* 화면은 data/dashboard.json 만 읽어 그린다.
+/* 대시보드를 먼저 읽고 현재 화면의 차트·재무·지도·스크리너 파일을 필요할 때 불러온다.
    탭과 섹션 배치는 config/dashboard.json 의 tabs 를 따르며 기회 발굴은 화면에서 추가한다.
    공통 부품: 숫자 카드(numCard), 추이 그래프(sparkline), 표(watchlist), 신호등(pill) */
 (function () {
@@ -814,6 +814,37 @@
   ];
   function aiUrl(t) { return 'data/ai/' + t.replace(/[^A-Za-z0-9.-]/g, '_') + '.json'; }
   function aiAbsUrl(t) { return 'https://' + DATA.site.repo.split('/')[0] + '.github.io/' + DATA.site.repo.split('/')[1] + '/' + aiUrl(t); }
+  async function readData(path) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
+    try {
+      const response = await fetch(path + '?t=' + Date.now(), {cache:'no-store',signal:controller.signal});
+      if (!response.ok) throw Error('HTTP ' + response.status);
+      return await response.json();
+    } catch (error) {
+      if (controller.signal.aborted) throw Error('45초 동안 응답이 없습니다');
+      throw error;
+    } finally { clearTimeout(timer); }
+  }
+
+  // 재무, 비교표, 가설, 시나리오가 같은 배포의 종목 파일을 한 번만 요청한다.
+  const stockRequests = new Map();
+  function stockFile(t) {
+    const snapshot = DATA, key = t + snapshot.generated_at;
+    if (AIF[key]) return Promise.resolve(AIF[key]);
+    if (stockRequests.has(key)) return stockRequests.get(key);
+    const request = readData(aiUrl(t)).then(j => {
+      if (snapshot !== DATA || j?.ticker !== t) throw Error('종목 또는 화면 변경');
+      if (Date.parse(j.about?.generated_at) !== Date.parse(snapshot.generated_at))
+        throw Error('주가와 재무 파일의 갱신 시각이 다릅니다. 새 자료를 확인하세요');
+      AIF[key] = j;
+      delete hypothesisFailures[key];
+      return j;
+    }).finally(() => stockRequests.delete(key));
+    stockRequests.set(key, request);
+    return request;
+  }
+
   function fillAi(j) {
     if (!$('fin') || $('fin').dataset.t !== j.ticker) return;
     if ($('fin') && $('fin').dataset.t === j.ticker) { $('fin').innerHTML = finBody(j); finScroll(); }
@@ -825,20 +856,15 @@
   function loadFin() {
     var holder = $('fin');
     if (!holder) return;
-    var t = holder.dataset.t, key = t + DATA.generated_at;
-    if (AIF[key]) { fillAi(AIF[key]); return; }
-    fetch(aiUrl(t) + '?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) {
-        if (j.ticker!==t) throw Error('종목 불일치');
-        if (key!==t+DATA.generated_at) return;
-        AIF[key] = j;
-        if (holder.isConnected) fillAi(j);
-      })
-      .catch(function (err) {
-        if (!holder.isConnected) return;
-        ['fin', 'quality', 'valhist', 'calc'].forEach(function (id) { if ($(id)) $(id).innerHTML = '<p class="empty">데이터를 불러오지 못했습니다 (' + esc(err.message) + ').</p>'; });
-      });
+    stockFile(holder.dataset.t).then(j => {
+      if (holder.isConnected) fillAi(j);
+    }).catch(err => {
+      if (!holder.isConnected) return;
+      for (const id of ['fin', 'quality', 'valhist', 'calc']) {
+        if ($(id)) $(id).innerHTML = '<p class="empty">데이터를 불러오지 못했습니다 (' + esc(err.message) +
+          '). <button type="button" class="btn small" data-retry-stock>다시 받기</button></p>';
+      }
+    });
   }
   // ───────── CSV 내보내기: 화면의 표를 엑셀·구글 시트에서 여는 파일로 받는다 ─────────
   // 파일 이름은 영어로(일부 브라우저가 한글 파일 이름을 'download'로 바꿈). 표를 그릴 때 CSVS[이름]에 원래 숫자(꾸밈 없는 값)를 넣어 두고, 버튼을 누르면 그때 파일을 만든다.
@@ -1011,18 +1037,14 @@
     const request = ++multiRequest;
     if (!picked) { holder.innerHTML = '<p class="empty">SEC 재무가 있는 미국 종목만 비교할 수 있습니다.</p>'; return; }
     mcSave(st);
-    Promise.all(picked.map(function (t) {
-      var key = t + DATA.generated_at;
-      if (AIF[key]) return AIF[key];
-      return fetch(aiUrl(t) + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (j) { if (j.ticker!==t) throw Error('종목 불일치'); if (DATA === snapshot) AIF[key] = j; return j; });
-    })).then(function (js) {
+    Promise.all(picked.map(stockFile)).then(function (js) {
       if (request !== multiRequest || !holder.isConnected || DATA !== snapshot) return;
       var files = {};
       picked.forEach(function (t, i) { files[t] = js[i]; });
       holder.innerHTML = mcBody(cur, picked, st, files);
     }).catch(function (err) {
-      if (request === multiRequest && holder.isConnected) holder.innerHTML = '<p class="empty">데이터를 불러오지 못했습니다 (' + esc(err.message) + ').</p>';
+      if (request === multiRequest && holder.isConnected) holder.innerHTML = '<p class="empty">데이터를 불러오지 못했습니다 (' + esc(err.message) +
+        '). <button type="button" class="btn small" data-retry-stock>다시 받기</button></p>';
     });
   }
   document.addEventListener('click', function (ev) {
@@ -1676,7 +1698,7 @@
     return fmt(v, k === 'peg' || k === 'beta' ? 2 : 1) + (m[2] === 'x' ? '배' : '');
   }
   SECTIONS.screener = function () {
-    return '<div id="scr">' + (SCR ? scrBody() : '<section class="card"><p class="empty">' + (scrErr ? '스크리너 표를 불러오지 못했습니다 (' + esc(scrErr) + ').' : '불러오는 중입니다…') + '</p></section>') + '</div>';
+    return '<div id="scr">' + (SCR ? scrBody() : '<section class="card"><p class="empty">' + (scrErr ? '스크리너 표를 불러오지 못했습니다 (' + esc(scrErr) + '). <button type="button" class="btn small" data-retry-scr>다시 받기</button>' : '불러오는 중입니다…') + '</p></section>') + '</div>';
   };
   // ───────── S&P 500 지도 (산업 탭, AI 아님): 업종 → 세부 업종 → 종목, 넓이 = 시가총액, 색 = 등락률 ─────────
   var SMAP = null, smapErr = null, smapLoading = false;
@@ -1764,9 +1786,7 @@
   async function loadRows(name, accept, fail, done) {
     const snapshot = DATA;
     try {
-      const response = await fetch('data/' + name + '.json?t=' + Date.now(), {cache:'no-store'});
-      if (!response.ok) throw Error('HTTP ' + response.status);
-      const data = await response.json();
+      const data = await readData('data/' + name + '.json');
       if (DATA !== snapshot) return;
       if (!Array.isArray(data?.rows) || !data.rows.length) throw Error('표 자료 없음');
       accept(data);
@@ -1792,7 +1812,7 @@
     }, error => {
       SMAP = null;
       smapErr = error.message;
-      if ($('smap')) $('smap').innerHTML = '<h2>S&amp;P 500 지도</h2><p class="empty">지도를 불러오지 못했습니다 (' + esc(smapErr) + ').</p>';
+      if ($('smap')) $('smap').innerHTML = '<h2>S&amp;P 500 지도</h2><p class="empty">지도를 불러오지 못했습니다 (' + esc(smapErr) + '). <button type="button" class="btn small" data-scan-retry>다시 받기</button></p>';
     }, () => { smapLoading = false; drawScan(); });
   }
   document.addEventListener('click', function (ev) {
@@ -2058,7 +2078,7 @@
       dialog.addEventListener('close',function () { dialog.innerHTML=''; });
     }
     dialog.innerHTML='<div class="sc-head"><h2>'+esc(t)+' · 선반영 시나리오</h2><form method="dialog"><button class="btn small">닫기</button></form></div><div class="sc-main">재무 자료 확인 중…</div>'+estimateReview(s);
-    var main=dialog.querySelector('.sc-main'), key=t+DATA.generated_at;
+    var main=dialog.querySelector('.sc-main');
     dialog.showModal();
     function draw(j) {
       if (!main.isConnected) return;
@@ -2096,9 +2116,7 @@
       };
       update();
     }
-    if (AIF[key]) {draw(AIF[key]);return;}
-    fetch(aiUrl(t)+'?t='+Date.now(),{cache:'no-store'}).then(function (r) {if (!r.ok) throw Error();return r.json();})
-      .then(function (j) { if (j.ticker!==t || key!==t+DATA.generated_at) throw Error(); AIF[key]=j; draw(j); })
+    stockFile(t).then(draw)
       .catch(function () {main.textContent='재무 자료를 불러오지 못했습니다. 닫고 다시 열어 주세요.';});
   }
   document.addEventListener('click',function (ev) {
@@ -2207,14 +2225,7 @@
       var entry=hypothesisLog(t)[0], key=t+DATA.generated_at;
       if (!entry || AIF[key] || checkingHypotheses.has(key)) return;
       checkingHypotheses.add(key);
-      fetch(aiUrl(t)+'?t='+Date.now(),{cache:'no-store'}).then(function (r) {
-        if (!r.ok) throw Error(); return r.json();
-      }).then(function (j) {
-        if (j.ticker!==t) throw Error();
-        if (key!==t+DATA.generated_at) return;
-        AIF[key]=j;
-        delete hypothesisFailures[key];
-      }).catch(function () { hypothesisFailures[key]=true; })
+      stockFile(t).catch(() => { hypothesisFailures[key]=true; })
         .finally(function () {
           checkingHypotheses.delete(key);
           if (key===t+DATA.generated_at) refreshHypotheses();
@@ -2320,12 +2331,8 @@
       return;
     }
     if (ctx.candidate) {showData(null);return;}
-    if (AIF[key]) {showData(AIF[key]);return;}
-    fetch(aiUrl(t)+'?t='+Date.now(),{cache:'no-store'}).then(function (r) {
-      if (!r.ok) throw Error(); return r.json();
-    }).then(function (j) {
-      if (j.ticker!==t || key!==t+DATA.generated_at) throw Error();
-      AIF[key]=j;delete hypothesisFailures[key];showData(j);refreshHypotheses();
+    stockFile(t).then(j => {
+      showData(j);refreshHypotheses();
     }).catch(function () {hypothesisFailures[key]=true;showData(null);refreshHypotheses();});
   }
   document.addEventListener('click',function (ev) {
@@ -3217,7 +3224,11 @@
     var b=ev.target.closest('[data-scan-view],[data-scan-theme],[data-scan-more],[data-scan-save],[data-scan-reset],[data-scan-retry]');
     if (!b) return;
     if (b.dataset.scanView) {switchScan(b.dataset.scanView);return;}
-    if (b.hasAttribute('data-scan-retry')) {smapErr=null;drawScan();loadMap();return;}
+    if (b.hasAttribute('data-scan-retry')) {
+      smapErr=null;
+      if ($('smap')) $('smap').innerHTML='<h2>S&amp;P 500 지도</h2><p class="empty">불러오는 중입니다…</p>';
+      drawScan();loadMap();return;
+    }
     if (b.hasAttribute('data-scan-more')) {scan.limit+=12;scanUpdate();return;}
     if (b.dataset.scanSave) {
       var t=b.dataset.scanSave, a=scanSaved(), adding=!a.includes(t);
@@ -3806,7 +3817,11 @@
     if (b.hasAttribute('data-flow')) explore.lane = Number(b.dataset.flow);
     else if (b.dataset.sectorKey) { explore.group = b.dataset.sectorKey; explore.lane = DATA.industry.groups[explore.group].rows.length === 1 ? 0 : -1; }
     else if (b.hasAttribute('data-lag')) explore.lag = !explore.lag;
-    else if (b.hasAttribute('data-retry-scr')) { scrErr = null; loadScr(); }
+    else if (b.hasAttribute('data-retry-scr')) {
+      scrErr = null;
+      if ($('scr')) $('scr').outerHTML = SECTIONS.screener();
+      loadScr();
+    }
     else Object.assign(explore, {years:1, rate:0, exit:0, order:0, lane:-1, period:0, risk:0, focus:0, lag:false});
     refreshOpportunities();
     if (b.hasAttribute('data-flow')) document.querySelector('[data-flow="' + explore.lane + '"]').focus({preventScroll:true});
@@ -4175,8 +4190,7 @@
   function loadHistory() {
     if (HIST && histAt === DATA.generated_at) return Promise.resolve(HIST);
     const snapshot = DATA;
-    return fetch('data/history.json?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    return readData('data/history.json')
       .then(function (h) {
         if (snapshot === DATA) { HIST = h; histAt = DATA.generated_at; }
         return h;
@@ -4507,8 +4521,9 @@
     var stale = Object.values(DATA.series || {}).filter(function (s) { return s.stale; }).length;
     var missing = Object.values(DATA.series || {}).filter(function (s) { return s.value == null; }).length;
     const expanded = $('notice').querySelector('details[open]');
-    if (refreshFailed) notes.push('새 자료를 확인하지 못해 마지막으로 읽은 화면을 유지합니다. 10분 후 다시 확인합니다.');
+
     $('notice').innerHTML = (pendingData ? '<p class="notice" role="status">새 자료가 도착했습니다. 화면을 바꾸거나 지금 적용하면 작성 중인 내용과 차트가 초기화됩니다. <button type="button" class="btn small" id="apply-update">지금 적용</button></p>' : '') +
+      (refreshFailed ? '<p class="notice" role="status">새 자료를 확인하지 못해 마지막으로 읽은 화면을 유지합니다. 10분 후 다시 확인합니다. <button type="button" class="btn small" data-retry-dashboard>지금 다시 받기</button></p>' : '') +
       notes.map(function (n) { return '<p class="notice" role="status">' + esc(n) + '</p>'; }).join('') +
       (issues.length ? '<details class="notice"'+(expanded?' open':'')+'><summary>수집 오류 '+issues.length+'건 · 지표 중 이전 값 '+stale+'개 · 값 없음 '+missing+'개</summary>'+
         '<p>갱신하지 못한 항목은 마지막 기준일을 확인하세요.</p><p>'+esc([...new Set(issues)].join(' · '))+'</p></details>' : '');
@@ -4543,9 +4558,20 @@
   });
   $('notice').addEventListener('click', event => {
     if (event.target.id === 'apply-update' && pendingData) applyDashboard(pendingData);
+    if (event.target.closest('[data-retry-dashboard]')) load();
   });
   $('view').addEventListener('click', function (e) {
+    if (e.target.closest('[data-retry-dashboard]')) {
+      e.target.disabled = true;
+      load().finally(() => { e.target.disabled = false; });
+      return;
+    }
     if (!DATA) return;
+    if (e.target.closest('[data-retry-stock]')) {
+      document.querySelectorAll('[data-retry-stock]').forEach(b => { b.disabled = true; });
+      loadFin(); loadMulti(); load();
+      return;
+    }
     var b = e.target.closest('[data-market]');
     if (b) { state.market = b.dataset.market; store.set('market', state.market); renderView(); return; }
     var hp = e.target.closest('[data-help]');
@@ -4633,8 +4659,7 @@
     }
   }
   function load() {
-    return fetch('data/dashboard.json?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    return readData('data/dashboard.json')
       .then(function (d) {
         const timestamp = Date.parse(d?.generated_at);
         if (!Number.isFinite(timestamp) || !d.site?.title || !d.tabs?.length || !d.series || !d.stocks ||
@@ -4662,7 +4687,7 @@
       .catch(function (err) {
         if (DATA) { refreshFailed = true; renderChrome(); return; }
         $('updated').textContent = '데이터를 불러오지 못했습니다.';
-        $('view').innerHTML = '<section class="card"><h2>데이터를 불러오지 못했습니다</h2><p class="empty">data/dashboard.json 을 읽을 수 없습니다 (' + esc(err.message) + '). 자동 갱신이 한 번 이상 성공했는지 GitHub Actions 기록을 확인하세요.</p></section>';
+        $('view').innerHTML = '<section class="card"><h2>데이터를 불러오지 못했습니다</h2><p class="empty">data/dashboard.json 을 읽을 수 없습니다 (' + esc(err.message) + '). 자동 갱신이 한 번 이상 성공했는지 GitHub Actions 기록을 확인하세요.</p><button type="button" class="btn" data-retry-dashboard>다시 받기</button></section>';
       });
   }
   renderButtons();
