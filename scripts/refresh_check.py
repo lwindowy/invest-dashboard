@@ -12,9 +12,12 @@ def load_dashboard(path):
     if not isinstance(obj, dict) or not isinstance(obj.get("generated_at"), str):
         raise ValueError(f"{path.name} 갱신 시각 없음")
     dt.datetime.fromisoformat(obj["generated_at"])
-    for name in ("series", "stocks", "watchlist"):
+    for name in ("series", "watchlist"):
         if not isinstance(obj.get(name), dict) or not obj[name]:
             raise ValueError(f"{path.name} {name} 자료 없음")
+    empty_watch = all(obj["watchlist"].get(market) == [] for market in ("us", "kr"))
+    if not isinstance(obj.get("stocks"), dict) or bool(obj["stocks"]) == empty_watch:
+        raise ValueError(f"{path.name} 관심 목록과 종목 상세 자료 확인 필요")
     if not isinstance(obj.get("valuation", {}).get("history"), dict):
         raise ValueError(f"{path.name} 포워드 PER 이력 확인 필요")
     if not isinstance(obj.get("weeklyAudit", {}), dict):

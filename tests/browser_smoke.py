@@ -241,6 +241,16 @@ class Snapshot:
         assert self.count[key] == 3 and not loc("[data-retry-stock]").count()
         self.check()
 
+    def empty_watchlist(self):
+        self.override["dashboard"] = {**self.data, "stocks": {}}
+        self.visit("stocks", "[data-retry-dashboard]")
+        self.override["dashboard"]["watchlist"] = {"us": [], "kr": []}
+        self.page.locator("[data-retry-dashboard]").click()
+        self.page.locator("[data-add]").wait_for()
+        assert self.page.get_by_text("등록한 종목이 없습니다.", exact=False).count() == 2
+        self.check()
+        self.visit("home", ".week-grid")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -263,6 +273,9 @@ def main():
             recovery = Snapshot(browser, args.data, width)
             recovery.recovery(args.ticker)
             recovery.page.context.close()
+            empty = Snapshot(browser, args.data, width)
+            empty.empty_watchlist()
+            empty.page.context.close()
             print(f"{width}px · 전체 탭, {len(smoke.data['stocks'])}종목, 개인 기록, 탐색, 복구 통과", flush=True)
         browser.close()
 

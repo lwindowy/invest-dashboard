@@ -1614,9 +1614,15 @@
           '<span>' + money(f.market_cap, s.currency) + '</span></div>';
       }).join('');
       html += '<section class="card" aria-label="' + m[1] + ' 종목"><div class="card-head"><h2>' + m[1] + '</h2>' +
-        (m[0] === 'us' ? '<button type="button" class="btn" data-act="edit" aria-pressed="' + state.edit + '">' + (state.edit ? '편집 끝내기' : '목록 편집') + '</button>' : '') + '</div>' +
-        '<div class="scroll-x"><div class="table">' + (state.edit ? '' : '<div class="tr th"><span>종목</span><span>현재가</span><span>등락률</span><span>RSI(14)' + q('rsi') + '</span><span>52주 고점 대비' + q('from_high') + '</span><span>시가총액</span></div>') +
-        (rows || '<p class="empty">표시할 종목이 없습니다. 목록 편집에서 숨긴 종목을 다시 보이게 할 수 있습니다.</p>') + '</div></div></section>';
+        (m[0] === (DATA.watchlist.us.length ? 'us' : 'kr') && DATA.watchlist[m[0]].length ? '<button type="button" class="btn" data-act="edit" aria-pressed="' + state.edit + '">' + (state.edit ? '편집 끝내기' : '목록 편집') + '</button>' : '') + '</div>';
+      if (!rows) {
+        var hint = DATA.watchlist[m[0]].length ? '목록 편집에서 숨긴 종목을 다시 보이게 할 수 있습니다.' :
+          '등록한 종목이 없습니다. 위에서 ' + (m[0] === 'us' ? '미국 티커' : '한국 종목코드 6자리') + '를 입력하세요.';
+        html += '<p class="empty">' + hint + '</p></section>';
+        return;
+      }
+      html += '<div class="scroll-x"><div class="table">' + (state.edit ? '' : '<div class="tr th"><span>종목</span><span>현재가</span><span>등락률</span><span>RSI(14)' + q('rsi') + '</span><span>52주 고점 대비' + q('from_high') + '</span><span>시가총액</span></div>') +
+        rows + '</div></div></section>';
     });
     return html + '<p class="src">종목 이름을 누르면 종목 한 장 요약이 열립니다. 숨기기·순서·즐겨찾기는 이 브라우저에만 저장됩니다. 숨기기는 화면에서만 가리고, 삭제 요청은 수집 대상에서 완전히 뺍니다.</p>';
   }
@@ -4688,9 +4694,10 @@
       .then(function (d) {
         const timestamp = Date.parse(d?.generated_at);
         if (!Number.isFinite(timestamp) || !d.site?.title || !d.tabs?.length || !d.series || !d.stocks ||
-            !Object.keys(d.series).length || !Object.keys(d.stocks).length ||
+            !Object.keys(d.series).length || typeof d.stocks !== 'object' || Array.isArray(d.stocks) ||
             (d.errors != null && !Array.isArray(d.errors)) ||
             !Array.isArray(d.watchlist?.us) || !Array.isArray(d.watchlist?.kr) ||
+            Boolean(Object.keys(d.stocks).length) !== Boolean(d.watchlist.us.length + d.watchlist.kr.length) ||
             !d.tabs.every(tab => tab?.id && (!tab.sections || Array.isArray(tab.sections)))) throw Error('대시보드 형식 확인 필요');
         if (DATA && timestamp < Date.parse((pendingData || DATA).generated_at)) return;
         refreshFailed = false;

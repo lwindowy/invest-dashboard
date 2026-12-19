@@ -33,6 +33,18 @@ class RefreshChecks(unittest.TestCase):
             path.write_text(json.dumps(snapshot()))
             self.assertEqual(check.load_dashboard(path), snapshot())
 
+    def test_only_an_explicitly_empty_watchlist_can_have_no_stock_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"prev.json"
+            empty = dict(snapshot(), watchlist={"us": [], "kr": []}, stocks={})
+            path.write_text(json.dumps(empty))
+            self.assertEqual(check.load_dashboard(path), empty)
+            for change in (dict(stocks=None), dict(stocks=[]), dict(stocks=snapshot()["stocks"]),
+                           dict(watchlist={"us": []}), dict(watchlist=snapshot()["watchlist"])):
+                path.write_text(json.dumps({**empty, **change}))
+                with self.assertRaisesRegex(ValueError, "관심 목록"):
+                    check.load_dashboard(path)
+
     def test_no_overwrite_of_first_picks_or_per(self):
         old = snapshot()
         new = deepcopy(old)
