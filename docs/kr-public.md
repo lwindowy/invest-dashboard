@@ -10,3 +10,12 @@
 - 표시하는 등락 폭은 조회 기간 내 직전의 다른 금리 대비다. 이전 값이 없으면 등락 폭을 비운다. 수집일과 관측일을 구분하며 API가 오래됐거나 날짜가 중복되거나 최신 관측이 7일을 넘기면 이전 값으로 표시한다. 7일은 운영상 정한 점검 기준이다.
 - 기존 ECOS 값이 수동 입력보다 최근이면 장애 시 해당 금리와 끝점이 일치하는 이전 차트를 사용한다. 그 외에는 config/manual.json의 입력값과 날짜가 남는다. 키를 넣지 않은 상태에서는 자동으로 새 값을 만들어 내지 않는다.
 - 형식은 [ECOS 응답 예시](https://github.com/muffin-lab-it/muffin/blob/2a4b595bc036cd7cca16f8972f63dd3aba0ba9e2/src/tools/rate/fixture.json)로 대조했다. [2026-01-01~12-02 일별 보관본](https://github.com/kwjgl/finance-book/blob/e11d1fbb2c4a98493c3ceee9e16f7486554eccf6/book/data/ecos_722Y001_0101000_D.csv) 336행을 응답 형식에 맞춰 차트와 기간 전환을 시험했다. 이 값을 운영 설정에 복사하지 않았다. 실시간 API 호출은 미검증이다.
+
+## 삼성전자와 SK하이닉스 공시
+
+[OpenDART](https://opendart.fss.or.kr/)의 `DART_API_KEY`가 있고 해당 관심 종목이 있을 때만 조회한다. 삼성전자 보통주(005930, 00126380), SK하이닉스(000660, 00164779)의 유가증권시장 공시로 한정한다. 새 종목은 코드 이력을 별도로 확인해야 한다.
+
+- 한국 시간으로 6시간 이내의 성공한 목록을 재사용한다. 법인당 정기공시 A 730일, 주요사항보고서 B 30일을 각각 `list.json`으로 조회한다. 정정 공시도 받으며 정기공시는 최근 8건을 표시한다. 100건을 넘는 목록은 일부만 보여 주지 않는다. 013은 해당 기간에 자료 없음, 그 외 실패는 확인 대기로 표시한다. 정기공시 실패 시 직전 목록이 있으면 이전 시점을 표시한다.
+- 가장 최근 12월 결산 사업보고서를 골라 `fnlttSinglAcnt.json`의 11011을 조회한다. 정정으로 접수번호가 바뀌면 다시 받는다. 한 보고서의 당기·전기·전전기 연결 손익만 사용한다. 접수번호·법인·종목·통화·기간이 다르거나 같은 항목의 금액이 충돌하면 재무 표를 비운다. 표는 억원 반올림, CSV는 원 단위다. 이 표는 SEC 재무 점수·주간 선정·AI 파일에 합치지 않는다.
+- 금융감독원 원문과 공시 시각, 이용 약관, KRX 수정주가·거래정지·주식 변동 및 폐지 대가는 별도 확인이 필요하다. 접수번호 앞의 날짜를 공개일로 쓰지 않는다. 수집 단계에서는 조회일까지만 허용한다.
+- 공개 보관본 [삼성전자 공시](https://github.com/GangMo03/DArt-B_Finance_Team/blob/6c507e5195880ce77c083ccd6648a4dece588375/eval/classification_review/collection_data/raw/filings/00126380_20230101_20261031.json) 4,066건, [SK하이닉스 공시](https://github.com/GangMo03/DArt-B_Finance_Team/blob/6c507e5195880ce77c083ccd6648a4dece588375/eval/classification_review/collection_data/raw/filings/00164779_20230101_20261031.json) 1,309건을 검사했다. 2023-01-01부터 2026-10-31까지 접수번호 앞 날짜가 접수일보다 이른 경우는 각각 26건, 1건이다. 2025-12-20 기준으로 목록을 자르고 [삼성전자](https://github.com/JiHoonPark96/practice/blob/2363c2cc2b1487e7a7c9d30d2683f58d690dd795/data/cache/fnlttSinglAcnt.json__bsns_year-2024__corp_code-00126380__reprt_code-11011.json) 및 [SK하이닉스](https://github.com/JiHoonPark96/practice/blob/2363c2cc2b1487e7a7c9d30d2683f58d690dd795/data/cache/fnlttSinglAcnt.json__bsns_year-2024__corp_code-00164779__reprt_code-11011.json)의 2024년 연결 손익 응답과 접수번호를 맞췄다. 2026-10-31 기준 목록과 2024년 재무를 조합했을 때는 표가 비었다. 실제 API 키로 실시간 조회한 결과는 아니다.

@@ -13,6 +13,10 @@ RATE = "kr_base_rate"
 ECOS = "한국은행 ECOS"
 ECOS_URL = "https://ecos.bok.or.kr/api/StatisticSearch"
 KST = dt.timezone(dt.timedelta(hours=9))
+DART = "https://opendart.fss.or.kr/api"
+CORPS = {"005930.KS": "00126380", "000660.KS": "00164779"}
+ACCOUNTS = {"매출액": "sales", "영업이익": "operating", "영업이익(손실)": "operating",
+            "당기순이익": "net", "당기순이익(손실)": "net"}
 
 
 def get_json(url, params=None):
@@ -105,6 +109,142 @@ def update_rate(data, history, previous, old_history, today, key, get=get_json):
     history[RATE] = chart
 
 
+def dart_date(value):
+    if not re.fullmatch("[0-9]{8}", value):
+        raise ValueError("DART date")
+    return dt.datetime.strptime(value, "%Y%m%d").date()
+
+
+def filings(payload, ticker, start, today):
+    if payload["status"] == "013":
+        return []
+    rows = payload.get("list") or []
+    if payload["status"] != "000" or not rows or len(rows) != int(payload["total_count"]):
+        raise ValueError("DART status or incomplete page")
+    result = {}
+    for row in rows:
+        receipt = row["rcept_no"]
+        date = dart_date(row["rcept_dt"])
+        title = row["report_nm"].strip()
+        # An identifier can predate the public filing. Never use it as the event date.
+        if (row["corp_code"] != CORPS[ticker] or row["stock_code"] != ticker[:6] or
+                row["corp_cls"] != "Y" or not re.fullmatch("[0-9]{14}", receipt) or
+                dart_date(receipt[:8]) > date or not start <= date <= today or
+                not title or receipt in result):
+            raise ValueError("DART filing")
+        result[receipt] = dict(date=str(date), receipt=receipt, title=title)
+    return sorted(result.values(), key=lambda r: (r["date"], r["receipt"]), reverse=True)
+
+
+def latest_annual(periodic, today):
+    reports = []
+    for row in periodic:
+        match = re.fullmatch(r"(?:\[[^]]+\]\s*)*사업보고서\s*\(([0-9]{4})\.12\)", row["title"])
+        if match:
+            year = int(match[1])
+            if year >= dt.date.fromisoformat(row["date"]).year:
+                raise ValueError("DART fiscal year")
+            reports.append(dict(row, year=year))
+    # An amendment to an older year cannot replace a more recent fiscal year.
+    if not reports or max(r["year"] for r in reports) < today.year - 2:
+        raise ValueError("DART missing annual filing")
+    return max(reports, key=lambda r: (r["year"], r["date"], r["receipt"]))
+
+
+def statements(payload, ticker, report):
+    if payload["status"] != "000":
+        raise ValueError("DART annual status")
+    table = [dict(year=report["year"] - i) for i in range(3)]
+    for row in payload["list"]:
+        if row["fs_div"] != "CFS" or row["sj_div"] not in ("IS", "CIS"):
+            continue
+        field = ACCOUNTS.get(row["account_nm"].replace(" ", ""))
+        if not field:
+            continue
+        if (row["corp_code"] != CORPS[ticker] or row["stock_code"] != ticker[:6] or
+                row["bsns_year"] != str(report["year"]) or row["reprt_code"] != "11011" or
+                row["rcept_no"] != report["receipt"] or row["currency"] != "KRW"):
+            raise ValueError("DART filing mismatch")
+        for target, prefix in zip(table, ("thstrm", "frmtrm", "bfefrmtrm")):
+            year = target["year"]
+            period = row[prefix + "_dt"].replace(" ", "")
+            amount = row[prefix + "_amount"].strip()
+            if (period != f"{year}.01.01~{year}.12.31" or
+                    not re.fullmatch(r"-?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)", amount)):
+                raise ValueError("DART period or amount")
+            value = int(amount.replace(",", ""))
+            if abs(value) > 2**53 - 1 or target.setdefault(field, value) != value:
+                raise ValueError("DART conflicting amount")
+    if any(not {"sales", "operating", "net"} <= r.keys() for r in table):
+        raise ValueError("DART incomplete income statement")
+    return dict(report, rows=table)
+
+
+def fetch_dart(key, ticker, instant, old, get):
+    today = instant.date()
+    args = dict(crtfc_key=key, corp_code=CORPS[ticker])
+
+    def listing(category, days):
+        start = today - dt.timedelta(days=days - 1)
+        params = dict(args, bgn_de=start.strftime("%Y%m%d"), end_de=today.strftime("%Y%m%d"),
+                      last_reprt_at="N", pblntf_ty=category, page_no=1, page_count=100,
+                      sort="date", sort_mth="desc")
+        return filings(get(DART + "/list.json", params), ticker, start, today)
+
+    periodic = listing("A", 730)
+    report = latest_annual(periodic, today)
+    if old.get("periodic") and periodic[0]["date"] < old["periodic"][0]["date"]:
+        raise ValueError("DART older listing")
+    info = dict(checked=instant.isoformat(timespec="minutes"), periodic=periodic[:8])
+    try:
+        info["material"] = listing("B", 30)
+    except Exception:
+        info["material"] = None
+    annual = old.get("annual") or {}
+    if annual.get("receipt") == report["receipt"] and annual.get("year") == report["year"]:
+        info["annual"] = annual
+    else:
+        try:
+            params = dict(args, bsns_year=str(report["year"]), reprt_code="11011")
+            info["annual"] = statements(get(DART + "/fnlttSinglAcnt.json", params), ticker, report)
+        except Exception:
+            info["annual"] = None
+    return info
+
+
+def update_dart(data, previous, instant, key, get=get_json):
+    instant = instant.astimezone(KST)
+    for stock in data.get("watchlist", {}).get("kr", []):
+        ticker = stock["ticker"]
+        if ticker not in CORPS:
+            continue
+        old = previous.get("dart", {}).get(ticker, {})
+        if not key and not old:
+            continue
+        target = data.setdefault("dart", {})
+        if old and key and not old.get("stale"):
+            try:
+                elapsed = instant - dt.datetime.fromisoformat(old["checked"])
+                if dt.timedelta() <= elapsed < dt.timedelta(hours=6):
+                    target[ticker] = old
+                    continue
+            except (KeyError, TypeError, ValueError):
+                pass
+        try:
+            if not key or not re.fullmatch("[A-Za-z0-9_-]+", key):
+                raise ValueError()
+            info = fetch_dart(key, ticker, instant, old, get)
+            target[ticker] = info
+            if info["material"] is not None and info["annual"]:
+                continue
+            message = "공시 일부 또는 연결재무 확인 대기"
+        except Exception:
+            target[ticker] = dict(old, stale=True) if old else dict(stale=True)
+            message = "정기공시 갱신 실패"
+        if key:
+            data["errors"].append(dict(where="DART " + ticker, message=message))
+
+
 def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -126,9 +266,10 @@ def process(folder, temp):
             old_history = read(temp / "history.json")
         except (OSError, ValueError):
             pass
-    today = dt.datetime.fromisoformat(data["generated_at"]).astimezone(KST).date()
+    instant = dt.datetime.fromisoformat(data["generated_at"]).astimezone(KST)
     update_rate(data, history, previous, old_history if isinstance(old_history, dict) else {},
-                today, os.environ.get("ECOS_API_KEY"))
+                instant.date(), os.environ.get("ECOS_API_KEY"))
+    update_dart(data, previous, instant, os.environ.get("DART_API_KEY"))
     write(folder / "history.json", history)
     write(path, data)
 

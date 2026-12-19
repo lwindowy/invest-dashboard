@@ -24,13 +24,16 @@ const KrDisclosure = (() => {
     const f = input?.dart, rows = input?.krx;
     if (!validDate(through) || typeof f?.rcept_dt !== 'string' || typeof f.rcept_no !== 'string' ||
         !/^\d{8}$/.test(f?.rcept_dt) ||
-        !/^\d{14}$/.test(f?.rcept_no) || !f.rcept_no.startsWith(f.rcept_dt) ||
+        !/^\d{14}$/.test(f?.rcept_no) ||
         typeof f.report_nm !== 'string' || !f.report_nm.trim()) {
       return {error:'DART 접수일, 접수번호와 보고서명을 확인하세요.'};
     }
     const date = f.rcept_dt.replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3');
-    if (!validDate(date) || date > through) return {error:'접수일이 잘못됐거나 확인 기준일 이후입니다.'};
-    if (f.stock_code !== '005930' || f.corp_cls !== 'Y' || typeof f.corp_code !== 'string' || !/^\d{8}$/.test(f.corp_code)) {
+    const prefix = f.rcept_no.slice(0,8).replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3');
+    if (!validDate(date) || !validDate(prefix) || prefix > date || date > through) {
+      return {error:'접수일 또는 접수번호가 잘못됐거나 확인 기준일 이후입니다.'};
+    }
+    if (f.stock_code !== '005930' || f.corp_cls !== 'Y' || f.corp_code !== '00126380') {
       return {error:'삼성전자 보통주 005930의 유가증권시장 공시인지 확인하세요.'};
     }
     if (!Array.isArray(rows)) return {error:'KRX 일별 자료가 필요합니다.'};

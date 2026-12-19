@@ -984,3 +984,30 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
   .br-item .br-row > :nth-child(5)::before { content:"1개월"; }
 }
 button.cchip { cursor:pointer; background:var(--bg); }
+
+/* 국내 정기공시와 연결 손익 */
+.dart-grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr)); }
+.dart-grid article { border:1px solid var(--line); border-radius:10px; padding:14px; min-width:0; }
+.dart-grid .card-head { flex-wrap:wrap; gap:6px; align-items:center; margin:0; }
+.dart-grid h3,.dart-grid h4 { font-size:16px; margin:0; }
+.dart-grid h4 { margin-top:14px; font-size:14px; }
+.dart-grid a { color:var(--blue); text-decoration:none; overflow-wrap:anywhere; }
+.dart-grid a:hover { text-decoration:underline; }
+.dart-grid ul { padding:0; list-style:none; font-size:14px; margin:6px 0; }
+.dart-grid li { display:flex; gap:8px; padding:3px 0; line-height:1.5; }
+.dart-grid time,.dart-grid small { color:var(--sub); font-size:12px; white-space:nowrap; font-weight:400; }
+.dart-grid small { white-space:normal; }
+.dart-grid time { margin-top:2px; }
+.dart-grid strong { color:var(--warn-ink); background:var(--warn-bg); }
+.dart-grid summary { font-size:13px; cursor:pointer; color:var(--sub); }
+.dart-grid table { width:100%; font-size:14px; text-align:right; margin:8px 0; min-width:0; border-collapse:collapse; }
+.dart-grid td,.dart-grid th { padding:8px 3px; border-block:1px solid var(--line); text-align:right; }
+.dart-grid th:first-child { text-align:left; }
+.dart-grid thead { background:var(--bg); }
+.dart-grid .src { margin:6px 0 14px; }
+.kr-check select { min-width:0; max-width:100%; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:6px; padding:7px; }
+@media(max-width:440px) {
+  .dart-grid article { padding:10px; }
+  .dart-grid table { font-size:clamp(11px,3.4vw,14px); }
+  .dart-grid th,.dart-grid td { padding:6px 2px; }
+}

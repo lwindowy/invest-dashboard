@@ -4,7 +4,7 @@ const {reference,check}=require('../site/kr-disclosure.js');
 const through='2025-01-08';
 function example(){
   const dart={rcept_no:'20250103000001',rcept_dt:'20250103',report_nm:'테스트 보고서',
-    corp_code:'00000001',stock_code:'005930',corp_cls:'Y'};
+    corp_code:'00126380',stock_code:'005930',corp_cls:'Y'};
   const krx=['traded','closed','closed','suspended','traded','traded'].map((status,i)=>({
     date:'2025-01-0'+(3+i),status,code:dart.stock_code,market:'KOSPI',
     corp_code:dart.corp_code,close:status==='traded'?100+i:null}));
@@ -47,6 +47,17 @@ test('correction uses its own date',()=>{
   const d=example();
   Object.assign(d.dart,{report_nm:'[정정] 테스트 보고서',rcept_dt:'20250107',rcept_no:'20250107000001'});
   assert.equal(check(d,through).date,'2025-01-08');
+});
+test('use the public date when the receipt number was assigned earlier',()=>{
+  const d=example();
+  d.dart.rcept_no='20250102000001';
+  assert.equal(check(d,through).filed,'2025-01-03');
+  d.dart.rcept_no='20241301000001';
+  assert.ok(check(d,through).error);
+  d.dart.rcept_no='20250102000001';
+  d.dart.corp_code='00164779';
+  for (const r of d.krx) r.corp_code=d.dart.corp_code;
+  assert.ok(check(d,through).error);
 });
 test('reject invalid date and different security',()=>{
   for(const fields of [{rcept_dt:'20250230',rcept_no:'20250230000001'},{stock_code:'005935'},{corp_cls:'K'}]){

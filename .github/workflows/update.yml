@@ -103,9 +103,10 @@ jobs:
           if [ "$ALLOW_EMPTY_HISTORY" = "true" ]; then args=(); fi
           python scripts/fetch_data.py "${args[@]}"
 
-      - name: 한국은행 기준금리 보완
+      - name: 한국은행 기준금리와 국내 공시 보완
         env:
           ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
         run: python -I scripts/kr_public.py
 
       - name: 연차보고서에서 산업별 사업·경쟁·위험 근거 찾기

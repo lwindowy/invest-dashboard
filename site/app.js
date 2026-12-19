@@ -420,6 +420,7 @@
         '<div class="scroll-x"><div class="ctable wide ins-table"><div class="ctr ins th"><span>종목</span><span>공개시장 매수</span><span>공개시장 매도</span><span>클러스터 (진행 중)</span><span>가장 최근 거래</span></div>' + rows + '</div></div>' +
         '<p class="src">임원·이사·10% 이상 주주가 공개시장에서 사고판 것만 셉니다(주식 보상, 옵션 행사, 증여 제외). 계획 매도는 미리 정해 둔 일정(10b5-1)에 따른 매도입니다. 클러스터는 ' + (function () { var f = cs[Object.keys(cs)[0]]; return f ? clusterRule(f) : '30일 안에 3명 이상'; })() + '의 서로 다른 내부자가 같은 방향으로 거래한 묶음이고(매도는 계획 매도 제외, 기준은 대시보드가 정함), 마지막 거래가 그 기간 안에 있으면 진행 중입니다. 종목을 누르면 거래 내역이 나옵니다. 미국 상장 종목만 해당합니다. 출처: SEC · ' + md((DATA.sec || {}).fetched) + ' 수집</p></section>';
     },
+    dart: function () { return dartPanel(DATA, null, {box,esc,fmt,csvBtn}); },
     managers: function (sec) {
       var ms = (DATA.sec || {}).managers || [];
       if (!ms.length) return '<section class="card"><h2>' + esc(sec.label) + '</h2><p class="empty">데이터를 받지 못했습니다.</p></section>';
@@ -746,7 +747,7 @@
         '제목을 누르면 원문이 열립니다. 기사는 영어이고, 시간은 한국 시간입니다. 출처: ' + esc(nw.source) + ' · ' + md(nw.fetched) + ' ' + esc((nw.fetched || '').slice(11, 16)) + ' 수집' + (nw.stale ? ' (이전 값)' : '') + '. ' + aiStamp());
     }
     return head + '<div class="hyp-stock">'+hypothesisButton(s.ticker)+payoffButton(s.ticker)+businessButton(s.ticker)+researchButton(s.ticker)+'</div>' + profileBox(s) + thesisBox(s) + monthBox(s) + '<div id="qwarn"></div><div class="grid2">' + priceBox + tech + '</div>' + check + charts + multiBox +
-      '<div class="grid2">' + base + val + '</div>' + valHistBox + calcBox + qualityBox + finBox + debtBox + trend + earn + analyst + shortBox + newsBox + (sc ? '<div class="grid2">' + filingsBox + insiderBox + '</div>' : '');
+      '<div class="grid2">' + base + val + '</div>' + dartPanel(DATA, s.ticker, {box,esc,fmt,csvBtn}) + valHistBox + calcBox + qualityBox + finBox + debtBox + trend + earn + analyst + shortBox + newsBox + (sc ? '<div class="grid2">' + filingsBox + insiderBox + '</div>' : '');
   }
   // ───────── 장기 재무 (SEC) — 종목별 AI용 파일(data/ai/티커.json)을 읽어 그린다 ─────────
   var AIF = {};
@@ -1132,7 +1133,7 @@
   }
   function valHistBody(j) {
     var v = j.valuation_history;
-    if (!v) return '<p class="empty">' + (j.market === 'kr' ? '커버리지 밖: 한국 종목은 SEC 분기 재무가 없어 계산하지 않습니다(DART 미연결).' :
+    if (!v) return '<p class="empty">' + (j.market === 'kr' ? '커버리지 밖: 한국 종목은 SEC 분기 재무가 없어 계산하지 않습니다.' :
       '분기 재무 자료가 없어 계산하지 않습니다(외국 기업 서식 20-F는 연간만 있거나, 상장 직후일 수 있음).') + '</p>';
     var unit = function (m, x) { return x == null ? '–' : m.key === 'fcf_yield' ? fmt(x, 2) + '%' : fmt(x, 1) + '배'; };
     var cards = v.metrics.map(function (m) {
@@ -1159,7 +1160,7 @@
   }
   function qualityBody(j) {
     var q = j.quality;
-    if (!q) return '<p class="empty">' + (j.market === 'kr' ? '커버리지 밖: 한국 종목은 SEC 재무제표가 없어 계산하지 않습니다(DART 미연결).' : '연간 재무제표가 아직 없어 계산하지 않습니다(상장 1년 미만일 수 있음).') + '</p>';
+    if (!q) return '<p class="empty">' + (j.market === 'kr' ? '커버리지 밖: 한국 종목은 SEC 재무제표가 없어 계산하지 않습니다.' : '연간 재무제표가 아직 없어 계산하지 않습니다(상장 1년 미만일 수 있음).') + '</p>';
     var cur = (j.financials || {}).currency === 'USD' ? 'USD' : '';
     var rows = q.scores.map(function (sc) {
       var v = sc.value == null ? '–' : sc.name === 'Graham Number' ? '$' + fmt(sc.value, 2) : sc.name.indexOf('Sloan') === 0 ? fmt(sc.value, 1) + '%' : fmt(sc.value, sc.name.indexOf('Piotroski') === 0 ? 0 : 2);
@@ -1191,7 +1192,7 @@
     var link = '<div class="ai-link"><p><b>AI 분석용 파일</b> 이 종목의 장기 재무, 밸류에이션, 실적 보도자료 본문, 공시, 알림을 한 파일에 모았습니다. 주소를 Claude 앱에 붙여 넣고 분석을 요청하면 됩니다.</p>' +
       '<div class="links"><a class="btn link" href="' + esc(aiUrl(j.ticker)) + '" target="_blank" rel="noopener">파일 열기</a>' +
       '<button type="button" class="btn small" data-copy="' + esc(aiAbsUrl(j.ticker)) + '">주소 복사</button></div></div>';
-    if (!F) return '<p class="empty">' + (j.market === 'kr' ? '한국 종목은 SEC 자료가 없어 장기 재무가 없습니다. 금융감독원 DART의 API 키(무료)를 받으면 붙일 수 있습니다. AI용 파일에는 Yahoo의 최근 분기 실적만 들어 있습니다.'
+    if (!F) return '<p class="empty">' + (j.market === 'kr' ? '한국 종목의 AI용 재무 파일에는 Yahoo 분기 실적만 들어 있습니다. DART 연결 손익은 공시를 받은 뒤 별도 표로 표시합니다.'
       : 'SEC 장기 재무를 받지 못했습니다.') + '</p>' + link;
     var cur = F.currency === 'USD' ? 'USD' : F.currency, unitName = F.currency === 'USD' ? '달러' : F.currency;
     var src = view === 'annual' ? F.annual : view === 'ltm' ? F.ltm : F.quarterly;
@@ -3488,11 +3489,15 @@
   let sectorIndex=-1;
   function krDisclosurePanel() {
     const stock=DATA.stocks?.['005930.KS'], dates=stock?.chart?.dates;
+    const info=DATA.dart?.['005930.KS'];
+    const reports=info?.periodic?.length ? '<label>정기공시 접수일'+(info.stale?' · 이전 자료':'')+
+      '<select id="kr-report"><option value="">직접 입력</option>'+
+      info.periodic.map(r=>'<option value="'+esc(r.date)+'">'+esc(r.date)+' · '+esc(r.title)+'</option>').join('')+'</select></label>' : '';
     const range=dates?.length?esc(dates[0])+' ~ '+esc(dates[dates.length-1])+(stock.stale?' · 이전 값':''):'시세 없음';
     return '<details class="audit187" id="kr-disclosure"><summary>삼성전자 · 공시 이후 첫 거래일 확인</summary>'+
       '<p>접수 다음 날부터 첫 거래일의 종가를 찾습니다. 주간 선정과 적중률 계산에서는 제외합니다.</p>'+
       '<div class="kr-check"><section><b>저장된 시세로 날짜 살펴보기</b>'+
-      '<small>005930.KS · Yahoo Finance<br>'+range+'</small>'+
+      '<small>005930.KS · Yahoo Finance<br>'+range+'</small>'+reports+
       '<label>기준일 <input id="kr-date" type="date" max="'+kstToday()+'"></label>'+
       '<output id="kr-reference">날짜를 고르면 이후 차트에 기록된 첫 종가가 표시됩니다.</output>'+
       '<small>차트만으로는 휴장과 자료 누락을 구분할 수 없습니다.</small></section>'+
@@ -3509,9 +3514,12 @@
   }
   document.addEventListener('change',async e=>{
     const input=e.target;
-    if (input.id==='kr-date') {
-      const r=KrDisclosure.reference(DATA.stocks?.['005930.KS']?.chart,input.value,kstToday());
-      $('kr-reference').textContent=r.error || input.value+' 기준 → '+r.date+' · 참고 종가 '+fmt(r.price,0)+'원';
+    if (input.id==='kr-date' || input.id==='kr-report') {
+      if (input.id==='kr-report') $('kr-date').value=input.value;
+      else if ($('kr-report')) $('kr-report').value='';
+      const day=$('kr-date').value;
+      const r=KrDisclosure.reference(DATA.stocks?.['005930.KS']?.chart,day,kstToday());
+      $('kr-reference').textContent=r.error || day+' 기준 → '+r.date+' · 참고 종가 '+fmt(r.price,0)+'원';
     }
     if (input.id!=='kr-file') return;
     const out=$('kr-result'), file=input.files[0];
