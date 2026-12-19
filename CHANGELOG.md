@@ -1,5 +1,9 @@
 # 변경 기록
 
+## 2026-12-20 — 개발 인수인계 정리
+
+- [CODEX_HANDOFF.md](CODEX_HANDOFF.md)에 기회 발굴의 데이터 흐름과 검증 기준을 정리하고 작업 시작 시 읽는 절차와 마무리 갱신 규칙을 추가했습니다.
+
 ## 2026-12-12 — 산업 탭에서 런던 상장 KAP를 미국 종목으로 오인하던 문제 수정
 
 - NLR 보유 목록에서 종목 코드가 KAP이고 회사명에 Kazatomprom이 포함된 경우에만 미국 종목 후보에서 제외합니다. [운용사 보유 목록](https://www.vaneck.com/us/en/investments/uranium-nuclear-energy-etf-nlr/overview/)과 [런던거래소](https://www.londonstockexchange.com/en/quote/equity/KAP/nac-kazatomprom-jsc)에서 상장 시장을 확인했습니다.
