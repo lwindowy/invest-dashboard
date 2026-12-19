@@ -815,19 +815,10 @@
     CSVS[id] = { head: head, rows: rows, file: file };
     return '<button type="button" class="btn small csv-btn" data-csv="' + esc(id) + '" title="엑셀·구글 시트에서 열 수 있는 파일">CSV 받기</button>';
   }
-  function csvText(head, rows) {
-    var q = function (v) {
-      if (v == null || (typeof v === 'number' && !isFinite(v))) return '';
-      var t = typeof v === 'number' ? String(Math.round(v * 1e6) / 1e6) : String(v);
-      if (/^[=+\-@]/.test(t) && typeof v !== 'number') t = "'" + t;   // 엑셀이 글자를 수식으로 읽지 않게
-      return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
-    };
-    return '﻿' + [head].concat(rows).map(function (r) { return r.map(q).join(','); }).join('\r\n');   // BOM: 엑셀이 한글을 바로 읽게
-  }
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-csv]');
     if (!b || !CSVS[b.dataset.csv]) return;
-    var c = CSVS[b.dataset.csv], today = new Date().toISOString().slice(0, 10);
+    var c = CSVS[b.dataset.csv], today = kstToday();
     var url = URL.createObjectURL(new Blob([csvText(c.head, c.rows)], { type: 'text/csv;charset=utf-8' }));
     var a = document.createElement('a');
     a.href = url; a.download = (c.file + '_' + today + '.csv').replace(/[\\/:*?"<>|\s]+/g, '_');
@@ -844,8 +835,12 @@
   var MC_MAX = 5, MC = null;
   function mcState() {
     var st; try { st = JSON.parse(store.get('multicmp', '{}')); } catch (e) { st = {}; }
-    st.slots = st.slots || {}; st.metric = st.metric || 'price'; st.years = st.years || 3;
-    return st;
+    return {
+      slots:Object.fromEntries(Object.entries(st?.slots || {}).filter(([,v]) => Number.isInteger(v) && v >= 0 && v < MC_MAX)),
+      metric:MC_METRICS.some(m => m[0] === st?.metric) ? st.metric : 'price',
+      years:[1, 3, 5].includes(st?.years) ? st.years : 3,
+      init:st?.init === true
+    };
   }
   function mcSave(st) { store.set('multicmp', JSON.stringify(st)); }
   function mcPool() { return Object.keys((DATA.sec || {}).companies || {}).filter(function (t) { return DATA.stocks[t]; }); }
@@ -882,10 +877,12 @@
       if (!rows.length) { rows = F.annual || []; kind = 'y'; }
       pts = rows.map(function (r) { return [Date.parse(r.end), r[metric]]; });
     }
-    pts = pts.filter(function (p) { return p[1] != null && isFinite(p[1]) && p[0] >= from; });
+    pts = pts.filter(p => Number.isFinite(p[1]) && p[0] >= from && p[0] <= Date.now() &&
+      (metric !== 'price' || p[1] > 0)).sort((a,b) => a[0] - b[0]);
     return { pts: pts, kind: kind };
   }
   function mcNice(lo, hi) {
+    if (lo === hi) { const pad = Math.abs(lo) * 0.1 || 1; lo -= pad; hi += pad; }
     var span = hi - lo || Math.abs(hi) || 1, raw = span / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
     var step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
     return { lo: Math.floor(lo / step) * step, hi: Math.ceil(hi / step) * step, step: step };
@@ -897,13 +894,15 @@
     var from = Date.now() - st.years * 365.25 * 864e5;
     var lines = picked.map(function (t) { var r = mcSeries(files[t] || {}, met[0], from); return { t: t, slot: st.slots[t], name: DATA.stocks[t].name, pts: r.pts, kind: r.kind }; });
     var baseNote = '';
-    if (unit === 'idx') {   // 모든 종목에 값이 있는 첫 주를 100으로(늦게 상장한 종목이 있으면 그날부터)
-      var start = Math.max.apply(null, lines.filter(function (l) { return l.pts.length; }).map(function (l) { return l.pts[0][0]; }));
-      lines.forEach(function (l) {
-        l.pts = l.pts.filter(function (p) { return p[0] >= start; });
-        if (l.pts.length) { var b0 = l.pts[0][1]; l.pts = l.pts.map(function (p) { return [p[0], p[1] / b0 * 100]; }); }
+    if (unit === 'idx') {
+      const priced = lines.filter(l => l.pts.length);
+      const common = priced.length && StockCharts.align(priced.map(l => ({
+        dates:l.pts.map(p => new Date(p[0]).toISOString().slice(0,10)), close:l.pts.map(p => p[1])
+      })));
+      priced.forEach((l,i) => {
+        l.pts = common ? common.dates.map((d,j) => [Date.parse(d), common.values[i][j]]) : [];
       });
-      if (isFinite(start) && start > from + 30 * 864e5) baseNote = '<p class="hint">고른 종목 중 상장이 가장 늦은 종목에 맞춰 ' + new Date(start).toISOString().slice(0, 10) + '을 100으로 맞췄습니다.</p>';
+      if (common) baseNote = '<p class="hint">가격이 있는 종목의 공통 관측 주 '+common.dates.length+'개를 비교합니다. '+common.dates[0]+' 기준 100 · 마지막 주 '+common.dates.at(-1)+'</p>';
     }
     var pool = mcPool();
     var chips = '<div class="seg wrap mc-chips">' + pool.map(function (t) {
@@ -917,14 +916,17 @@
       return '<button type="button" class="btn small" data-mc-y="' + y + '" aria-pressed="' + (y === st.years) + '">' + y + '년</button>';
     }).join('') + '</div></div>';
     var has = lines.filter(function (l) { return l.pts.length; });
-    if (!has.length) { MC = null; return chips + tools + '<p class="empty">고른 종목에 이 지표 값이 없습니다.</p>'; }
+    if (!has.length) {
+      MC = null;
+      return chips + tools + '<p class="empty">'+(unit === 'idx'?'공통 가격이 있는 주가 두 번 이상 필요합니다.':'고른 종목에 이 지표 값이 없습니다.')+'</p>';
+    }
     var all = [].concat.apply([], has.map(function (l) { return l.pts.map(function (p) { return p[1]; }); }));
     var srt = all.slice().sort(function (a, b) { return a - b; }), pq = function (q) { return srt[Math.min(srt.length - 1, Math.floor(q * (srt.length - 1)))]; };
     var p5 = pq(0.05), p95 = pq(0.95), pad = (p95 - p5) * 0.5 || Math.abs(p95) * 0.5 || 1;
     var anchor = unit === 'idx' ? [100] : unit === 'pct' ? [0] : [];
     var lo = Math.min.apply(null, anchor.concat([Math.max(srt[0], p5 - pad)])), hi = Math.max.apply(null, anchor.concat([Math.min(srt[srt.length - 1], p95 + pad)]));
     var clipped = all.some(function (v) { return v < lo || v > hi; });
-    var ys = mcNice(lo, hi), x0 = Math.min.apply(null, has.map(function (l) { return l.pts[0][0]; })), x1 = Date.now();
+    var ys = mcNice(lo, hi), x0 = Math.min.apply(null, has.map(function (l) { return l.pts[0][0]; })), x1 = Math.max(x0 + 1, Date.now());
     var narrow = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;   // 휴대폰에서는 좁게 그려 글자를 키운다
     var W = narrow ? 380 : 720, H = narrow ? 260 : 300, L = narrow ? 46 : 56, R = 10, T = 14, B = 30;
     var X = function (ms) { return L + (ms - x0) / (x1 - x0) * (W - L - R); }, Y = function (v) { return T + (ys.hi - Math.max(ys.lo, Math.min(ys.hi, v))) / (ys.hi - ys.lo) * (H - T - B); };
@@ -957,7 +959,7 @@
     }).join('') + '</div>';
     var table = '<details class="mc-table"><summary>표로 보기</summary><div class="scroll-x"><div class="ctable"><div class="ctr th mc4"><span>종목</span><span>처음</span><span>마지막</span><span>변화</span></div>' + lines.map(function (l) {
       var a = l.pts[0], b = l.pts[l.pts.length - 1];
-      var chg = a && b ? (unit === 'idx' ? signed(b[1] - 100, 1, '%') : unit === 'pct' ? signed(b[1] - a[1], 1, '%p') : signed((b[1] / a[1] - 1) * 100, 1, '%')) : '–';
+      var chg = l.pts.length > 1 ? (unit === 'idx' ? signed(b[1] - 100, 1, '%') : unit === 'pct' ? signed(b[1] - a[1], 1, '%p') : a[1] > 0 ? signed((b[1] / a[1] - 1) * 100, 1, '%') : '–') : '–';
       return '<div class="ctr mc4"><span>' + esc(l.name) + '</span><span>' + (a ? mcFmt(a[1], unit) + ' <small>' + mcYm(a[0]) + '</small>' : '–') + '</span><span>' + (b ? mcFmt(b[1], unit) + ' <small>' + mcYm(b[0]) + '</small>' : '–') + '</span><span>' + chg + '</span></div>';
     }).join('') + '</div></div></details>';
     MC = { x0: x0, x1: x1, L: L, R: R, W: W, lines: has, unit: unit, X: X };
@@ -1639,7 +1641,16 @@
       '<p>대시보드에서 정한 비교 기준입니다. 부채 만기, 주가 수준, 임상 실패 등은 반영하지 않아 저위험도 큰 손실이 날 수 있습니다.</p></details>';
   }
   var scrP = { period: 0, risk: 0, f: [], sort: 'market_cap', desc: true, only: 'all' };
-  try { scrP = Object.assign(scrP, JSON.parse(store.get('scrPrefs', '{}'))); } catch (e) {}
+  try {
+    const pref = JSON.parse(store.get('scrPrefs', '{}'));
+    if (Number.isInteger(pref.period) && horizons[pref.period]) scrP.period = pref.period;
+    if (Number.isInteger(pref.risk) && riskNames[pref.risk]) scrP.risk = pref.risk;
+    if (sfMeta(pref.sort)) scrP.sort = pref.sort;
+    if (typeof pref.desc === 'boolean') scrP.desc = pref.desc;
+    if (['watch','ndx','all'].includes(pref.only)) scrP.only = pref.only;
+    if (Array.isArray(pref.f)) scrP.f = pref.f.filter(x => Array.isArray(x) && sfMeta(x[0]) &&
+      ['>=','<='].includes(x[1]) && Number.isFinite(x[2]));
+  } catch (e) {}
   function scrSave() { store.set('scrPrefs', JSON.stringify(scrP)); }
   function sfMeta(k) { return SF.filter(function (x) { return x[0] === k; })[0]; }
   var SF_RATIO = ['pe', 'fpe', 'ps', 'peg', 'ev_ebitda'];   // 배수는 분모가 적자면 뜻이 없어 값 없음으로 본다
