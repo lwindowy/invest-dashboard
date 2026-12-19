@@ -2068,7 +2068,17 @@
     ['sales','매출 성장률',1],['margin','영업이익률',1],['cash','FCF 마진',1],['shares','주식 수 증가율',-1]
   ];
   const journal=typeof Journal==='undefined'?null:Journal;
-  const journalHelpers={esc,due:hypothesisDue,history:hypothesisHistory,today:kstToday,
+  let reviewCache=null;
+  function candidateIndex() {
+    if (reviewCache?.data!==DATA) {
+      reviewCache={data:DATA,index:journal?.candidates(reviewDesk?.entries(DATA) || []) || new Map()};
+    }
+    return reviewCache.index;
+  }
+  function hypothesisTickers() {
+    return [...new Set([...Object.keys(DATA.stocks),...candidateIndex().keys()])];
+  }
+  const journalHelpers={esc,due:hypothesisDue,history:hypothesisHistory,today:kstToday,index:candidateIndex,
     scenarios:t=>priorReview({ticker:t,cur:DATA.stocks[t].currency}),payoff:payoffSaved,
     open:openHypothesis,update:updateHypothesisAgenda};
   function refreshJournal() {
@@ -2097,16 +2107,20 @@
   }
   function hypothesisDue(t,record) {
     if (!record) return '';
+    const ctx=journal.context(DATA,candidateIndex(),t,record);
+    if (ctx.conflict) return '발행사 확인 필요';
     var j=AIF[t+DATA.generated_at], qs=((j && j.financials || {}).quarterly || []);
-    var q=hypothesisQuarter(qs[qs.length-1]);
+    var q=ctx.candidate?ctx.q:hypothesisQuarter(qs[qs.length-1]);
     if (q && journal.outdated(q.end,kstToday())) return '자료 기준일 확인';
+    if (q && record.q && q.end<record.q.end) return '자료 기준일 확인';
     if (q && hypothesisCheck(q,null,record.metric,record.op,record.limit).hit===true) return '조건 충족';
     if (q && record.q && q.end>record.q.end) return '새 분기 자료';
     var last=((((DATA.stocks[t] || {}).fund || {}).earnings || {}).history || []).find(function (h) {return h.kst && Number.isFinite(h.eps_actual);});
     if (last && last.kst>(record.report || record.day)) return '새 실적';
     if (record.due && record.due<=kstToday()) return '재점검일 도래';
     if (!j && hypothesisFailures[t+DATA.generated_at]) return '자료 수신 실패';
-    if (j && Number.isFinite(record.limit) && (!q || !Number.isFinite(q[record.metric]))) return '자료 부족';
+    if (ctx.candidate && record.issuer?.acc && record.issuer.acc!==ctx.id.acc) return '공시 변경';
+    if ((j || ctx.candidate) && Number.isFinite(record.limit) && (!q || !Number.isFinite(q[record.metric]))) return '자료 부족';
     return '';
   }
   function hypothesisButton(t) {
@@ -2114,7 +2128,7 @@
     return '<button type="button" class="btn small hyp-open" data-hyp="'+esc(t)+'">가설 추적'+(reminder?' · '+reminder:entry?' · '+esc(entry.verdict):'')+'</button>';
   }
   function hypothesisAgenda() {
-    var tracked=Object.keys(DATA.stocks).filter(function (t) {return hypothesisLog(t).length;});
+    var tracked=hypothesisTickers().filter(function (t) {return hypothesisLog(t).length;});
     if (!tracked.length) return '';
     return '<div class="hyp-list"><b>저장한 가설</b>'+tracked.map(function (t) {
       var item=hypothesisLog(t)[0], due=hypothesisDue(t,item);
@@ -2133,6 +2147,7 @@
   function hypothesisHistory(log) {
     return log.length?log.map(function (v) {
       return '<details><summary>'+esc(v.day)+' · '+esc(v.verdict)+' · '+esc(v.idea)+'</summary><p>반론 · '+esc(v.counter || '미기록')+'</p><p>재점검 · '+esc(v.due || '날짜 미정')+' · '+esc(v.condition || '조건 미설정')+'</p><p>'+esc(v.note || '판단 근거 미기록')+'</p>'+
+        (v.issuer?'<p>'+esc(v.issuer.name)+' · CIK '+v.issuer.cik+(v.issuer.acc?' · '+esc(v.issuer.acc):'')+'</p>':'')+
         (v.q?'<p>'+esc(v.q.end)+' · '+hypothesisMetrics.map(function (m) {return m[1]+' '+(Number.isFinite(v.q[m[0]])?fmt(v.q[m[0]],2)+'%':'–');}).join(' / ')+'</p>':'')+'</details>';
     }).join(''):'<p class="hint">아직 기록이 없습니다.</p>';
   }
@@ -2164,18 +2179,22 @@
     });
   }
   function openHypothesis(t) {
-    var s=DATA.stocks[t];
-    if (!s) return;
+    if (!journal) return;
+    const originalData=DATA;
+    var original=journal.read(t), log=original.records, last=log[0] || {};
+    const ctx=journal.context(DATA,candidateIndex(),t,log[0]);
+    if (!ctx.stock && !ctx.candidate && !ctx.conflict) return;
+    const s=ctx.stock || {};
     var d=$('hyp-dialog');
     if (!d) {
       d=document.createElement('dialog'); d.id='hyp-dialog'; d.setAttribute('aria-label','투자 가설 추적');
       document.body.appendChild(d);
       d.addEventListener('close',function () {d.innerHTML='';});
     }
-    if (!journal) return;
-    var original=journal.read(t), log=original.records, last=log[0] || {}, th=s.thesis || {}, er=(s.fund || {}).earnings || {};
+    var th=s.thesis || {}, er=(s.fund || {}).earnings || {};
     var report=(er.history || []).find(function (h) {return h.kst && Number.isFinite(h.eps_actual);});
-    var metricOptions=hypothesisMetrics.map(function (m) {return '<option value="'+m[0]+'">'+m[1]+'</option>';}).join('');
+    var metrics=ctx.candidate?hypothesisMetrics.slice(0,2):hypothesisMetrics;
+    var metricOptions=metrics.map(function (m) {return '<option value="'+m[0]+'">'+m[1]+'</option>';}).join('');
     d.innerHTML='<div class="sc-head"><h2>'+esc(t)+' · 투자 가설 추적</h2><form method="dialog"><button class="btn small">닫기</button></form></div>'+
       '<p>다음 실적 '+esc(er.next || '일정 미확인')+' · '+esc(hypothesisDue(t,log[0]) || '수동 점검 가능')+'</p>'+
       '<div class="hyp-data">분기 재무를 확인하고 있습니다…</div>'+
@@ -2195,7 +2214,8 @@
     var save=form.querySelector('[type="submit"]'), now=null, previous=null, key=t+DATA.generated_at;
     f.idea.value=last.idea || th.question || '';
     f.counter.value=log.length ? (last.counter || '') : ((th.pillars || [])[0] || {}).counter || '';
-    f.metric.value=last.metric || 'sales'; f.op.value=last.op || 'below'; f.limit.value=last.limit==null?'':last.limit;
+    const supported=metrics.some(m=>m[0]===last.metric);
+    f.metric.value=supported?last.metric:'sales'; f.op.value=last.op || 'below'; f.limit.value=!supported || last.limit==null?'':last.limit;
     f.due.value=last.due || (er.next>=kstToday()?er.next:'');
     f.verdict.value=last.verdict || '검토 중';
     function condition() {
@@ -2213,12 +2233,15 @@
     function showData(j) {
       if (!box.isConnected) return;
       var qs=((j && j.financials || {}).quarterly || []);
-      now=hypothesisQuarter(qs[qs.length-1]);
+      now=ctx.candidate?ctx.q:hypothesisQuarter(qs[qs.length-1]);
       previous=hypothesisQuarter(qs[qs.length-2]);
       var compare=last.q && now && last.q.end<now.end ? last.q : previous;
       var label=last.q && compare===last.q?'저장한 분기 대비':'직전 자료 대비';
       var pending=now && journal.outdated(now.end,kstToday());
-      box.innerHTML=(j?'':'<p>분기 자료를 받지 못했습니다. 닫았다가 다시 열어 주세요.</p>')+
+      const source=ctx.candidate?'<b>'+esc(ctx.id.name)+' · 검토 대기</b><p>CIK '+ctx.id.cik+' · '+esc(ctx.id.acc)+'</p>'+
+        '<p class="hint">관심 목록 밖입니다. 심사 공시에 있는 매출 증가율과 영업이익률만 연결합니다. 심사 목록에서 빠진 뒤에도 내 기록에 남습니다.</p>':
+        j?'':'<p>분기 자료를 받지 못했습니다. 닫았다가 다시 열어 주세요.</p>';
+      box.innerHTML=source+
         (now?'<b>'+label+' · SEC 분기 재무</b>':'')+hypothesisTable(now,compare)+
         (now?'<p class="hint">실적 발표와 분기 공시 반영 시점은 다를 수 있습니다. 결산일을 확인하세요.</p>':'')+
         (pending?'<p>결산 후 180일을 넘겼거나 기준일이 잘못됐습니다. 최신 공시를 확인하세요.</p>':'');
@@ -2229,10 +2252,16 @@
     form.addEventListener('submit',function (ev) {
       ev.preventDefault();
       if (save.disabled) return;
+      if (DATA!==originalData && key!==t+DATA.generated_at) {
+        msg.textContent='화면 자료가 갱신됐습니다. 입력 내용을 복사한 뒤 다시 열어 확인하세요.';
+        return;
+      }
       if (!f.idea.value.trim()) {msg.textContent='가설을 입력하세요.';return;}
       var record={day:kstToday(),idea:f.idea.value.trim(),counter:f.counter.value.trim(),note:f.note.value.trim(),
         verdict:f.verdict.value,due:f.due.value,metric:f.metric.value,limit:condition()?f.limit.valueAsNumber:null,
         op:f.op.value,condition:condition(),report:report?report.kst:'',q:now || last.q || null};
+      if (ctx.id) record.issuer=ctx.id;
+      if (ctx.candidate) record.q=now;
       var result=journal.append(t,record,original.raw);
       if (typeof result==='string') {msg.textContent=result;return;}
       original=result;
@@ -2242,6 +2271,12 @@
       refreshHypotheses();
     });
     d.showModal();
+    if (ctx.conflict) {
+      box.textContent='기존 기록과 현재 기업의 SEC 발행사 번호를 대조할 수 없습니다. 잘못된 연결을 막기 위해 저장을 중단했습니다.';
+      form.remove();
+      return;
+    }
+    if (ctx.candidate) {showData(null);return;}
     if (AIF[key]) {showData(AIF[key]);return;}
     fetch(aiUrl(t)+'?t='+Date.now(),{cache:'no-store'}).then(function (r) {
       if (!r.ok) throw Error(); return r.json();
@@ -4254,7 +4289,7 @@
   }
   function weekHypotheses() {
     const today=kstToday(), w=weekRange(today);
-    const rows=Object.keys(DATA.stocks).map(t=>{
+    const rows=hypothesisTickers().map(t=>{
       const [r,prev]=hypothesisLog(t);
       if (!r) return null;
       const recent=r.day>=w.start && r.day<=today && prev;
@@ -4326,7 +4361,7 @@
       return;
     }
     if (tab.id==='journal') {
-      $('view').innerHTML=journal ? journal.panel(DATA,esc) : '<p>기록 화면을 불러오지 못했습니다. 새로고침해 주세요.</p>';
+      $('view').innerHTML=journal ? journal.panel(DATA,esc,candidateIndex()) : '<p>기록 화면을 불러오지 못했습니다. 새로고침해 주세요.</p>';
       journal?.mount(DATA,journalHelpers);
       updateHypothesisAgenda();
       return;

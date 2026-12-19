@@ -58,3 +58,35 @@ test('quarter-age boundary uses calendar days',()=>{
   assert.equal(journal.outdated('2026-12-21','2026-12-20'),true);
   assert.equal(journal.outdated('bad','2026-12-20'),true);
 });
+
+test('queue records retain the issuer and only comparable quarterly numbers',()=>{
+  const id={cik:100,name:'Example',acc:'0000000100-26-123456'};
+  const item={...id,ticker:'TEST',end:'2026-09-30'};
+  const ref={row:{...item,scale:{end:item.end,growth:0,margin:-1},metrics:{dilution:10,cash:200}}};
+  const index=journal.candidates([{...item,refs:[ref]}]);
+  const ctx=journal.context({stocks:{}},index,'TEST');
+  assert.deepEqual(ctx.id,id);
+  assert.deepEqual(ctx.q,{end:item.end,sales:0,margin:-1,cash:null,shares:null});
+  assert.equal(journal.context({stocks:{},dailyReview:{paused:'offline'}},index,'TEST').q,null);
+  assert.ok(journal.context({},index,'TEST',first).conflict);
+  const saved={...first,issuer:id};
+  const watched={stocks:{TEST:{name:'Example'}},sec:{companies:{TEST:{cik:100}}}};
+  assert.equal(journal.context(watched,index,'TEST',saved).id.cik,100);
+  watched.sec.companies.TEST.cik=200;
+  assert.ok(journal.context(watched,index,'TEST',saved).conflict);
+  assert.ok(journal.context({stocks:{}},index,'TEST',{issuer:{...id,cik:200}}).conflict);
+  assert.deepEqual(journal.context({},new Map(),'TEST',saved),{});
+});
+test('backup preserves the accession and cannot merge another issuer',()=>{
+  const saved={...first,issuer:{cik:100,name:'Example',acc:'0000000100-26-123456'}};
+  const wrong={...saved,issuer:{...saved.issuer,cik:200}};
+  const original=JSON.stringify([saved]), target=db({[key]:original});
+  assert.match(journal.append('TEST',wrong,original,target),/발행사/);
+  assert.equal(target.getItem(key),original);
+  const other=db();
+  assert.equal(journal.restore(journal.backup(journal.list(target)),other).added,1);
+  assert.deepEqual(journal.read('TEST',other).records,[saved]);
+  const mixed=[wrong,saved];
+  assert.throws(()=>journal.restore(journal.backup({invalid:[],items:[{ticker:'TEST',records:mixed}]}),db()));
+  assert.ok(journal.read('TEST',db({[key]:JSON.stringify(mixed)})).error);
+});

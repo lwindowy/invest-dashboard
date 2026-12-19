@@ -9,16 +9,53 @@ const Journal = (() => {
     Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0,10)===v;
   const object=(obj,keys)=>!!obj && typeof obj==='object' && !Array.isArray(obj) &&
     Object.keys(obj).every(k=>keys.includes(k));
+  function issuer(v) {
+    return object(v,['cik','acc','name']) && Number.isSafeInteger(v.cik) && v.cik>0 &&
+      typeof v.name==='string' && v.name.length>0 && v.name.length<=250 &&
+      (v.acc===undefined || typeof v.acc==='string' && /^\d{10}-\d{2}-\d{6}$/.test(v.acc));
+  }
+  function candidates(entries) {
+    const out=new Map();
+    for (const item of entries) {
+      const id={cik:item.cik,acc:item.acc,name:item.name || item.ticker};
+      if (!ticker(item.ticker) || !issuer(id) || !id.acc || !day(item.end)) continue;
+      const values=item.refs.map(ref=>ref.row).filter(r=>r.acc===id.acc && r.ticker===item.ticker &&
+        (!r.cik || r.cik===id.cik) && r.scale?.end===item.end).map(r=>r.scale);
+      // Basic share growth and cumulative cash flow are not the diluted shares and quarterly FCF of an AI file.
+      function common(field) {
+        const n=values[0]?.[field];
+        return Number.isFinite(n) && values.every(v=>v[field]===n) ? n : null;
+      }
+      const q=values.length ? {end:item.end,sales:common('growth'),margin:common('margin'),cash:null,shares:null} : null;
+      out.set(item.ticker,{id,q});
+    }
+    return out;
+  }
+  function context(data, index, t, record) {
+    const stock=data.stocks?.[t], item=index.get(t), prior=record?.issuer;
+    const id=stock ? data.sec?.companies?.[t]?.cik : item?.id.cik;
+    if ((prior && (item || stock) && id!==prior.cik) || (record && !stock && item && !prior)) {
+      return {conflict:true};
+    }
+    if (stock) return {stock,id:prior?{cik:id,name:stock.name || prior.name}:null};
+    if (item) return {candidate:true,id:item.id,q:data.dailyReview?.paused?null:item.q};
+    return {};
+  }
   function valid(r) {
-    return object(r,['day','idea','counter','note','verdict','due','metric','limit','op','condition','report','q']) &&
+    return object(r,['day','idea','counter','note','verdict','due','metric','limit','op','condition','report','q','issuer']) &&
+      (r.issuer===undefined || issuer(r.issuer)) &&
       day(r.day) && typeof r.idea==='string' && r.idea.trim().length>0 && r.idea.length<=600 &&
       ['counter','note','condition'].every(k=>r[k]==null || typeof r[k]==='string' && r[k].length<=(k==='counter'?600:800)) &&
       ['due','report'].every(k=>r[k]==null || r[k]==='' || day(r[k])) &&
       (r.verdict==null || verdicts.includes(r.verdict)) &&
       (r.metric==null || metrics.includes(r.metric)) && (r.op==null || ['below','above'].includes(r.op)) &&
-      (r.limit==null || (Number.isFinite(r.limit) && r.metric && r.op)) &&
+      (r.limit==null || (Number.isFinite(r.limit) && !!r.metric && !!r.op)) &&
       (r.q==null || (object(r.q,['end',...metrics]) && day(r.q.end) &&
         metrics.every(k=>r.q[k]==null || Number.isFinite(r.q[k]))));
+  }
+  function sameIssuer(records) {
+    const ids=new Set(records.filter(r=>r.issuer).map(r=>r.issuer.cik));
+    return !ids.size || (ids.size===1 && !!records[0]?.issuer);
   }
   function read(t, storage) {
     let raw;
@@ -29,6 +66,7 @@ const Journal = (() => {
       const log=JSON.parse(raw);
       if (!Array.isArray(log)) throw Error();
       const records=log.filter(valid);
+      if (!sameIssuer(records)) return {raw,records:[],error:true};
       return {raw,records,error:records.length!==log.length};
     } catch { return {raw,records:[],error:true}; }
   }
@@ -50,6 +88,9 @@ const Journal = (() => {
     const saved=read(t,storage);
     if (saved.error) return '기존 기록을 읽을 수 없어 보호했습니다. 브라우저 저장 권한과 기록 형식을 확인하세요.';
     if (saved.raw!==original) return '다른 창에서 기록이 변경됐습니다. 다시 열어 확인하세요.';
+    if (saved.records[0]?.issuer && record?.issuer?.cik!==saved.records[0].issuer.cik) {
+      return '이전 발행사 번호와 달라 저장하지 않았습니다.';
+    }
     if (!valid(record)) return '가설·날짜·숫자의 입력 형식을 확인하세요.';
     const records=[record,...saved.records], raw=JSON.stringify(records);
     try {
@@ -70,7 +111,7 @@ const Journal = (() => {
     const seen=new Set();
     for (const x of file.items) {
       if (!object(x,['ticker','records']) || !ticker(x.ticker) || seen.has(x.ticker) ||
-          !Array.isArray(x.records) || !x.records.length || !x.records.every(valid)) throw Error();
+          !Array.isArray(x.records) || !x.records.length || !x.records.every(valid) || !sameIssuer(x.records)) throw Error();
       seen.add(x.ticker);
     }
     return file.items;
@@ -94,8 +135,12 @@ const Journal = (() => {
     const age=(Date.parse(today)-Date.parse(end))/86400000;
     return !day(end) || !day(today) || age>180 || age<0;
   }
-  function panel(data,esc) {
-    const options=Object.entries(data.stocks).map(([t,s])=>'<option value="'+esc(t)+'">'+esc(t)+' · '+esc(s.name)+'</option>').join('');
+  function panel(data,esc,index=new Map()) {
+    const option=(t,name)=>'<option value="'+esc(t)+'">'+esc(t)+' · '+esc(name)+'</option>';
+    const watched=Object.entries(data.stocks).map(([t,s])=>option(t,s.name)).join('');
+    const extra=[...index.entries()].filter(([t])=>!data.stocks[t]).map(([t,c])=>option(t,c.id.name)).join('');
+    const options='<optgroup label="관심 종목">'+watched+'</optgroup>'+
+      (extra?'<optgroup label="검토 대기 기업">'+extra+'</optgroup>':'');
     return '<section id="journal" class="card"><div class="card-head"><h2>내 투자 가설</h2>'+
       '<details id="journal-backup"><summary>백업과 복원</summary>'+
       '<p>가설과 판단 이력만 담는 암호화되지 않은 JSON 파일입니다. 안전한 곳에 보관하세요. 복원할 때 이미 기록이 있는 종목은 건너뜁니다.</p>'+
@@ -105,7 +150,7 @@ const Journal = (() => {
       '<p id="journal-status" role="status"></p></details></div>'+
       '<p class="hint">이 브라우저에만 저장됩니다. 같은 프로필을 쓰는 사람이 볼 수 있고, 브라우저 데이터를 지우면 사라집니다.</p>'+
       '<div id="journal-warning" role="status"></div><div id="journal-stats"></div>'+
-      '<div class="journal-tools"><label>관심 종목<select id="journal-ticker">'+options+'</select></label>'+
+      '<div class="journal-tools"><label>기록할 회사<select id="journal-ticker">'+options+'</select></label>'+
       '<button type="button" class="btn" id="journal-write">가설 기록하기</button>'+
       '<label>표시할 기록<select id="journal-filter"><option value="all">전체 기록</option><option value="due">재점검</option>'+
       '<option value="archive">관심 목록 밖</option>'+verdicts.map(v=>'<option>'+v+'</option>').join('')+'</select></label>'+
@@ -116,13 +161,14 @@ const Journal = (() => {
   function render(data, h) {
     if (!el('items')) return;
     const {esc, due, history, today, scenarios, payoff}=h;
+    const index=h.index();
     const x=list(), filter=el('filter').value, query=el('query').value.trim().toLowerCase();
     const opened=new Set(Array.from(el('items').querySelectorAll('[data-journal-log][open]')).map(n=>n.dataset.journalLog));
     const rows=x.items.map(({ticker:t,records})=>{
-      const active=Object.hasOwn(data.stocks,t), r=records[0];
-      const signals=active?[due(t,r)].filter(Boolean):[];
+      const r=records[0], ctx=context(data,index,t,r), active=!!ctx.stock;
+      const signals=ctx.conflict?['발행사 확인 필요']:active || ctx.candidate?[due(t,r)].filter(Boolean):[];
       if (r.due && r.due<=today() && !signals.includes('재점검일 도래')) signals.push('재점검일 도래');
-      return {t,records,active,r,signals};
+      return {t,records,active,r,signals,ctx};
     }).sort((a,b)=>Number(!!b.signals.length)-Number(!!a.signals.length) ||
       (a.r.due || '9999').localeCompare(b.r.due || '9999') || b.r.day.localeCompare(a.r.day) || a.t.localeCompare(b.t));
     const stat=(label,n)=>'<div><span>'+label+'</span><b>'+n+'</b></div>';
@@ -133,14 +179,15 @@ const Journal = (() => {
     el('export').disabled=x.blocked || !!x.invalid.length || !rows.length;
     const shown=rows.filter(({active,r,signals,t,records})=>
       (filter==='all' || filter==='due' && signals.length || filter==='archive' && !active || filter===r.verdict) &&
-      (!query || [t,data.stocks[t]?.name,...records.flatMap(v=>[v.idea,v.counter,v.note])].some(v=>v?.toLowerCase().includes(query))));
-    el('items').innerHTML=shown.map(({t,active,r,records,signals})=>{
-      const name=active?'<a href="#stocks/'+encodeURIComponent(t)+'">'+esc(t)+' · '+esc(data.stocks[t].name)+'</a>':esc(t)+' · 관심 목록 밖';
+      (!query || [t,r.issuer?.name,data.stocks[t]?.name,...records.flatMap(v=>[v.idea,v.counter,v.note])].some(v=>v?.toLowerCase().includes(query))));
+    el('items').innerHTML=shown.map(({t,active,r,records,signals,ctx})=>{
+      const name=active?'<a href="#stocks/'+encodeURIComponent(t)+'">'+esc(t)+' · '+esc(data.stocks[t].name)+'</a>':esc(t)+' · '+
+        (r.issuer?esc(r.issuer.name)+' · ':'')+(ctx.candidate?'검토 대기':'관심 목록 밖');
       const prev=records[1];
       const label=prev?.verdict && prev.verdict!==r.verdict ? prev.verdict+' → '+r.verdict : r.verdict || '판단 미기록';
       return '<article class="journal-entry"><header><h3>'+name+'</h3>'+
         '<span>'+esc(r.day)+' · '+esc(label)+'</span>'+
-        (active?'<button type="button" class="btn small" data-hyp="'+esc(t)+'">다시 점검</button>':'')+'</header>'+
+        (active || ctx.candidate?'<button type="button" class="btn small" data-hyp="'+esc(t)+'">다시 점검</button>':'')+'</header>'+
         (signals.length?'<b class="journal-due">'+esc(signals.join(' · '))+'</b>':'')+
         '<p class="journal-idea">'+esc(r.idea)+'</p><p><b>반론</b> '+esc(r.counter || '미기록')+'</p>'+
         '<p><b>판단 근거</b> '+esc(r.note || '미기록')+'</p>'+
@@ -201,6 +248,6 @@ const Journal = (() => {
     };
     refresh();
   }
-  return {read, list, append, backup, decode, restore, outdated, panel, mount, render};
+  return {candidates, context, read, list, append, backup, decode, restore, outdated, panel, mount, render};
 })();
 if (typeof module!=='undefined') module.exports=Journal;

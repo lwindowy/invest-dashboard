@@ -124,7 +124,7 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
     const t=item.ticker, stock=data.stocks?.[t], next=stock?.fund?.earnings?.next;
     const head='<header class="rd-title"><div><h3>'+esc(t)+' <span>'+esc(item.name || stock?.name)+'</span></h3>'+
       '<small>'+status[item.key]+(ref?' · '+esc(ref.date)+' 심사':'')+' · '+esc(item.acc)+'</small></div>'+
-      '<div class="rd-links">'+source(item)+(stock?'<a href="#stocks/'+encodeURIComponent(t)+'">종목 분석 →</a>'+hypothesisButton(t):'')+'</div></header>';
+      '<div class="rd-links">'+source(item)+(stock?'<a href="#stocks/'+encodeURIComponent(t)+'">종목 분석 →</a>':'')+hypothesisButton(t)+'</div></header>';
     if (!ref) return head+'<p>같은 기업과 접수번호의 상세 심사 기록이 없습니다. 분기 공시를 다시 확인하세요.</p>';
     const {row,group:g}=ref, c=row.comparison || {}, firm=g?.firms?.find(x=>x.t===t);
     const question = c.counter || g?.radar?.invalid || g?.risk;
