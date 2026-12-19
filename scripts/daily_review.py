@@ -134,7 +134,23 @@ def run(data, previous, universe, today, get=read, reviews=None):
     sectors = data["sectors"] = sector_catalog()
     prior = (previous or {}).get("dailyReview", {})
     monday = (today-dt.timedelta(days=today.weekday())).isoformat()
-    picks = [p for p in (previous or {}).get("discoveries", []) if monday <= p["date"] <= day]
+    # Only record observed runs. Missing weeks must never become zero-pick weeks.
+    weeks = data["discoveryWeeks"] = dict((previous or {}).get("discoveryWeeks", {}))
+    if not weeks:
+        # On upgrade even last week's feed may still be available.
+        for p in (previous or {}).get("discoveries", []):
+            if p.get("status") != "approved" or p["date"] > day:
+                continue
+            date = dt.date.fromisoformat(p["date"])
+            start = (date - dt.timedelta(days=date.weekday())).isoformat()
+            legacy = weeks.setdefault(start, dict(days={}, picks=[]))["picks"]
+            if len(legacy) < 3 and all(x["ticker"] != p["ticker"] for x in legacy):
+                legacy.append(dict(p, observed=day))
+    week = weeks.get(monday, {})
+    picks = list(week.get("picks", []))
+    days = dict(week.get("days", {}))
+    weeks[monday] = dict(days=days, picks=picks)
+    days.setdefault(day, "paused")
     data["discoveries"] = picks
     state = data["dailyReview"] = dict(prior)
     if universe.get("fetched") != day or not universe.get("rows"):
@@ -202,8 +218,11 @@ def run(data, previous, universe, today, get=read, reviews=None):
         group = next((g for g in sectors if g["name"]==review.get("sector") and r["t"] in g["pool"]),None)
         if not group or not review.get("edge") or not review.get("bottleneck"):
             continue
-        picks.append(review)
+        picks.append(dict(review, observed=day, cik=r["cik"]))
         notices.append(review)
         data["alerts"].insert(0,dict(id=day+":discovery:"+r["acc"],kind="기업 발굴",level="info",
             ticker=r["t"],title=r["t"]+" · 새 검토 후보",detail=review["reason"],at=data["generated_at"]))
+    results = state["results"]
+    if results:
+        days[day] = "partial" if any(x["status"] == "수집 실패" for x in results) else "ok"
     return notices

@@ -1,5 +1,10 @@
 # 변경 기록
 
+## 2026-12-20 — 홈에서 주별 최종 선정 기록 확인
+
+- 기회 발굴 심사에서 주별 최대 3곳의 승인 근거와 반론, 가격 검토, 재검토 조건을 보존합니다. 검토일과 기록에 처음 들어온 날을 구분합니다.
+- 심사를 마친 날이 7일 미만이면 진행 중이거나 일부만 기록된 주로 표시합니다. 기록을 시작하기 전의 비어 있는 주는 복원하지 않습니다.
+
 ## 2026-12-12 — 산업 탭에서 런던 상장 KAP를 미국 종목으로 오인하던 문제 수정
 
 - NLR 보유 목록에서 종목 코드가 KAP이고 회사명에 Kazatomprom이 포함된 경우에만 미국 종목 후보에서 제외합니다. [운용사 보유 목록](https://www.vaneck.com/us/en/investments/uranium-nuclear-energy-etf-nlr/overview/)과 [런던거래소](https://www.londonstockexchange.com/en/quote/equity/KAP/nac-kazatomprom-jsc)에서 상장 시장을 확인했습니다.

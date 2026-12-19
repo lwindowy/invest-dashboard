@@ -3203,7 +3203,7 @@
       '<p><b>18-4차</b> 미국의 사업별 계약·보조금과 산업별 채용처 한 곳씩을 연결했습니다. 기업별 발주액과 정부 공고의 개별 계약 연결은 공통 식별자가 부족해 품목과 법인명이 일치하는 미국 계약·지원 기록을 별도 표시합니다.</p>'+
       '<p><b>18-5차</b> 영문 키워드는 부정과 과거 사건을 오인할 수 있습니다. 새 병목 후보에 다른 기업의 공시와 완화 표현을 함께 표시합니다. 공급사 근거는 각 후보에서 확인할 수 있습니다.</p>'+
       '<p><b>18-6차</b> 미국 공시의 자회사 명단과 특허 등록 당시 법인명을 대조합니다. 대량 특허 수집과 현재 권리 추적은 원천 자료 확보 후 진행합니다.</p>'+
-      '<p><b>18-7차</b> 과거 시점별 후보와 근거를 복원하고 주간 상위 3곳만 채점합니다. 상장폐지·거래정지 자료가 없는 구간은 불완전으로 표시합니다.</p>'+
+      '<p><b>18-7차</b> 홈에서 주별 최종 선정과 당시 근거를 기록합니다. 과거 공시 공개일과 상장폐지·거래정지 자료를 대조한 성과 검증은 아직 진행 전입니다.</p>'+
       '<p>실적발표 질의응답과 레딧 원문은 이용이 허용된 자료 확보 후, ChatGPT 예약은 계정 오류 해소 후 검증합니다.</p></details></section>';
   }
   function industrySources(s) {
@@ -3939,6 +3939,28 @@
         n.cases.map(c=>'<p><b>'+esc(c.ticker)+'</b> '+esc(c.fact)+' <a target="_blank" rel="noopener noreferrer" href="'+esc(c.url)+'">공시 ↗</a><br>'+esc(c.question)+'</p>').join('')+
         '<p><b>반론</b> '+esc(n.counter)+'</p><p><b>다음 점검</b> '+esc(n.next)+'</p></details>').join('')+'</div>';
   }
+  function discoveryCard(r) {
+    return '<div><b>'+esc(r.sector)+' · '+esc(r.ticker)+'</b><p>'+esc(r.bottleneck)+' · '+esc(r.edge)+'</p>'+esc(r.reason)+'<p>반론 · '+esc(r.counter)+'</p><p>가격 검토 · '+esc(r.valuation)+'</p><p>재검토 조건 · '+esc(r.invalidate)+(r.recovery?'</p><p>변동 원인 · '+esc(r.cause)+'</p><p>회복 근거 · '+esc(r.recovery):'')+
+      '</p><a href="'+esc(r.source)+'" target="_blank" rel="noopener noreferrer">근거 확인 ↗</a></div>';
+  }
+  function discoveryHistory(today) {
+    const weeks=DATA.discoveryWeeks || {}, current=weekRange(today).start;
+    const starts=Object.keys(weeks).filter(start=>start<=current).sort().reverse();
+    if (!starts.length) return '';
+    return '<details class="review-log" id="discovery-history"><summary>주별 최종 선정 기록 · '+starts.length+'주</summary>'+
+      '<p>한국 시간 월요일부터 일요일까지 최종 승인된 기업만 최대 3곳 기록합니다. 심사를 마친 날이 7일 미만이면 일부 기록입니다. 기록이 없는 주는 표시하지 않습니다.</p>'+
+      starts.map(start=>{
+        const {days,picks}=weeks[start], end=weekRange(start).end;
+        const complete=Object.values(days).filter(x=>x==='ok').length;
+        const status=complete===7?'':start===current?' · 진행 중':' · 일부 기록';
+        const count=(picks.length || complete===7)?picks.length+'곳':'선정 기록 없음';
+        return '<details><summary>'+esc(start)+' ~ '+esc(end)+' · '+count+status+'</summary>'+
+          '<p>심사 완료 '+complete+'일 / 7일 · '+Object.entries(days).map(([date,v])=>
+            esc(md(date))+' '+(v==='ok'?'완료':v==='partial'?'일부 실패':'대기')).join(' · ')+'</p>'+
+          picks.filter(r=>/^https:\/\//.test(r.source)).map(r=>'<p>검토일 '+esc(r.date)+' · 최초 기록일 '+esc(r.observed)+' · 공시 번호 '+esc(r.acc)+'</p>'+discoveryCard(r)).join('')+
+          '</details>';
+      }).join('')+'</details>';
+  }
   function weeklyCompanies(w,today) {
     const feed=DATA.discoveries;
     if (!Array.isArray(feed)) return '<p>등록된 기업이 없습니다. 자동 심사는 아직 연결되지 않았습니다.</p>';
@@ -3946,9 +3968,8 @@
     return feed.filter(r=>r && r.status==='approved' && r.date>=w.start && r.date<=today &&
       r.ticker && r.reason && r.counter && /^https:\/\//.test(r.source))
       .sort((a,b)=>b.date.localeCompare(a.date)).filter(r=>!seen.has(r.ticker) && seen.add(r.ticker))
-      .slice(0,3).map(r=>'<div><b>'+esc(r.sector)+' · '+esc(r.ticker)+'</b><p>'+esc(r.bottleneck)+' · '+esc(r.edge)+'</p>'+esc(r.reason)+'<p>반론 · '+esc(r.counter)+'</p><p>가격 검토 · '+esc(r.valuation)+'</p><p>재검토 조건 · '+esc(r.invalidate)+(r.recovery?'</p><p>변동 원인 · '+esc(r.cause)+'</p><p>회복 근거 · '+esc(r.recovery):'')+
-      '</p><a href="'+esc(r.source)+'" target="_blank" rel="noopener noreferrer">근거 확인 ↗</a></div>').join('') ||
-      '<p>이번 주 최종 검토를 통과한 신규 기업이 없습니다.</p>';
+      .slice(0,3).map(discoveryCard).join('') ||
+      '<p>이번 주에 기록된 최종 선정 기업이 없습니다.</p>';
   }
   function weekHypotheses() {
     const today=kstToday(), w=weekRange(today);
@@ -3998,7 +4019,7 @@
       return '<section class="card week-panel '+extra+'"><div class="card-head"><h2>'+title+'</h2>'+link+'</div>'+body+'</section>';
     }
     return '<div class="week-head"><strong>'+md(w.start)+' – '+md(w.end)+' · 이번 주</strong><a href="#home/market">전체 시장 보기 →</a></div><div class="week-grid">'+
-      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today)+researchDigest()+reviewStatus(),'week-wide')+
+      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today)+discoveryHistory(today)+researchDigest()+reviewStatus(),'week-wide')+
       panel('관심 기업 가설 변화','<a href="#opportunities">가설 추적 →</a>','<div id="week-hyp">'+weekHypotheses()+'</div>')+
       panel('산업 변화','<a href="#industry">산업 보기 →</a>',weekIndustry(today))+
       panel('주요 일정 · 오늘부터 7일','<a href="#calendar">달력 →</a>',events.slice(0,4).map(e=>

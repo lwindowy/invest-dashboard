@@ -44,6 +44,51 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(len(last["dailyReview"]["results"]),20)
         self.assertEqual(last["discoveries"],[])
 
+        self.assertEqual(last["discoveryWeeks"]["2026-12-07"], {
+            "days": {"2026-12-13": "ok"},
+            "picks": [dict(self.review, observed="2026-12-13", cik=1)]})
+        self.assertEqual(last["discoveryWeeks"]["2026-12-14"]["picks"], [])
+
+    def test_history_pauses_and_recovery(self):
+        self.u["fetched"] = "2026-12-12"
+        paused, _ = self.batch({}, [self.review])
+        start = "2026-12-07"
+        self.assertEqual(paused["discoveryWeeks"][start]["days"], {str(self.day): "paused"})
+        self.u["fetched"] = str(self.day)
+        ready, _ = self.batch(paused, [self.review])
+        self.u["fetched"] = ""
+        again, _ = self.batch(ready, [])
+        self.assertEqual(again["discoveryWeeks"][start]["days"], {str(self.day): "ok"})
+        self.day += dt.timedelta(days=15)
+        later, _ = self.batch(again, [])
+        self.assertEqual(set(later["discoveryWeeks"]), {start, "2026-12-28"})
+        self.assertEqual(later["discoveryWeeks"][start], ready["discoveryWeeks"][start])
+        self.assertFalse(later["discoveries"])
+
+    def test_history_migration(self):
+        old = dict(self.review, date="2026-12-08")
+        prior = dict(discoveries=[old, old, dict(old, ticker="2", status="pending")])
+        data, notices = self.batch(prior, [self.review])
+        self.assertFalse(notices)
+        self.assertEqual(data["discoveries"], [dict(old, observed=str(self.day))])
+
+    def test_monday_upgrade_and_empty_week(self):
+        data = dict(discoveries=[self.review])
+        for _ in range(7):
+            self.day += dt.timedelta(days=1)
+            self.u["fetched"] = str(self.day)
+            data, _ = self.batch(data, [])
+        weeks = data["discoveryWeeks"]
+        self.assertEqual(weeks["2026-12-07"]["picks"][0]["observed"], "2026-12-14")
+        self.assertEqual(weeks["2026-12-14"]["picks"], [])
+        self.assertEqual(list(weeks["2026-12-14"]["days"].values()), ["ok"] * 7)
+
+    def test_partial_day(self):
+        data = {"alerts": []}
+        with patch.object(dr, "metrics", side_effect=ValueError):
+            dr.run(data, {}, self.u, self.day, lambda _: {}, [])
+        self.assertEqual(data["discoveryWeeks"]["2026-12-07"]["days"], {str(self.day): "partial"})
+
     def test_no_false_alert(self):
         for key,v in [("cash",-1),("liquidity",1),("dilution",11),("margin",-3),("cash",None)]:
             with patch.dict(self.m,{key:v}):

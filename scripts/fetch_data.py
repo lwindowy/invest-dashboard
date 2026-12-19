@@ -1549,6 +1549,7 @@ def main():
         warn("기업 자동 심사", exc)
         data["dailyReview"] = dict((prev or {}).get("dailyReview", {}), paused="심사 오류")
         data["discoveries"] = (prev or {}).get("discoveries", [])
+        data["discoveryWeeks"] = (prev or {}).get("discoveryWeeks", {})
     try:
         n_ai = ai_export.write(data, fin, out.parent / "ai")
     except Exception as exc:
