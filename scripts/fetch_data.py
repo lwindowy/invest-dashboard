@@ -807,6 +807,14 @@ def fundamentals(ticker, old, today):
         fund["earnings"] = earnings.build(tk, ticker, today, KST)
     except Exception as exc:
         print(f"[참고] 실적 발표일 {ticker}: {exc}", file=sys.stderr)
+    prior = (old or {}).get("earnings") or {}
+    current = fund.get("earnings") or {}
+    if not current.get("history") and not current.get("next") and (prior.get("history") or prior.get("next")):
+        fallback = dict(prior, stale=True)
+        if (prior.get("next") or "") < today.isoformat():
+            fallback.pop("next", None)
+            fallback.pop("next_detail", None)
+        fund["earnings"] = fallback
     return fund
 
 
@@ -1020,19 +1028,25 @@ def third_friday(year, month):
 
 
 def earnings_events(ctx):
-    """관심 종목의 다음 실적 발표일(종목 한 장 요약에서 받은 값)."""
+    """Keep previously reported and upcoming EPS attached to their own KST dates."""
     events = []
     for entries in ctx["config"]["watchlist"].values():
         for entry in entries:
-            fund = (ctx["stocks_out"].get(entry["ticker"]) or {}).get("fund") or {}
+            stock = ctx["stocks_out"].get(entry["ticker"]) or {}
+            fund = stock.get("fund") or {}
             earn = fund.get("earnings") or {}
+            rows = {r["kst"]: r for r in earn.get("history", []) if r.get("kst") and r.get("eps_actual") is not None}
             when, nd = earn.get("next"), earn.get("next_detail") or {}
-            if when:
-                local = (("한국 " if earn.get("market") == "KR" else "미국 ") + nd["date"][5:].replace("-", "/") +
-                         (" " + nd["time"] if nd.get("time") else "")) if nd.get("date") else None
-                events.append({"date": when, "title": f"{entry['name']} 실적 발표", "kind": "실적",
+            if when and when not in rows:
+                rows[when] = nd if nd.get("kst") == when else {}
+            for date, row in rows.items():
+                local = (("한국 " if earn.get("market") == "KR" else "미국 ") + row["date"][5:].replace("-", "/") +
+                         (" " + row["time"] if row.get("time") else "")) if row.get("date") else None
+                events.append({"date": date, "title": f"{entry['name']} 실적 발표", "kind": "실적",
                                "ticker": entry["ticker"], "source": "Yahoo Finance",
-                               "timing": nd.get("timing"), "local": local})
+                               "timing": row.get("timing"), "local": local,
+                               "reported": row.get("eps_actual") is not None,
+                               "stale": bool(stock.get("stale") or fund.get("stale") or earn.get("stale"))})
     return events
 
 
@@ -1093,11 +1107,13 @@ def build_events(ctx, prev, today):
         events.append({"date": e["date"], "title": e["title"], "kind": e.get("kind", "내 이벤트"), "source": "직접 입력"})
     # 지난 일정은 이전 결과에서 45일치를 이어받아 달력에 남긴다
     floor = (today - dt.timedelta(days=45)).isoformat()
-    events = [e for e in events if e["date"] >= today.isoformat()]
-    events += [e for e in (prev or {}).get("events_all", []) if floor <= e["date"] < today.isoformat()]
-    uniq = {(e["date"], e["title"]): e for e in events}
+    past = [e for e in (prev or {}).get("events_all", []) if floor <= e["date"] < today.isoformat()]
+    events = past + [e for e in events if e["date"] >= today.isoformat() or
+                     (e.get("reported") and e["date"] >= floor)]
+    # Match earnings on KST date and ticker even if the display name changed.
+    uniq = {(e["date"], e["kind"], e.get("ticker") or e["title"]): e for e in events}
     past_and_future = sorted(uniq.values(), key=lambda e: (e["date"], e["kind"]))
-    events = [e for e in past_and_future if e["date"] >= today.isoformat() and not e.get("minor")]
+    events = [e for e in past_and_future if e["date"] >= today.isoformat() and not e.get("minor") and not e.get("reported")]
     week = [e for e in events if e["date"] <= (today + dt.timedelta(days=7)).isoformat()]
     if len(week) < 3:  # 한산한 주에는 30일 안의 다음 일정으로 3건까지 채운다
         later = [e for e in events if e not in week and e["date"] <= (today + dt.timedelta(days=30)).isoformat()]
@@ -1314,10 +1330,10 @@ def build_alerts(ctx, data, now):
             if s["price"] <= s["low52"] * 1.001 and o["price"] > s["low52"] * 1.001:
                 add(t, "52주", f"{name} 52주 신저가", f"현재가가 최근 1년 최저가 부근", "warn", t)
         earn, old_earn = (s.get("fund") or {}).get("earnings") or {}, (o.get("fund") or {}).get("earnings") or {}
-        if earn.get("next") in (today, tomorrow):
+        if not earn.get("stale") and earn.get("next") in (today, tomorrow):
             add(f"{t}:{earn['next']}", "실적 예정", f"{name} 실적 발표 {'오늘' if earn['next'] == today else '내일'}", f"{earn['next']} (한국 시간)", "info", t)
         last, old_last = earn.get("last") or {}, old_earn.get("last") or {}
-        if last.get("date") and old_last.get("date") and last["date"] != old_last["date"]:
+        if last.get("date") and old_last.get("date") and last["date"] > old_last["date"]:
             sur = last.get("surprise_pct")
             add(f"{t}:{last['date']}", "실적 결과", f"{name} 실적 발표: EPS {last.get('eps_actual')} (예상 {last.get('eps_estimate')})",
                 f"예상 대비 {signed(sur, 1, '%')}" if sur is not None else "예상 대비 값 없음",

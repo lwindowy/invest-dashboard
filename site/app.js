@@ -508,7 +508,8 @@
     return n === 0 ? '오늘' : n > 0 ? 'D-' + n : null;
   }
   function earnBox(e, fc, fsrc) {
-    var nd = e.next_detail, h = e.history || [], sm = e.summary, mk = e.market;
+    var nd = e.next_detail?.kst===e.next ? e.next_detail : null, h = e.history || [], sm = e.summary, mk = e.market;
+    if (e.stale) fsrc = '실적은 이전 자료입니다. ' + fsrc;
     var pc = function (v) { return v == null ? '<span class="flat">–</span>' : '<span class="' + dir(v) + '">' + signed(v, 1, '%') + '</span>'; };
     var dd = e.next ? dday(e.next) : null;
     var facts = '<div class="facts">' +
@@ -3810,12 +3811,24 @@
     var body = weeks.map(function (w) {
       var list = ev.filter(function (e) { return e.date >= w.from && e.date <= w.to; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
       var rows = list.length ? list.map(function (e) {
-        var st = DATA.stocks[e.ticker] || {}, f = st.fund || {}, er = f.earnings || {}, nd = er.next_detail || {}, sm = er.summary;
-        var dd = dday(e.date), cur = f.currency || st.currency;
+        var st = DATA.stocks[e.ticker] || {}, f = st.fund || {}, er = f.earnings || {}, sm = er.summary;
+        var point = CalendarData.release(e,er), actual = Number.isFinite(point.eps_actual);
+        var dd = actual || e.reported ? null : dday(e.date), cur = f.currency || st.currency;
+        var timing = point.timing || e.timing;
+        var summary = '예상 EPS ' + price(point.eps_estimate, cur);
+        if (actual) {
+          summary += ' → 실제 ' + price(point.eps_actual,cur) + (point.result?' · '+esc(point.result):'');
+          if (Number.isFinite(point.move_pct)) summary += ' · 발표 후 주가 ' + signed(point.move_pct,1,'%');
+        } else if (e.reported || e.date < today) {
+          summary += ' · 상세 실적 미확인';
+        } else if (sm && sm.count) {
+          summary += ' · 최근 ' + sm.count + '번 중 ' + sm.beat + '번 상회';
+          if (Number.isFinite(sm.avg_abs_move)) summary += ' · 발표 후 평균 ±' + fmt(sm.avg_abs_move,1) + '%';
+        }
+        var stale=st.stale || f.stale || er.stale || e.stale;
         return '<div class="event' + (e.date < today ? ' past' : '') + '"><div class="date' + (e.date === today ? ' today' : '') + '"><b>' + md(e.date) + '</b><span>' + weekday(e.date) + '</span></div>' +
-          '<div class="what"><b><a href="#stocks/' + encodeURIComponent(e.ticker) + '">' + esc(st.name || e.ticker) + '</a> ' + (nd.timing ? pill(nd.timing, '', true) : '') + (dd ? ' ' + pill(dd, 'warn', true) : '') + '</b>' +
-          '<span>' + (e.local ? esc(e.local) + ' · ' : '') + '예상 EPS ' + price(nd.eps_estimate, cur) +
-          (sm && sm.count ? ' · 최근 ' + sm.count + '번 상회 ' + sm.beat + ' · 발표 후 평균 ±' + fmt(sm.avg_abs_move, 1) + '%' : '') + '</span></div></div>';
+          '<div class="what"><b><a href="#stocks/' + encodeURIComponent(e.ticker) + '">' + esc(st.name || e.ticker) + '</a> ' + (timing ? pill(timing, '', true) : '') + (dd ? ' ' + pill(dd, 'warn', true) : '') + '</b>' +
+          '<span>' + (e.local ? esc(e.local) + ' · ' : '') + summary + (stale?' · 이전 자료':'') + '</span></div></div>';
       }).join('') : '<p class="empty">관심 종목 실적 발표가 없습니다.</p>';
       return '<h3 class="sub">' + w.label + ' <small>' + md(w.from) + '~' + md(w.to) + '</small></h3>' + rows;
     }).join('');
@@ -3843,7 +3856,7 @@
         }
         if (!Number.isFinite(days) || days<0 || (f.days && days>f.days)) return;
         var er=((stocks[e.ticker] || {}).fund || {}).earnings || {};
-        if (e.kind==='실적' && (er.history || []).some(function (h) { return h.kst===e.date && Number.isFinite(h.eps_actual); })) return;
+        if (e.kind==='실적' && (e.reported || Number.isFinite(CalendarData.release(e,er).eps_actual))) return;
         rows.push({event:e, date:e.date, t:e.ticker, days:days});
       });
       return rows.sort(function (a,b) { return a.days-b.days || a.date.localeCompare(b.date); });
@@ -3893,9 +3906,9 @@
         (mismatch?'<b>EPS와 주가 방향이 엇갈렸습니다.</b> 다음 분기 전망과 발표 전 기대를 확인하세요.':'');
     } else if (e.kind==='실적') {
       label=x.days?'D-'+x.days:'오늘'; title=x.date+' 실적 예정';
-      var er=(st.fund || {}).earnings || {}, nd=er.next_detail || {}, sm=er.summary || {};
+      var er=(st.fund || {}).earnings || {}, nd=CalendarData.release(e,er), sm=er.summary || {};
       var estimate=nd.kst===e.date && Number.isFinite(nd.eps_estimate) ? fmt(nd.eps_estimate,2) : '미확인';
-      detail='<p>예상 EPS '+estimate+(e.local?' · '+esc(e.local):'')+(st.stale || (st.fund || {}).stale?' · 이전 자료':'')+'</p>'+
+      detail='<p>예상 EPS '+estimate+(e.local?' · '+esc(e.local):'')+(st.stale || (st.fund || {}).stale || er.stale?' · 이전 자료':'')+'</p>'+
         (sm.moves && Number.isFinite(sm.avg_abs_move)?'<p>최근 '+sm.moves+'회 발표 직후 주가 변동폭 평균 '+fmt(sm.avg_abs_move,1)+'% (절댓값)</p>':'');
     } else {
       label=x.date; title=e.title;
@@ -3955,11 +3968,28 @@
     catalysts[k]=k==='days'?Number(ev.target.value):ev.target.value;
     refreshCatalysts('[data-ct-field="'+k+'"]');
   });
+  function calendarMonth(ym) {
+    return (DATA.events_all || []).filter(e=>e.date.slice(0,7)===ym &&
+      !state.kinds[KINDS.includes(e.kind) ? e.kind : '내 이벤트']);
+  }
+  document.addEventListener('click',e=>{
+    const button=e.target.closest('[data-ical]');
+    if (!button) return;
+    const ym=button.dataset.ical;
+    const blob=new Blob([CalendarData.file(calendarMonth(ym))],{type:'text/calendar;charset=utf-8'});
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(blob);
+    link.download='invest-'+ym+'.ics';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+  });
   SECTIONS.calendar = function () {
     var today = kstToday();
     var ym = state.month || today.slice(0, 7), y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
-    var events = (DATA.events_all || []).filter(function (e) { return !state.kinds[KINDS.indexOf(e.kind) < 0 ? '내 이벤트' : e.kind]; });
-    var inMonth = events.filter(function (e) { return e.date.slice(0, 7) === ym; });
+    var inMonth = calendarMonth(ym);
+    const download = inMonth.length ? '<button type="button" class="btn small" data-ical="'+esc(ym)+'">선택한 일정 받기 (.ics)</button>' : '';
     var byDay = {};
     inMonth.forEach(function (e) { (byDay[e.date] = byDay[e.date] || []).push(e); });
     function shift(step) { var d = new Date(y, m - 1 + step, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
@@ -3982,7 +4012,8 @@
         '<div class="what"><b>' + esc(e.title) + (e.timing ? ' <small>' + esc(e.timing) + '</small>' : '') + '</b><span>' + esc(e.kind) + (e.local ? ' · ' + esc(e.local) : '') + ' · ' + esc(e.source || '') + '</span></div></div>';
     }).join('') : '<p class="empty">이 달에 잡힌 일정이 없습니다. 실적일과 경제지표 발표일은 다음 한 건씩만 미리 알 수 있어, 먼 달은 FOMC와 만기일만 보입니다.</p>';
     return '<section class="card" id="catalysts">'+catalystPanel()+'</section>' + earnWeeks(today) + '<section class="card" aria-label="캘린더"><div class="card-head"><h2>' + y + '년 ' + m + '월</h2>' + nav + '</div>' + filters + grid + '</section>' +
-      '<section class="card" aria-label="' + m + '월 일정 목록"><h2>' + m + '월 일정 ' + inMonth.length + '건</h2>' + list +
+      '<section class="card" aria-label="' + m + '월 일정 목록"><div class="card-head"><h2>' + m + '월 일정 ' + inMonth.length + '건</h2>' + download + '</div>' +
+      (download ? '<p class="src">이번 달 필터에 남은 일정을 종일 일정으로 저장합니다. 변경 사항은 자동으로 반영되지 않습니다.</p>' : '') + list +
       '<p class="src">실적일은 한국 시간, 경제지표와 FOMC는 미국 날짜 기준입니다(FOMC 결과는 한국 시간으로 다음 날 새벽). 실적일은 회사 확정 전에는 바뀔 수 있습니다. ' +
       '직접 적는 일정은 config/manual.json 의 events 에 넣습니다. 출처: Yahoo Finance, FRED, 연준' + (DATA.fomc && DATA.fomc.fetched ? ' (FOMC ' + md(DATA.fomc.fetched) + ' 확인)' : '') + '</p></section>';
   };
@@ -4226,7 +4257,7 @@
     const round=Math.floor(w.index/(count||1));
     const firm=theme?.firms[((round%theme.firms.length)+theme.firms.length)%theme.firms.length];
     const i=((w.index%n)+n)%n, lesson=weeklyLessons[i];
-    const events=(DATA.events_all?.length?DATA.events_all:DATA.events || []).filter(e=>!e.minor && e.date>=today && e.date<=w.ahead)
+    const events=(DATA.events_all?.length?DATA.events_all:DATA.events || []).filter(e=>!e.minor && !e.reported && e.date>=today && e.date<=w.ahead)
       .sort((a,b)=>a.date.localeCompare(b.date));
     function panel(title,link,body,extra='') {
       return '<section class="card week-panel '+extra+'"><div class="card-head"><h2>'+title+'</h2>'+link+'</div>'+body+'</section>';

@@ -10,10 +10,11 @@
 """
 import datetime as dt
 import sys
+import math
 
 import yfinance as yf
 
-VERSION = 2
+VERSION = 3
 KEEP = 12          # 지난 실적 기록을 몇 번까지 보여 줄지
 INLINE_PCT = 1.0   # 서프라이즈가 ±1% 안이면 '부합'
 SESSIONS = {"US": ("America/New_York", (9, 30), (16, 0), "^GSPC", "S&P 500"),
@@ -62,7 +63,9 @@ def reaction(bars, date, when):
     if not base or not after:
         return None
     b, a = base[-1], after[0]
-    if (days[a] - date).days > 7:      # 일봉이 비어 있으면 엉뚱한 날과 비교하지 않는다
+    if (days[a] - date).days > 7 or (date - days[b]).days > 7:      # 일봉이 비어 있으면 엉뚱한 날과 비교하지 않는다
+        return None
+    if any(not math.isfinite(bars[i][1]) or bars[i][1] <= 0 for i in (a, b)):
         return None
     return days[b], days[a], round((bars[a][1] / bars[b][1] - 1) * 100, 1)
 
@@ -72,7 +75,7 @@ def num(v, d=2):
         f = float(v)
     except (TypeError, ValueError):
         return None
-    return None if f != f else round(f, d)
+    return round(f, d) if math.isfinite(f) else None
 
 
 def build(tk, ticker, today, kst):
@@ -85,7 +88,7 @@ def build(tk, ticker, today, kst):
     tz, op, cl, index_sym, index_name = SESSIONS[mk]
     ed = ed.sort_index()
     bars, idx = daily(ticker), daily(index_sym)
-    hist = []
+    reported, pending = {}, {}
     for ts, r in ed.iterrows():
         local = ts.tz_convert(tz)
         when = timing_in(local, op, cl)
@@ -93,9 +96,10 @@ def build(tk, ticker, today, kst):
         row = {"date": local.date().isoformat(), "kst": ts.tz_convert(kst).date().isoformat(),
                "time": local.strftime("%H:%M") if when != "시간 미정" else None, "timing": when}
         if act is None:
-            if local.date() >= today - dt.timedelta(days=1) and "next" not in out:
-                out["next"] = row["kst"]
-                out["next_detail"] = {**row, "eps_estimate": est}
+            if row["kst"] >= today.isoformat():
+                pending[row["kst"]] = {**row, "eps_estimate": est}
+            continue
+        if row["kst"] > today.isoformat():
             continue
         sur = num(r.get("Surprise(%)"), 1)
         row.update({"eps_estimate": est, "eps_actual": act, "surprise_pct": sur,
@@ -105,10 +109,15 @@ def build(tk, ticker, today, kst):
         if rx:
             row.update({"base_day": rx[0].isoformat(), "react_day": rx[1].isoformat(), "move_pct": rx[2]})
             mx = reaction(idx, local.date(), when)
-            if mx and mx[1] == rx[1]:
+            if mx and mx[:2] == rx[:2]:
                 row.update({"market_pct": mx[2], "excess_pct": round(rx[2] - mx[2], 1)})
-        hist.append(row)
-    hist = hist[-KEEP:]
+        reported[row["kst"]] = row
+    # Yahoo can include both the scheduled row and a reported row for the same KST day.
+    for day in sorted(pending.keys() - reported.keys()):
+        out["next"] = day
+        out["next_detail"] = pending[day]
+        break
+    hist = [reported[day] for day in sorted(reported)[-KEEP:]]
     if hist:
         last = hist[-1]
         out["last"] = {"date": last["kst"], "eps_estimate": last["eps_estimate"], "eps_actual": last["eps_actual"],
