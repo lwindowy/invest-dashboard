@@ -1,4 +1,5 @@
 """Supplementary Korean comparisons. Never send these rows to EDGAR or approvals."""
+import calendar
 import datetime as dt
 import json
 import math
@@ -31,7 +32,9 @@ def compare(index,today,get=read):
             dates=[x["key"] for x in info["trTitleList"] if x["isConsensus"]=="N"]
             end=max(dates)
             prev=str(int(end)-100)
-            if prev not in dates or not 28<=(today-dt.datetime.strptime(end,"%Y%m").date()).days<=180:
+            month = dt.datetime.strptime(end, "%Y%m").date()
+            closing = month.replace(day=calendar.monthrange(month.year, month.month)[1])
+            if prev not in dates or not 28 <= (today - closing).days <= 180:
                 continue
             table={x["title"]:x["columns"] for x in info["rowList"]}
             def value(key,date):

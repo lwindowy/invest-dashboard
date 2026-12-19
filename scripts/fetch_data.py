@@ -1585,7 +1585,8 @@ def main():
     try:
         source = out.parent / "hidden.json"
         universe = json.loads(source.read_text(encoding="utf-8")) if source.exists() else {}
-        notices = daily_review.run(data, prev, universe, review_day, compare=kr_peers.compare)
+        notices = daily_review.run(data, prev, universe, review_day, compare=kr_peers.compare,
+                                   companies=fin.get("companies") if fin.get("fetched") == str(review_day) else None)
         if notices and os.getenv("RUNNER_TEMP"):
             (Path(os.environ["RUNNER_TEMP"]) / "new-reviews.json").write_text(json.dumps(notices))
     except Exception as exc:

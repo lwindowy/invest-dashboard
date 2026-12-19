@@ -3602,6 +3602,8 @@
       '<details><summary>자료와 한계</summary><p>SEC 분기 자료 '+r.files.length+'개에서 보고일 이후 첫 일요일마다 당시 확인 가능한 동일 업종을 비교했습니다. 10-K에서 계산해야 하는 4분기와 이전 분기 공백, 해외 발행사, 거래소별 상장·폐지 이력은 불완전합니다. 한국 전 종목의 공시 재현은 아직 포함되지 않았습니다.</p>'+
       '<a href="https://www.sec.gov/dera/data/financial-statement-data-sets.html" target="_blank" rel="noopener noreferrer">SEC 원자료 ↗</a> · 가격은 Yahoo Finance, 2026년 12월 14일 이전 자료입니다.</details></details>';
   }
+  const reviewDesk=typeof createReviewDesk==='function' ?
+    createReviewDesk({esc,fmt,money,signed,peerPrice,impliedGrowth,getScreen:()=>SCR,hypothesisButton}) : null;
   function sectorBoard() {
     if (!DATA.sectors?.length) return weeklyAuditPanel()+studyPanel()+krDisclosurePanel()+replayPanel();
     const list=DATA.sectors;
@@ -3629,7 +3631,7 @@
     $('sector-content').innerHTML=sectorCandidates(DATA.sectors[sectorIndex]);
   });
   SECTIONS.opportunities = function () {
-    return sectorBoard()+'<div class="seg wrap scan-nav"><button type="button" class="btn" data-scan-view="old" aria-pressed="'+!scan.active+'">기존 산업 분석</button>'+
+    return (reviewDesk?.panel(DATA, state.stock==="review") || "")+sectorBoard()+'<div class="seg wrap scan-nav"><button type="button" class="btn" data-scan-view="old" aria-pressed="'+!scan.active+'">기존 산업 분석</button>'+
       '<button type="button" class="btn" data-scan-view="new" aria-pressed="'+(scan.active && !discover.active)+'">새 후보 탐색 · S&amp;P 500</button>'+
       '<button type="button" class="btn" data-scan-view="hidden" aria-pressed="'+discover.active+'">숨은 기회 · 미국 상장사</button></div>'+
       '<section id="scan-panel" class="card"'+(scan.active?'':' hidden')+'>'+(scan.active?scanBody():'')+'</section>'+
@@ -3661,7 +3663,7 @@
     scrLoading = true;
     fetch('data/screener.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) { SCR = j; scrErr = null; refreshOpportunities(); scanUpdate(); if ($('scan-source')) $('scan-source').textContent=scanSource(scanPool(SMAP,DATA,SCR)); if ($('scr')) $('scr').innerHTML = scrBody(); })
+      .then(function (j) { SCR = j; scrErr = null; reviewDesk?.refreshPrice(); refreshOpportunities(); scanUpdate(); if ($('scan-source')) $('scan-source').textContent=scanSource(scanPool(SMAP,DATA,SCR)); if ($('scr')) $('scr').innerHTML = scrBody(); })
       .catch(function (e) { scrErr = e.message; refreshOpportunities(); drawScan(); if ($('scr')) $('scr').outerHTML = SECTIONS.screener(); })
       .then(function () { scrLoading = false; });
   }
@@ -4174,7 +4176,10 @@
       return '<section class="card week-panel '+extra+'"><div class="card-head"><h2>'+title+'</h2>'+link+'</div>'+body+'</section>';
     }
     return '<div class="week-head"><strong>'+md(w.start)+' – '+md(w.end)+' · 이번 주</strong><a href="#home/market">전체 시장 보기 →</a></div><div class="week-grid">'+
-      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today)+researchDigest()+reviewStatus(),'week-wide')+
+      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today)+
+        (DATA.dailyReview?.queue?.length || DATA.dailyReview?.conditional?.length?
+          '<a class="rd-home" href="#opportunities/review">대기 기업의 공시·반론·가격 확인 →</a>':'')+
+        researchDigest()+reviewStatus(),'week-wide')+
       panel('관심 기업 가설 변화','<a href="#opportunities">가설 추적 →</a>','<div id="week-hyp">'+weekHypotheses()+'</div>')+
       panel('산업 변화','<a href="#industry">산업 보기 →</a>',weekIndustry(today))+
       panel('주요 일정 · 오늘부터 7일','<a href="#calendar">달력 →</a>',events.slice(0,4).map(e=>
@@ -4216,6 +4221,7 @@
     });
     flush();
     $('view').innerHTML = html;
+    reviewDesk?.mount(DATA);
     if ($('tv')) loadTradingView($('tv'));   // 종목 요약을 열면 차트를 바로 불러온다
     loadFin();
     loadMulti();

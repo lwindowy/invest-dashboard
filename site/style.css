@@ -900,3 +900,33 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .study-current ul { padding:0; margin:8px 0; list-style:none; }
 .study-current li { display:flex; flex-wrap:wrap; gap:2px 12px; align-items:baseline; padding:6px 0; border-top:1px solid var(--line); }
 .study-current a { margin-left:auto; }
+
+/* 검토 대기 기업 */
+.rd-home { display:inline-block; margin:4px 0 8px; }
+#review-desk { background:var(--card); }
+#review-desk a, .study-panel a, .rd-home { color:var(--blue); }
+.rd-tools, .rd-title, .rd-links { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
+.rd-tools { margin:10px 0; }
+.rd-tools label { flex:1 1 145px; display:grid; gap:4px; color:var(--sub); font-size:13px; min-width:0; }
+.rd-tools select, .rd-tools input { width:100%; min-width:0; border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; color:var(--ink); background:var(--card); }
+.rd-tools .btn { min-height:38px; }
+.rd-pick label { flex-basis:230px; }
+.rd-title { border-top:1px solid var(--line); padding-top:15px; margin-top:14px; justify-content:space-between; }
+.rd-title h3 { font-size:20px; margin:0; }
+.rd-title h3 span, .rd-numbers span { color:var(--sub); font-size:13px; font-weight:400; }
+.rd-links { align-items:center; font-size:13px; }
+.rd-reason { color:var(--ink); font-weight:500; }
+.rd-sides { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px; }
+.rd-sides section { padding:14px 16px; background:var(--bg); border-radius:12px; }
+.rd-sides h4, .rd-evidence h4 { font-size:15px; margin:0 0 5px; }
+.rd-sides p, .rd-evidence p { margin:6px 0; }
+.rd-numbers { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr)); gap:8px; margin:10px 0; }
+.rd-numbers strong { display:block; font-size:15px; }
+.rd-period, .rd-evidence { padding-top:10px; margin-top:12px; border-top:1px solid var(--line); }
+.rd-evidence blockquote { padding:0 12px; margin:8px 0; border-left:3px solid var(--s1); }
+.rd-evidence small { margin:12px 0; }
+@media(max-width:800px) {
+  .rd-sides { grid-template-columns:1fr; }
+  .rd-sides section { padding:12px; }
+  .rd-numbers { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

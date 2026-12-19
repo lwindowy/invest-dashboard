@@ -7,6 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 from statistics import median
 
+import capital_metrics
 from hidden import read
 from sector_radar import expand
 
@@ -85,8 +86,6 @@ def metrics(r, facts):
                 continue
             if period == "instant" and days:
                 continue
-            if period == "ytd" and not 79 <= days <= 376:
-                continue
             values.append((days, x["val"]))
         if not values:
             return None
@@ -98,8 +97,9 @@ def metrics(r, facts):
     shares = "WeightedAverageNumberOfSharesOutstandingBasic"
     new, old = value(shares, "quarter"), value(shares, "quarter", 1)
     gross, prior = value("GrossProfit", "quarter"), value("GrossProfit", "quarter", 1)
+    flows = capital_metrics.year_to_date(r, gaap)
     return dict(liquidity=assets/debts if assets is not None and debts and debts > 0 else None,
-                cash=value("NetCashProvidedByUsedInOperatingActivities", "ytd"),
+                cash=flows.get("cash"), flows=flows,
                 dilution=100*(new/old-1) if new and old and min(new, old)>0 else None,
                 margin=100*(gross/r["sales"]-prior/r["base"]) if r["sales"] and gross is not None and prior is not None else None)
 
@@ -188,6 +188,9 @@ def validated_review(review, candidates, state, sectors, monday, day):
         return None
     if match[2] != acc.replace("-", ""):
         rows = state["bySector"].get(sector, {}).get("results", [])
+        note = state.get("notes", {}).get(acc)
+        if note and note["sector"] == sector and note["date"] <= date:
+            rows = [*rows, note]
         if not any(item["ticker"] == r["t"] and item["acc"] == acc and
                    (item.get("annual") or {}).get("url") == source and
                    "0000-00-00" < (item["annual"].get("filed") or "") <= date for item in rows):
@@ -195,7 +198,28 @@ def validated_review(review, candidates, state, sectors, monday, day):
     return {"status": "approved", "cik": r["cik"], **{k: review[k].strip() for k in PUBLIC_FIELDS if k in required}}
 
 
-def run(data, previous, universe, today, get=read, reviews=None, compare=None):
+def retain_notes(state, prior):
+    """Keep a compact reference for queued firms after an industry batch rotates out."""
+    wanted = {(r["ticker"], r["acc"]) for key in ("queue", "conditional") for r in state[key]}
+    current = {(r["ticker"], r["acc"]) for g in state["bySector"].values()
+               for r in g.get("results", []) if r.get("status") in REVIEWABLE}
+    missing = wanted - current
+    notes = {k: v for k, v in prior.get("notes", {}).items() if (v["ticker"], k) in missing}
+    for sector, batch in prior.get("bySector", {}).items():
+        for r in batch.get("results", []):
+            if (r["ticker"], r["acc"]) not in missing or r.get("status") not in REVIEWABLE:
+                continue
+            if notes.get(r["acc"], {}).get("date", "") >= batch["date"]:
+                continue
+            fields = ("ticker", "acc", "cik", "status", "reason", "scale", "metrics", "comparison", "hn")
+            annual = r.get("annual") or {}
+            notes[r["acc"]] = dict(sector=sector, date=batch["date"],
+                                   annual={k: annual[k] for k in ("url", "form", "filed", "checks", "evidence") if k in annual},
+                                   **{k: r[k] for k in fields if k in r})
+    state["notes"] = notes
+
+
+def run(data, previous, universe, today, get=read, reviews=None, compare=None, companies=None):
     day = today.isoformat()
     sectors = data["sectors"] = sector_catalog()
     prior = (previous or {}).get("dailyReview", {})
@@ -278,6 +302,9 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None):
         data["alerts"].insert(0,dict(id=day+":discovery:"+review["acc"],kind="기업 발굴",level="info",
             ticker=ticker,title=ticker+" · 새 검토 후보",detail=review["reason"],at=data["generated_at"]))
     for key, status in zip(("queue", "conditional"), REVIEWABLE):
-        state[key] = [dict(ticker=r["t"], acc=k) for k, r in candidates.items()
+        state[key] = [dict(ticker=r["t"], acc=k, cik=r["cik"], end=r["end"], name=r.get("name"),
+                           ttm=capital_metrics.trailing(r, (companies or {}).get(r["t"])))
+                      for k, r in candidates.items()
                       if done.get(k) == status and r["t"] not in reserved]
+    retain_notes(state, prior)
     return notices
