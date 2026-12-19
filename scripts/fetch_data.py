@@ -647,8 +647,8 @@ def stock_row(entry, market, ctx):
     return {"ticker": entry["ticker"], "name": entry["name"], "market": market,
             "currency": "KRW" if market == "kr" else "USD",
             "price": num(last), "change_pct": num((last / prev - 1) * 100, 2),
-            "w1_pct": num((last / float(close.iloc[-6]) - 1) * 100, 2) if len(close) > 6 else None,     # 5거래일 전 대비
-            "m1_pct": num((last / float(close.iloc[-22]) - 1) * 100, 2) if len(close) > 22 else None,   # 21거래일 전 대비
+            "w1_pct": num((last / float(close.iloc[-6]) - 1) * 100, 2) if len(close) >= 6 else None,    # 5거래일 전 대비
+            "m1_pct": num((last / float(close.iloc[-22]) - 1) * 100, 2) if len(close) >= 22 else None,  # 21거래일 전 대비
             "rsi": num(rsi(close), 1), "from_high_pct": num((last / high52 - 1) * 100, 1),
             "history_days": len(close), "asof": day(close.index[-1]), "spark": spark(close),
             "source": "Yahoo Finance"}
@@ -1650,7 +1650,7 @@ def main():
     (out.parent / "financials.json").write_text(json.dumps(fin, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     scr = prev_scr
     try:
-        scr = screener.build(config, prev_scr, today, warn)
+        scr = screener.build(config, prev_scr, today, warn, data["stocks"])
         (out.parent / "screener.json").write_text(json.dumps(scr, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
         data["screener"] = {"fetched": scr.get("fetched"), "count": len(scr.get("rows") or [])}
     except Exception as exc:

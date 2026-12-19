@@ -23,7 +23,7 @@
   try {
     const saved = JSON.parse(store.get('stockPrefs', '{}'));
     for (const key of Object.keys(prefs)) {
-      if (Array.isArray(saved?.[key])) prefs[key] = saved[key].filter(t => typeof t === 'string');
+      if (Array.isArray(saved?.[key])) prefs[key] = [...new Set(saved[key].filter(t => typeof t === 'string'))];
     }
   } catch (e) {}
   function savePrefs() { store.set('stockPrefs', JSON.stringify(prefs)); }
@@ -31,14 +31,14 @@
   function toggle(list, t) { var i = list.indexOf(t); if (i >= 0) list.splice(i, 1); else list.push(t); }
   function ordered(market, withHidden) {
     var list = (DATA.watchlist[market] || []).slice();
-    var pos = function (s) { var i = prefs.order.indexOf(s.ticker); return i < 0 ? 1e6 + list.indexOf(s) : i; };
+    var pos = function (s) { var i = prefs.order.indexOf(s.ticker); return i < 0 ? 1e6 : i; };
     list.sort(function (a, b) { return (has(prefs.fav, b.ticker) - has(prefs.fav, a.ticker)) || (pos(a) - pos(b)); });
     return withHidden ? list : list.filter(function (s) { return !has(prefs.hidden, s.ticker); });
   }
   function move(market, ticker, step) {
     var list = ordered(market, true).map(function (s) { return s.ticker; });
     var i = list.indexOf(ticker), j = i + step;
-    if (j < 0 || j >= list.length) return;
+    if (i < 0 || j < 0 || j >= list.length || has(prefs.fav,ticker) !== has(prefs.fav,list[j])) return;
     list[i] = list[j]; list[j] = ticker;
     prefs.order = list.concat(prefs.order.filter(function (t) { return !has(list, t); }));
     savePrefs();
@@ -1537,14 +1537,14 @@
   function issueUrl(action, ticker, name) {
     // 종목 추가·삭제는 GitHub 요청(이슈)으로 보낸다. 저장소의 자동 작업이 받아서 처리한다
     return 'https://github.com/' + DATA.site.repo + '/issues/new?title=' + encodeURIComponent('종목 ' + action + ': ' + ticker) +
-      '&body=' + encodeURIComponent((name ? '이름: ' + name + '\n\n' : '') + '아래 초록색 Create 버튼을 누르면 1~3분 뒤 사이트에 반영됩니다.');
+      '&body=' + encodeURIComponent((name ? '이름: ' + name + '\n\n' : '') + '공개 요청입니다. 저장소 소유자가 제출하고 데이터 갱신과 배포가 성공하면 반영됩니다.');
   }
   function stockList() {
     var html = '<section class="card" aria-label="종목 추가"><h2>종목 추가</h2>' +
       '<form class="add" data-add><label>티커<input name="ticker" required maxlength="12" pattern="[A-Za-z0-9.\\-]+" placeholder="TSLA 또는 005930" autocomplete="off" autocapitalize="characters"></label>' +
       '<label>화면에 보일 이름 (선택)<input name="name" maxlength="30" placeholder="테슬라" autocomplete="off"></label>' +
       '<button type="submit" class="btn" aria-pressed="true">추가 요청 열기</button></form>' +
-      '<p class="src">버튼을 누르면 GitHub 요청 화면이 새 탭으로 열립니다. 거기서 초록색 Create 버튼을 누르면 1~3분 뒤 모든 지표가 반영됩니다. ' +
+      '<p class="src">GitHub의 공개 요청 화면이 열립니다. 이름에도 개인 정보는 쓰지 마세요. 저장소 소유자가 제출하면 갱신과 배포를 거쳐 반영됩니다. ' +
       '미국 종목은 티커, 한국 종목은 숫자 6자리를 적습니다. 삭제는 아래 목록 편집에서 합니다. GitHub에 로그인돼 있어야 합니다.</p></section>';
     [['us', '미국'], ['kr', '한국']].forEach(function (m) {
       var list = ordered(m[0], state.edit);
@@ -1554,8 +1554,8 @@
         if (state.edit) {
           return '<div class="tr edit' + (hid ? ' dim' : '') + '">' + name + '<div class="tools">' +
             '<button type="button" class="btn" data-act="fav" data-t="' + t + '" aria-pressed="' + fav + '">★ 즐겨찾기</button>' +
-            '<button type="button" class="btn" data-act="up" data-m="' + m[0] + '" data-t="' + t + '" aria-label="' + esc(s.name) + ' 위로"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
-            '<button type="button" class="btn" data-act="down" data-m="' + m[0] + '" data-t="' + t + '" aria-label="' + esc(s.name) + ' 아래로"' + (i === list.length - 1 ? ' disabled' : '') + '>↓</button>' +
+            '<button type="button" class="btn" data-act="up" data-m="' + m[0] + '" data-t="' + t + '" aria-label="' + esc(s.name) + ' 위로"' + (i === 0 || has(prefs.fav,list[i-1].ticker)!==fav ? ' disabled' : '') + '>↑</button>' +
+            '<button type="button" class="btn" data-act="down" data-m="' + m[0] + '" data-t="' + t + '" aria-label="' + esc(s.name) + ' 아래로"' + (i === list.length - 1 || has(prefs.fav,list[i+1].ticker)!==fav ? ' disabled' : '') + '>↓</button>' +
             '<button type="button" class="btn" data-act="hide" data-t="' + t + '" aria-pressed="' + hid + '">' + (hid ? '다시 보이기' : '숨기기') + '</button>' +
             '<a class="btn link del" href="' + esc(issueUrl('삭제', s.ticker)) + '" target="_blank" rel="noopener">삭제 요청</a></div></div>';
         }
@@ -1595,7 +1595,7 @@
   ];
   var SFH = { market_cap: '단위: 10억 달러(B). 예: 100 = 1,000억 달러', rev_growth: '최근 분기 매출의 전년 같은 분기 대비 (Yahoo)', eps_growth: '최근 분기 이익의 전년 같은 분기 대비 (Yahoo)',
     debt_equity: '총부채 ÷ 자기자본 × 100 (Yahoo)', rec: '1 강력 매수 ~ 5 매도 (Yahoo 평균)', fcf_yield: 'Yahoo 최근 12개월 FCF ÷ 시가총액', target_upside: '애널리스트 평균 목표주가 ÷ 현재가 − 1',
-    from_high: '최근 1년 최고 종가 대비', vs_ma200: '200일 이동평균 대비' };
+    r1y: '252거래일 전 종가 대비. 253개 종가가 없으면 제외', from_high: '최근 최대 252거래일 최고 종가 대비', vs_ma200: '200일 이동평균 대비' };
   var SP = [
     { name: '성장 + 적정 가격', f: [['rev_growth', '>=', 20], ['fpe', '<=', 35]] },
     { name: '고퀄리티', f: [['roe', '>=', 20], ['op_margin', '>=', 25], ['debt_equity', '<=', 100]] },
@@ -3888,7 +3888,7 @@
       (missing ? '<p class="hint">기간·위험 등급 적용 전, 추가 조건의 지표가 없거나 배수를 계산할 수 없는 종목 ' + missing + '개는 결과에서 뺐습니다.</p>' : '') +
       (hit.length ? '<div class="scroll-x"><div class="ctable wide">' + head + body + '</div></div>' : '<p class="empty">조건에 맞는 종목이 없습니다.</p>') +
       '<p class="src">대상: 나스닥 100(' + esc(u.source || '') + (u.asof ? ', ' + esc(u.asof) + ' 기준' : '') + ') + 관심 종목(미국). ★ = 관심 종목(누르면 종목 화면), 나머지는 Yahoo 페이지로 열립니다. ' +
-      '숫자는 Yahoo Finance 종목 요약 값(Yahoo 정의)이고, 수익률·고점 대비·200일선은 일봉으로 직접 계산했습니다. 하루 한 번 받습니다(' + md(SCR.fetched) + ' 수집' + (SCR.failed ? ', 실패 ' + SCR.failed + '개는 이전 값' : '') + '). ' +
+      '숫자는 Yahoo Finance 종목 요약 값(Yahoo 정의)이고, 1개월·3개월·1년은 21·63·252거래일 전 종가 대비입니다. 52주 고점은 최근 최대 252거래일의 최고 종가입니다. 하루 한 번 받습니다(' + md(SCR.fetched) + ' 수집' + (SCR.failed ? ', 실패 ' + SCR.failed + '개는 이전 값' : '') + '). ' +
       '예시 조건의 숫자는 대시보드가 정한 값입니다. 투자 권유가 아닙니다.</p></section>';
   }
   function scrRedraw() { scrSave(); if ($('scr') && SCR) $('scr').innerHTML = scrBody(); }
@@ -3896,7 +3896,7 @@
     var el = ev.target, k = el.dataset && el.dataset.sf;
     if (!k) return;
     var i = Number(el.dataset.i), row = scrP.f[i];
-    if (k === 'k') { row[0] = el.value; } else if (k === 'op') row[1] = el.value; else { var v = Number(el.value); if (el.value === '' || !isFinite(v)) return; row[2] = v; }
+    if (k === 'k') { row[0] = el.value; } else if (k === 'op') row[1] = el.value; else { var v = Number(el.value); if (el.value === '' || !Number.isFinite(v)) { el.value = row[2]; return; } row[2] = v; }
     scrRedraw();
   });
   document.addEventListener('click', function (ev) {
@@ -4598,7 +4598,7 @@
     if (!form || !DATA) return;
     e.preventDefault();
     var ticker = form.ticker.value.trim().toUpperCase();
-    if (ticker) window.open(issueUrl('추가', ticker, form.name.value.trim()), '_blank', 'noopener');
+    if (ticker) window.open(issueUrl('추가', ticker, form.elements.namedItem('name').value.trim()), '_blank', 'noopener');
   });
   $('view').addEventListener('change', function (e) {
     if (e.target.matches('[data-ntype]')) { state.newsType = e.target.value; renderView(); return; }
