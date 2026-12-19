@@ -965,3 +965,7 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
   .journal-tools label:first-child { flex-basis:42%; }
   #journal-backup label { display:flex; margin:10px 0; }
 }
+
+.news-more { margin:4px 0; font-size:13px; color:var(--sub); overflow-wrap:anywhere; }
+.news-more summary { cursor:pointer; }
+.news-more p { margin:4px 0; padding:6px 10px; border-radius:6px; background:var(--bg); }

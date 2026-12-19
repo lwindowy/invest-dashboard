@@ -11,6 +11,7 @@
 
 검사·병합 명령(예약 작업이 저장 전에 돌린다):
     python scripts/news_ai.py check  <news_ai.json> --queue <news_queue.json>
+    python scripts/news_ai.py check  <새 결과.json> --queue <news_queue.json> --old <기존 news_ai.json>
     python scripts/news_ai.py merge  <기존 news_ai.json> <새 결과.json> --queue <news_queue.json> -o <저장할 파일>
 """
 import argparse
@@ -18,7 +19,6 @@ import datetime as dt
 import hashlib
 import json
 import re
-import sys
 from pathlib import Path
 
 TYPES = ["실적", "가이던스", "M&A", "자사주 매입", "배당", "규제", "소송", "경영진 변동", "구조조정", "기타"]
@@ -32,25 +32,48 @@ def news_id(url, ticker):
     return hashlib.sha1(f"{ticker}|{url}".encode("utf-8")).hexdigest()[:12]
 
 
+KST = dt.timezone(dt.timedelta(hours=9))
+
+
 def norm_title(t):
-    return re.sub(r"[^a-z0-9 ]", "", (t or "").lower()).strip()
+    return " ".join(re.findall(r"[^\W_]+", (t or "").casefold()))
 
 
 def has_hangul(t):
-    return bool(re.search(r"[가-힣]", t or ""))
+    return isinstance(t, str) and bool(re.search(r"[가-힣]", t))
+
+
+def timestamp(value):
+    try:
+        d = dt.datetime.fromisoformat(value)
+        return d.astimezone(KST) if d.tzinfo is not None else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def valid_url(value):
+    return isinstance(value, str) and re.fullmatch(r"https?://[^\s/?#]+[^\s]*", value) is not None
+
+
+def same_source(item, source):
+    return all(item.get(k) == source.get(k) for k in ("ticker", "title", "url", "publisher", "at"))
 
 
 def build_queue(data, ai, now):
-    """분류해야 할 기사: 최근 QUEUE_DAYS 안이고 아직 결과가 없는 것. 종목 이름도 같이 적어 판단을 돕는다.
-    한국어 제목(title_ko)이 없는 지난 결과도 다시 넣는다(2026-12 한국어 제목 추가 전 분류분을 한 번 채우려고)."""
-    done = {i for i, it in ((ai or {}).get("items") or {}).items() if has_hangul((it or {}).get("title_ko"))}
-    floor = (now - dt.timedelta(days=QUEUE_DAYS)).isoformat()
-    items = []
+    """Queue unclassified or untranslated current headlines, once per URL and ticker."""
+    accepted, _ = validate(ai)
+    floor = now - dt.timedelta(days=QUEUE_DAYS)
+    items, seen = [], set()
     for t, s in data["stocks"].items():
-        for n in ((s.get("news") or {}).get("items") or []):
-            i = news_id(n["url"], t)
-            if i in done or (n.get("at") or "") < floor:
+        for n in (s.get("news") or {}).get("items", []):
+            at = timestamp(n.get("at"))
+            if not at or not floor <= at <= now or not valid_url(n.get("url")) or not n.get("title"):
                 continue
+            i = news_id(n["url"], t)
+            old = accepted["items"].get(i)
+            if i in seen or (old and old["title"] == n["title"] and has_hangul(old.get("title_ko"))):
+                continue
+            seen.add(i)
             items.append({"id": i, "ticker": t, "company": s.get("name"), "long_name": (s.get("fund") or {}).get("long_name"),
                           "title": n["title"], "publisher": n.get("publisher"), "at": n.get("at"), "url": n["url"],
                           "title_names_company": bool(n.get("named"))})
@@ -58,58 +81,91 @@ def build_queue(data, ai, now):
             "instructions": "config/ai_tasks/news_classify.md"}
 
 
-def validate(ai, known=None):
-    """형식과 출처를 검사한다. 통과한 항목만 남긴 새 사전과 버린 이유 목록을 돌려준다.
-    known: 출처로 인정할 기사 {id: 기사}. 주지 않으면 결과 파일 안의 기사만 인정한다."""
+def mapping(value, label, problems):
+    if isinstance(value, dict):
+        return value
+    problems.append(f"{label} 형식 오류")
+    return {}
+
+
+def validate(ai, known=None, *, history=None, pending=None):
+    """New articles require the exact queue source. Only summaries can cite saved articles."""
     problems, items = [], {}
-    for i, it in ((ai or {}).get("items") or {}).items():
+    ai = mapping(ai, "뉴스 결과", problems)
+    for i, it in mapping(ai.get("items", {}), "기사 목록", problems).items():
         why = None
-        if not isinstance(it, dict) or not it.get("url") or news_id(it["url"], it.get("ticker")) != i:
+        if not isinstance(it, dict) or not valid_url(it.get("url")) or news_id(it["url"], it.get("ticker")) != i:
             why = "id가 기사 주소와 맞지 않음"
-        elif known is not None and i not in known:
-            why = "분류 대기 목록에 없는 기사 (지어낸 기사일 수 있음)"
-        elif not isinstance(it.get("importance"), int) or not 1 <= it["importance"] <= 5:
+        elif known is not None and (i not in known or not same_source(it, known[i])):
+            why = "분류 대기 목록의 원문과 불일치"
+        elif type(it.get("importance")) is not int or not 1 <= it["importance"] <= 5:
             why = "중요도가 1~5 정수가 아님"
         elif it.get("type") not in TYPES:
-            why = f"유형이 목록에 없음 ({it.get('type')})"
-        elif not it.get("ticker") or not it.get("title"):
+            why = "유형이 목록에 없음"
+        elif not all(isinstance(it.get(k), str) and it[k].strip() for k in ("ticker", "title")):
             why = "종목·제목 없음"
+        elif not timestamp(it.get("at")):
+            why = "기사 시각 확인 필요"
+        elif any(it.get(k) is not None and not isinstance(it[k], str)
+                 for k in ("publisher", "event", "reason", "classified_at")):
+            why = "매체·사건·근거·분류 시각의 형식 오류"
         if why:
             problems.append(f"{i}: {why}")
             continue
         items[i] = {k: it.get(k) for k in ("ticker", "title", "title_ko", "url", "publisher", "at", "importance", "type", "event", "reason", "classified_at")}
-        items[i]["event"] = (items[i]["event"] or "")[:80]
+        items[i]["event"] = (items[i]["event"] or "").strip()[:80]
         items[i]["reason"] = (items[i]["reason"] or "")[:200]
-        # 한국어 제목은 없어도 기사를 버리지 않는다(화면은 영어 제목을 보여 줌). 한글이 없으면 번역이 아니라고 보고 뺀다.
-        ko = items[i]["title_ko"] if isinstance(items[i]["title_ko"], str) else ""
+        ko = it.get("title_ko")
         if ko and not has_hangul(ko):
             problems.append(f"{i}: 한국어 제목에 한글이 없어 뺌 (기사는 남김)")
         items[i]["title_ko"] = ko.strip()[:200] if has_hangul(ko) else None
+    sources = {**(history or {}), **items}
     monthly = {}
-    for t, m in ((ai or {}).get("monthly") or {}).items():
+    for t, m in mapping(ai.get("monthly", {}), "월간 요약", problems).items():
+        if (not isinstance(m, dict) or not isinstance(m.get("lines"), list) or
+                not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(m.get("month", "")))):
+            problems.append(f"요약 {t}: 형식 오류")
+            continue
         lines = []
-        for ln in (m or {}).get("lines") or []:
-            srcs = [s for s in (ln.get("sources") or []) if s in items and items[s]["ticker"] == t]
-            if not ln.get("text") or not srcs:     # 출처 없는 문장은 버린다
-                problems.append(f"요약 {t}: 출처 기사가 없는 문장을 뺌")
+        for ln in m["lines"]:
+            if (not isinstance(ln, dict) or not isinstance(ln.get("text"), str) or not ln["text"].strip()
+                    or not isinstance(ln.get("sources"), list)):
+                problems.append(f"요약 {t}: 문장 또는 출처 목록 형식 오류")
+                continue
+            ids = list(dict.fromkeys(x for x in ln["sources"] if isinstance(x, str)))
+            srcs = [s for s in ids if s in sources and sources[s]["ticker"] == t and
+                    timestamp(sources[s]["at"]).strftime("%Y-%m") == m["month"]]
+            # A queue-only preflight has no access to the prior archive. Do not trust unknown IDs.
+            deferred = [s for s in ids if pending is not None and s not in sources and
+                        re.fullmatch("[a-f0-9]{12}", s) and s not in (known or {})]
+            if deferred:
+                pending.append(f"{t} · 기존 기사 {len(deferred)}건은 병합 때 대조")
+            if not srcs:
+                if not deferred:
+                    problems.append(f"요약 {t}: 같은 종목·월의 출처 기사가 없는 문장을 뺌")
                 continue
             lines.append({"text": ln["text"][:300], "sources": srcs[:5]})
-        if lines and re.match(r"^\d{4}-\d{2}$", str(m.get("month", ""))):
+        if lines:
             monthly[t] = {"month": m["month"], "lines": lines[:5], "updated_at": m.get("updated_at")}
-    return {"version": 1, "updated_at": (ai or {}).get("updated_at"), "by": (ai or {}).get("by"), "items": items, "monthly": monthly}, problems
+    return {"version": 1, "updated_at": ai.get("updated_at") if timestamp(ai.get("updated_at")) else None,
+            "by": ai.get("by") if isinstance(ai.get("by"), str) else None, "items": items, "monthly": monthly}, problems
 
 
 def merge(old, new, known, now):
-    """새 결과를 기존 결과에 더한다. 같은 기사는 새 판단으로 바꾸고, KEEP_DAYS 보다 오래된 기사는 지운다.
-    새 기사는 분류 대기 목록(known)에 있는 것만 받는다. 요약 문장의 출처는 지난 기사여도 된다."""
+    """Combine validated articles and reuse only verified, retained same-issuer monthly sources."""
     old_v, _ = validate(old)
-    new_items, problems = validate({"items": (new or {}).get("items") or {}}, known)
+    floor = now - dt.timedelta(days=KEEP_DAYS)
+    prior = {i: it for i, it in old_v["items"].items() if floor <= timestamp(it["at"]) <= now}
+    new_v, problems = validate(new, known, history=prior)
     stamp = now.isoformat(timespec="minutes")
-    items = {**old_v["items"], **{i: {**it, "classified_at": it.get("classified_at") or stamp} for i, it in new_items["items"].items()}}
-    floor = (now - dt.timedelta(days=KEEP_DAYS)).isoformat()
-    items = {i: it for i, it in items.items() if (it.get("at") or "") >= floor}
-    monthly = {**old_v["monthly"], **((new or {}).get("monthly") or {})}
-    result, more = validate({"items": items, "monthly": monthly, "updated_at": stamp, "by": (new or {}).get("by") or old_v.get("by")})
+    items = prior.copy()
+    for i, it in new_v["items"].items():
+        if floor <= timestamp(it["at"]) <= now:
+            items[i] = {**it, "classified_at": it.get("classified_at") or stamp}
+        else:
+            problems.append(f"{i}: 보관 기간 밖의 기사")
+    monthly = {**old_v["monthly"], **new_v["monthly"]}
+    result, more = validate({"items": items, "monthly": monthly, "updated_at": stamp, "by": new_v.get("by") or old_v.get("by")})
     return result, problems + more
 
 
@@ -119,28 +175,59 @@ def apply(data, ai):
     got = ai["items"]
     for t, s in data["stocks"].items():
         news = s.get("news") or {}
-        groups = {}
+        groups, unique = {}, {}
         for n in news.get("items") or []:
+            if not valid_url(n.get("url")) or not isinstance(n.get("title"), str):
+                continue
             i = news_id(n["url"], t)
+            if i in unique:
+                continue
+            unique[i] = n
             n["id"] = i
-            n.pop("dup_of", None)
+            for key in ("dup_of", "importance", "type", "event", "reason", "title_ko"):
+                n.pop(key, None)
             c = got.get(i)
+            if c and c["title"] != n["title"]:
+                c = None
             if c:
                 n.update({"importance": c["importance"], "type": c["type"], "event": c.get("event"), "reason": c.get("reason")})
                 if c.get("title_ko"):
                     n["title_ko"] = c["title_ko"]
             # 같은 사건(AI가 붙인 사건 이름) 또는 같은 제목이면 한 묶음으로 본다
             key = (c.get("event") or "").strip().lower() if c and c.get("event") else norm_title(n["title"])
-            groups.setdefault(key, []).append(n)
+            groups.setdefault(key or i, []).append(n)
+        news["items"] = list(unique.values())
         for g in groups.values():   # 묶음마다 가장 중요한(같으면 가장 최근) 기사 하나만 보이고 나머지는 그 아래로 접는다
-            g.sort(key=lambda n: (n.get("importance") or 9, -(dt.datetime.fromisoformat(n["at"]).timestamp() if n.get("at") else 0)))
+            g.sort(key=lambda n: (n.get("importance") or 9, -(timestamp(n["at"]).timestamp() if timestamp(n.get("at")) else 0)))
             for n in g[1:]:
                 n["dup_of"] = g[0]["id"]
+        s.pop("news_month", None)
         if t in ai["monthly"]:
             m = ai["monthly"][t]
             s["news_month"] = {**m, "sources": {i: {k: got[i][k] for k in ("title", "title_ko", "url", "publisher", "at")} for ln in m["lines"] for i in ln["sources"]}}
     data["news_ai"] = {"updated_at": ai.get("updated_at"), "by": ai.get("by"), "classified": len(got), "problems": len(problems)}
     return problems
+
+
+def load(path):
+    obj = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(obj, dict):
+        raise ValueError(f"{Path(path).name} 파일 형식 오류")
+    return obj
+
+
+def load_queue(path):
+    queue = load(path)
+    rows = queue.get("items")
+    if not isinstance(rows, list) or queue.get("count", len(rows)) != len(rows):
+        raise ValueError("분류 대기 목록이 없거나 개수가 맞지 않습니다.")
+    known = {}
+    for row in rows:
+        if (not isinstance(row, dict) or not valid_url(row.get("url")) or
+                not row.get("ticker") or row.get("id") != news_id(row["url"], row["ticker"]) or row["id"] in known):
+            raise ValueError("분류 대기 목록의 기사 식별자가 잘못됐거나 중복됐습니다.")
+        known[row["id"]] = row
+    return known
 
 
 def main():
@@ -149,23 +236,34 @@ def main():
     c = sub.add_parser("check")
     c.add_argument("file")
     c.add_argument("--queue")
+    c.add_argument("--old", help="병합과 같은 방식으로 기존 월간 출처까지 검사")
     m = sub.add_parser("merge")
     m.add_argument("old")
     m.add_argument("new")
     m.add_argument("--queue", required=True)
     m.add_argument("-o", "--out", required=True)
     a = ap.parse_args()
-    load = lambda p: json.loads(Path(p).read_text(encoding="utf-8")) if p and Path(p).is_file() else {}
-    queue = load(getattr(a, "queue", None))
-    known = {it["id"]: it for it in queue.get("items", [])} if queue else None
-    now = dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
-    if a.cmd == "check":
-        res, problems = validate(load(a.file), known)
-    else:
-        res, problems = merge(load(a.old), load(a.new), known, now)
-        Path(a.out).write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
-    for p in problems:
-        print("버림:", p)
+    try:
+        known = load_queue(a.queue) if a.queue else None
+        now = dt.datetime.now(KST)
+        if a.cmd == "check" and not a.old:
+            pending = [] if known is not None else None
+            res, problems = validate(load(a.file), known, pending=pending)
+            for issue in pending or []:
+                print("확인 대기:", issue)
+        else:
+            if known is None:
+                ap.error("--old 사용 시 --queue가 필요합니다.")
+            res, problems = merge(load(a.old), load(a.new if a.cmd == "merge" else a.file), known, now)
+            if a.cmd == "merge":
+                out = Path(a.out)
+                temp = out.with_suffix(out.suffix + ".tmp")
+                temp.write_text(json.dumps(res, ensure_ascii=False, indent=1, allow_nan=False), encoding="utf-8")
+                temp.replace(out)
+    except (OSError, ValueError) as exc:
+        ap.error(str(exc))
+    for problem in problems:
+        print("버림:", problem)
     print(f"통과: 기사 {len(res['items'])}개, 이번 달 요약 {len(res['monthly'])}종목, 버림 {len(problems)}건")
 
 

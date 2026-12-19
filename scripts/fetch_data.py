@@ -769,18 +769,36 @@ def fundamentals(ticker, old, today):
     return fund
 
 
+def title_matcher(entry, long_name):
+    """Require the company phrase. Generic first words and bare short codes are noisy."""
+    phrases = set(entry.get("news_keywords", []))
+    for name in (entry.get("news_q"), long_name, entry.get("name")):
+        if not name or name == entry["ticker"]:
+            continue
+        name = re.sub(r"(?i)(?:[, ]+(?:inc|incorporated|corp|corporation|co|limited|ltd|plc|holdings?)\.?)+$", "", name).strip()
+        if len(name) > 2 and not name.isdigit():
+            phrases.add(name)
+    expressions = [r"(?<!\w)" + re.escape(x).replace(r"\ ", r"\s+") +
+                   (r"(?![a-z0-9])" if re.search("[가-힣]", x) else r"(?!\w)")
+                   for x in phrases if len(x) >= 2 and not x.isdigit()]
+    names = re.compile("|".join(expressions), re.I) if expressions else None
+    code = re.sub(r"\.K[SQ]$", "", entry["ticker"])
+    symbol = None
+    if code and not code.isdigit():
+        word = re.escape(code)
+        if len(code) < 3 or code in {"ALL", "ARE", "CAN", "FOR", "NOW", "ONE", "OUT", "SEE", "SUN", "THE"}:
+            word = rf"(?:\$|\(|(?:NASDAQ|NYSE):\s*){word}|{word}(?=\s+(?i:shares?|stock|earnings)\b)"
+        symbol = re.compile(r"(?<!\w)(?:" + word + r")(?!\w)")
+    return lambda title: bool((names and names.search(title)) or (symbol and symbol.search(title)))
+
+
 def stock_news(entry, old, long_name=None):
     """종목별 최근 뉴스(Yahoo 검색).
     Yahoo의 '관련 종목' 표시는 지나가듯 언급한 기사에도 붙어서, 제목에 회사 이름이나 티커가 들어간 기사를 먼저 고른다.
     제목에 이름이 들어간 기사가 적으면 관련 종목 표시가 붙은 기사로 채운다.
     한국 종목은 티커로 검색하면 결과가 없어 설정의 news_q(영문 회사명)로 찾는다."""
     tickers = {entry["ticker"], *entry.get("news_match", [])}
-    words = {re.sub(r"\.K[SQ]$", "", entry["ticker"]), *entry.get("news_keywords", [])}
-    for name in (entry.get("news_q"), long_name):
-        if name:
-            words.add(re.sub(r"[^\w.-]", "", name.split()[0]))   # "CoreWeave, Inc." → CoreWeave
-    words = {w for w in words if len(w) >= 2 and not w.isdigit()}
-    pattern = re.compile(r"\b(" + "|".join(re.escape(w) for w in words) + r")\b", re.I)
+    matches = title_matcher(entry, long_name)
     try:
         items = []
         for count in (20, 10):  # Yahoo가 가끔 많은 수를 요청하면 빈 결과를 돌려줘서 줄여 다시 묻는다
@@ -790,16 +808,24 @@ def stock_news(entry, old, long_name=None):
     except Exception as exc:
         print(f"[참고] 뉴스 {entry['ticker']}: {exc}", file=sys.stderr)
         return {**old, "stale": True} if old else None
-    named, related = [], []
+    named, related, seen = [], [], set()
     for n in items:
+        if not isinstance(n, dict) or not isinstance(n.get("title"), str) or not news_ai.valid_url(n.get("link")) or n["link"] in seen:
+            continue
         if not n.get("title") or not n.get("link") or n.get("type") not in (None, "STORY", "VIDEO"):
             continue
         t = n.get("providerPublishTime")
+        try:
+            at = dt.datetime.fromtimestamp(t, KST).isoformat(timespec="minutes") if t else None
+        except (ValueError, TypeError, OSError, OverflowError):
+            continue
         row = {"title": n["title"], "publisher": n.get("publisher"), "url": n["link"],
-               "at": dt.datetime.fromtimestamp(t, KST).isoformat(timespec="minutes") if t else None}
-        if pattern.search(n["title"]):
+               "at": at}
+        if matches(n["title"]):
+            seen.add(n["link"])
             named.append({**row, "named": True})   # 제목에 회사 이름·티커가 들어간 기사
-        elif tickers & set(n.get("relatedTickers") or []):
+        elif any(t in (n.get("relatedTickers") or []) for t in tickers):
+            seen.add(n["link"])
             related.append(row)
     picked = (named + related)[:NEWS_COUNT] if len(named) < NEWS_COUNT else named[:NEWS_COUNT]
     picked.sort(key=lambda n: n["at"] or "", reverse=True)

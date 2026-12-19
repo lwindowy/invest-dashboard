@@ -45,6 +45,9 @@
       {
         "ticker": "PLTR",
         "name": "팔란티어",
+        "news_keywords": [
+          "Palantir"
+        ],
         "ir": "https://investors.palantir.com/"
       },
       {
@@ -88,6 +91,9 @@
       {
         "ticker": "005930.KS",
         "news_q": "Samsung Electronics",
+        "news_keywords": [
+          "Samsung"
+        ],
         "name": "삼성전자",
         "ir": "https://www.samsung.com/sec/ir/"
       },

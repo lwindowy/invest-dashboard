@@ -220,9 +220,9 @@
       // 중요한 기사부터, 같은 중요도면 최신 순. 미분류는 뒤로
       all.sort(function (a, b) { return ((a.importance || 9) - (b.importance || 9)) || ((b.at || '') > (a.at || '') ? 1 : -1); });
       var limit = state.feedAll ? all.length : 15;
-      var visible = all.filter(function (n) { return !n.dup_of && newsPass(n); });
+      var visible = newsGroups(all);
       return '<section class="card" aria-label="' + esc(sec.label) + '"><div class="card-head"><h2>' + esc(sec.label) + '</h2></div>' + newsFilters() +
-        newsRows(all.filter(function (n) { return n.dup_of || visible.slice(0, limit).indexOf(n) >= 0; }), true) +
+        newsRows(all, true, limit) +
         (visible.length > limit ? '<button type="button" class="btn small" data-feedall>' + (visible.length - limit) + '개 더 보기</button>' : '') +
         '<p class="src">관심 종목의 최근 기사를 중요도 순으로 모았습니다. 출처: Yahoo Finance. ' + aiStamp() + '</p></section>';
     },
@@ -270,7 +270,7 @@
       var rules = '<details class="rules"><summary>분류 기준 보기</summary><ul>' +
         '<li><b>즉시 확인</b>: 하루 ±' + R.move_pct + '% 이상 변동, 실적 발표 오늘·내일, 어제·오늘 실적 발표</li>' +
         '<li><b>참고</b>: 5거래일 ±' + R.week_move_pct + '% 이상, 실적 발표 ' + R.earnings_soon_days + '일 이내, 최근 ' + R.filing_days + '일 안의 새 공시(SEC), 내부자 매수, RSI 70·30 진입, 200일선 돌파·이탈, 골든·데드크로스, 52주 신고가·신저가, Short Float 20% 돌파</li>' +
-        '<li><b>뉴스</b>는 아직 중요도를 분류하지 않아(AI 뉴스 분류 단계에서 추가) 기준에 쓰지 않고, 제목에 회사 이름이 들어간 ' + R.news_hours + '시간 이내 기사만 참고로 보여 줍니다.</li>' +
+        '<li><b>뉴스</b>는 최근 ' + R.news_hours + '시간 안의 중요도 1~2 기사를 즉시 확인에 넣습니다. 같은 사건은 한 번만 표시하고 회사 이름이 제목에 있는 나머지 기사 중 한 건을 참고로 표시합니다. 중요도 5는 제외합니다.</li>' +
         '<li>기준 숫자는 대시보드가 정한 값이며 config/dashboard.json 의 briefing·alerts 에서 바꿉니다.</li></ul></details>';
       return '<section class="card" aria-label="' + esc(sec.label) + '"><div class="card-head"><h2>' + esc(sec.label) + '</h2><span class="src">' + md(b.generated_at) + ' ' + esc(b.generated_at.slice(11, 16)) + ' 기준</span></div>' +
         '<div class="br">' + head + body + '</div>' + rules +
@@ -1285,18 +1285,30 @@
   // 뉴스 제목: AI 분류 때 쓴 한국어 제목이 있으면 그것을, 없으면(분류 전) 원문 영어 제목을 보여 준다
   function newsTitle(n) { return n.title_ko || n.title; }
   function origTitle(n) { return n.title_ko ? ' title="원문: ' + esc(n.title) + '"' : ''; }
-  function newsRows(items, withName) {
-    // 같은 사건 기사는 첫 기사 아래 '같은 사건 N개'로 접는다
-    var dups = {};
-    items.forEach(function (n) { if (n.dup_of) dups[n.dup_of] = (dups[n.dup_of] || 0) + 1; });
-    var shown = items.filter(function (n) { return !n.dup_of && newsPass(n); });
-    if (!shown.length) return '<p class="empty">조건에 맞는 뉴스가 없습니다.</p>';
-    return shown.map(function (n) {
-      var more = dups[n.id] ? ' · 같은 사건 기사 ' + dups[n.id] + '개 더' : '';
-      return '<div class="event"><div class="date"><b>' + md(n.at) + '</b><span>' + esc((n.at || '').slice(11, 16)) + '</span></div><div class="what">' +
-        '<div class="nhead">' + impPill(n) + (withName ? ' <a class="nname" href="#stocks/' + encodeURIComponent(n.ticker) + '">' + esc(n.name) + '</a>' : '') + '</div>' +
-        '<b><a href="' + esc(n.url) + '" target="_blank" rel="noopener"' + origTitle(n) + '>' + esc(newsTitle(n)) + '</a></b><span>' + esc(n.publisher || '') + more +
-        (n.reason ? ' · AI 판단: ' + esc(n.reason) : '') + '</span></div></div>';
+  function newsGroups(items) {
+    const groups=new Map();
+    items.filter(newsPass).forEach(n=>{
+      const id=n.dup_of || n.id || n.url;
+      if (!groups.has(id)) groups.set(id,[]);
+      const group=groups.get(id);
+      if (n.dup_of) group.push(n); else group.unshift(n);
+    });
+    return Array.from(groups.values());
+  }
+  function newsRows(items, withName, limit) {
+    const selected=newsGroups(items).slice(0,limit);
+    if (!selected.length) return '<p class="empty">조건에 맞는 뉴스가 없습니다.</p>';
+    function link(n) {
+      return '<a href="'+esc(n.url)+'" target="_blank" rel="noopener noreferrer"'+origTitle(n)+'>'+esc(newsTitle(n))+'</a>';
+    }
+    return selected.map(([n,...others])=>{
+      const more=others.length?'<details class="news-more"><summary>같은 사건 기사 '+others.length+'개 더</summary>'+
+        others.map(x=>'<p>'+link(x)+'<br><small>'+esc(x.publisher)+' · '+md(x.at)+'</small></p>').join('')+'</details>':'';
+      const original=n.title_ko && n.title_ko!==n.title?'<details class="news-more"><summary>원문 제목</summary><p>'+esc(n.title)+'</p></details>':'';
+      return '<div class="event"><div class="date"><b>'+md(n.at)+'</b><span>'+esc((n.at || '').slice(11,16))+'</span></div><div class="what">'+
+        '<div class="nhead">'+impPill(n)+(withName?' <a class="nname" href="#stocks/'+encodeURIComponent(n.ticker)+'">'+esc(n.name)+'</a>':'')+'</div>'+
+        '<b>'+link(n)+'</b><span>'+esc(n.publisher || '')+
+        (n.reason?' · AI 판단 근거 '+esc(n.reason):'')+'</span>'+original+more+'</div></div>';
     }).join('');
   }
   function aiStamp() {
@@ -1475,7 +1487,7 @@
       }).join(' ');
       return '<li>' + esc(ln.text) + ' <small>' + src + '</small></li>';
     }).join('');
-    return box('이번 달 요약 (' + Number(m.month.slice(5, 7)) + '월)', '<ul class="month-sum">' + lines + '</ul>',
+    return box(m.month.slice(0,4)+'년 '+Number(m.month.slice(5,7))+'월 뉴스 요약', '<ul class="month-sum">' + lines + '</ul>',
       '뉴스 제목들을 AI가 요약했습니다. 문장 끝 [번호]를 누르면 근거 기사가 열립니다. 근거 기사가 없는 문장은 넣지 않습니다. ' + aiStamp());
   }
   function issueUrl(action, ticker, name) {
