@@ -1,0 +1,134 @@
+{
+  "start": "2016-12-14",
+  "end": "2026-09-30",
+  "snapshot": "2026-12-12",
+  "markets": [
+    "Nasdaq",
+    "NYSE",
+    "CBOE",
+    "TXSE"
+  ],
+  "snapshotIssuers": 6042,
+  "documents": 178116,
+  "unlinked": 0,
+  "partial": 3,
+  "listings": {
+    "archived": "2024-12-03",
+    "issuers": 6028,
+    "matched": 5112,
+    "other": 144,
+    "missing": 772,
+    "laterNotice": 753,
+    "added": 930,
+    "changedSymbols": 302,
+    "changedIssuers": 61
+  },
+  "total": {
+    "issuers": 11142,
+    "matched": 4461,
+    "other": 812,
+    "missing": 5869,
+    "laterNotice": 2784
+  },
+  "years": {
+    "2016": {
+      "issuers": 142,
+      "matched": 27,
+      "other": 23,
+      "missing": 92,
+      "laterNotice": 10
+    },
+    "2017": {
+      "issuers": 6816,
+      "matched": 2653,
+      "other": 418,
+      "missing": 3745,
+      "laterNotice": 1907
+    },
+    "2018": {
+      "issuers": 6549,
+      "matched": 2782,
+      "other": 439,
+      "missing": 3328,
+      "laterNotice": 1750
+    },
+    "2019": {
+      "issuers": 6327,
+      "matched": 2901,
+      "other": 466,
+      "missing": 2960,
+      "laterNotice": 1577
+    },
+    "2020": {
+      "issuers": 6235,
+      "matched": 3096,
+      "other": 482,
+      "missing": 2657,
+      "laterNotice": 1503
+    },
+    "2021": {
+      "issuers": 7073,
+      "matched": 3459,
+      "other": 574,
+      "missing": 3040,
+      "laterNotice": 1951
+    },
+    "2022": {
+      "issuers": 7104,
+      "matched": 3584,
+      "other": 642,
+      "missing": 2878,
+      "laterNotice": 1829
+    },
+    "2023": {
+      "issuers": 6608,
+      "matched": 3677,
+      "other": 672,
+      "missing": 2259,
+      "laterNotice": 1315
+    },
+    "2024": {
+      "issuers": 6146,
+      "matched": 3840,
+      "other": 691,
+      "missing": 1615,
+      "laterNotice": 816
+    },
+    "2025": {
+      "issuers": 5974,
+      "matched": 4111,
+      "other": 689,
+      "missing": 1174,
+      "laterNotice": 418
+    },
+    "2026": {
+      "issuers": 5883,
+      "matched": 4436,
+      "other": 687,
+      "missing": 760,
+      "laterNotice": 107
+    }
+  },
+  "exits": {
+    "rows": 473,
+    "noCIK": 3,
+    "noForm": 12,
+    "outside": 2,
+    "unmatched": 2,
+    "verified": 454,
+    "absentIssuer": 448,
+    "otherSymbol": 6,
+    "samePair": 0,
+    "reused": [
+      {
+        "ticker": "AXNX",
+        "old": 1603756,
+        "current": [
+          1998560
+        ],
+        "filed": "2024-11-15",
+        "accession": "000135445724000871"
+      }
+    ]
+  }
+}

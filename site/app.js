@@ -3514,30 +3514,61 @@
           (incomplete.length?' · 심사 불완전 '+incomplete.map(esc).join(', '):'')+'</small>'+picks.map(pick).join('');
       }).join('') || '<p>아직 기록된 주가 없습니다.</p>')+'</details>';
   }
+  const usCoverage=typeof UsCoverage==='function'?UsCoverage({esc,fmt,csvBtn}):null;
+  document.addEventListener('change',e=>{
+    if (e.target.id==='coverage-period' && $('coverage-result') && usCoverage && DATA.replay?.coverage) {
+      $('coverage-result').innerHTML=usCoverage.breakdown(DATA.replay.coverage,e.target.value);
+    }
+  });
   function replayPanel() {
     const r=DATA.replay;
     if (!r?.counts || !Object.keys(r.counts).length || !Number.isFinite(r.companies) ||
         ![r.examples,r.priceOnly,r.files].every(Array.isArray) ||
         !r.outcomes) return '';
     const total=Object.values(r.counts).reduce((a,b)=>a+b,0);
-    const rate=n=>n?.matched?((n.doubled||0)*100/n.matched).toFixed(1)+'%':'–';
-    const bounds=n=>!n?.eligible || !Number.isFinite(n.matched)?'미확인':[n.doubled||0,(n.doubled||0)+n.eligible-n.matched].map(x=>(100*x/n.eligible).toFixed(1)).join('~')+'%';
+    const groups=['정성 검토','조건부 검토','보류'];
+    const reviewed=groups.reduce((sum,k)=>sum+(r.counts[k]||0),0);
+    const pct=(n,d)=>d?fmt(100*n/d,1)+'%':'미확인';
+    const valid=n=>[n?.eligible,n?.matched,n?.doubled??0].every(v=>Number.isSafeInteger(v)&&v>=0) &&
+      n.matched<=n.eligible && (n.doubled??0)<=n.matched;
+    const bounds=n=>!valid(n)||!n.eligible?'미확인':[n.doubled||0,(n.doubled||0)+n.eligible-n.matched].map(x=>fmt(100*x/n.eligible,1)).join('~')+'%';
+    const outcome=y=>{
+      const records=groups.map(k=>r.outcomes[y]?.[k]);
+      let note='후속 매출 누락률 미확인';
+      if (records.every(valid)) {
+        const eligible=records.reduce((s,n)=>s+n.eligible,0);
+        const absent=eligible-records.reduce((s,n)=>s+n.matched,0);
+        if (eligible) note='후속 매출 비교 불가 '+fmt(absent)+' / '+fmt(eligible)+'건 ('+pct(absent,eligible)+')';
+      }
+      return '<div class="audit-row"><b>'+y+'년 뒤</b>'+
+        groups.map((k,i)=>{const n=records[i];
+          if (!valid(n)||!n.eligible) return '<div>'+k+' · 미확인</div>';
+          const missing=n.eligible-n.matched;
+          return '<div>'+k+' <strong>'+pct(n.doubled||0,n.matched)+'</strong><br><small>'+fmt(n.doubled||0)+
+            ' / '+fmt(n.matched)+' · 제외 '+fmt(missing)+'건 ('+pct(missing,n.eligible)+')</small></div>';
+        }).join('')+'<small class="audit-missing">'+note+'</small></div>';
+    };
+    const o=r.observations;
+    const observed=[o?.complete,o?.partial,o?.unknown].every(Number.isSafeInteger)?
+      '<p>검증 기간의 월~일 '+fmt(o.complete+o.partial+o.unknown)+'주 중 실제 심사 기록이 온전한 주는 '+fmt(o.complete)+
+      '주입니다. 일부 확인 '+fmt(o.partial)+'주 · 미확인 '+fmt(o.unknown)+'주. 미확인 주는 선정이 없었던 주로 세지 않습니다.</p>':'';
     const row=x=>'<p><b>'+esc(x.ticker)+' · '+esc(x.day)+'</b> '+esc(x.status||'가격만 비교')+'<br>'+
       x.returns.map((v,i)=>[1,3,5][i]+'년 '+(v?v.multiple.toFixed(2)+'배'+(v.excess==null?'':' ('+(v.excess>0?'+':'')+v.excess+'%p)'):'–')).join(' · ')+'</p>';
-    return '<details class="audit187"><summary>과거 발굴 검증 · 산업과 재무 | 최종 적중률 미산출</summary>'+
-      '<h3>성장 가능성이 큰 기업을 미리 걸러냈을까?</h3>'+
-      '<p>2016년 12월 14일부터 2026년 3분기 자료까지 미국 SEC 10-Q '+total.toLocaleString('ko-KR')+'건 · 발행사 '+r.companies.toLocaleString('ko-KR')+'곳</p>'+
-      '<p>당시 공개된 수치로 재무 심사를 다시 계산하고 두 시점의 산업 단서를 비교했습니다. 과거 산업 목록과 주간 최종 승인 이력이 부족해 최종 발굴 여부는 판정할 수 없습니다.</p>'+
-      '<p>'+Object.entries(r.counts).map(([k,v])=>esc(k)+' '+v.toLocaleString('ko-KR')+'건').join(' · ')+'</p>'+
+    return '<details class="audit187" id="historical-audit"><summary>과거 발굴 검증 · 미국 종목 누락과 재무 심사 | 최종 적중률 미산출</summary>'+
+      (usCoverage?.panel(r.coverage)||'')+
+      '<h3>당시 자료로 재무 심사를 얼마나 할 수 있었을까?</h3>'+
+      '<p>별도 재무 자료로 2016년 12월 14일부터 2026년 3분기까지 미국 SEC 10-Q '+fmt(total)+'건(발행사 '+fmt(r.companies)+
+      '곳)을 확인했습니다. 이 중 <b>'+fmt(reviewed)+'건('+pct(reviewed,total)+')</b>에서 보류 여부와 검토 단계를 판정했습니다.</p>'+
+      '<p>'+Object.entries(r.counts).map(([k,v])=>esc(k)+' '+fmt(v)+'건').join(' · ')+'</p>'+
+      observed+
+      '<small>당시 산업 목록과 최종 승인 기록이 부족해 재무 심사 결과만으로 실제 발굴 여부는 판단할 수 없습니다.</small>'+
       '<h3>같은 시기 다른 기업도 같은 신호를 보였을까?</h3><small>결과를 알고 고른 미국 기업 8곳의 사례입니다. 공시에서 관련 표현을 찾았습니다. 위험 경고도 포함되며 실제 병목 발생이나 경쟁 우위를 확정할 수 없습니다.</small>'+industryCases(r)+
       '<h4>같은 분기 매출이 2배 이상 늘어난 비율</h4>'+
-      '<small>건수는 달성 / 비교 가능입니다. 괄호는 후속 자료가 없어 제외한 건수입니다. 같은 회사가 여러 분기에 포함됩니다.</small>'+
-      [1,3,5].map(y=>'<div class="audit-row"><b>'+y+'년 뒤</b>'+
-        ['정성 검토','조건부 검토','보류'].map(k=>{const n=r.outcomes[y]?.[k];
-          if (!Number.isFinite(n?.eligible) || !Number.isFinite(n.matched)) return '<div>'+k+' · 미확인</div>';
-          return '<div>'+k+' <strong>'+rate(n)+'</strong><br><small>'+(n.doubled||0)+' / '+n.matched+' (제외 '+(n.eligible-n.matched)+')</small></div>';}).join('')+'</div>').join('')+
+      '<small>건수는 달성 / 비교 가능입니다. 제외율은 각 그룹의 비교 대상 중 후속 매출을 대조하지 못한 비율입니다. 같은 회사가 여러 분기에 포함됩니다.</small>'+
+      [1,3,5].map(outcome).join('')+
       '<small>전년 동기 매출 1천만 달러 이상, 직전 분기 성장률 확인, 비교 시점 이후 90일 경과 조건입니다. 회사별 반복 관측과 매출 항목 변경, 상장폐지에 따른 누락이 있어 수익률로 해석할 수 없습니다.</small>'+
-      '<p>5년 후 자료가 없는 건을 전부 미달 또는 전부 달성으로 가정하면 정성 검토군은 '+bounds(r.outcomes[5]?.['정성 검토'])+', 보류군은 '+bounds(r.outcomes[5]?.['보류'])+'입니다. 두 범위가 겹쳐 우위를 단정하기 어렵습니다.</p>'+
+      (['정성 검토','보류'].every(k=>valid(r.outcomes[5]?.[k]) && r.outcomes[5][k].eligible)?
+      '<p>5년 후 자료가 없는 건을 전부 미달 또는 전부 달성으로 가정하면 정성 검토군은 '+bounds(r.outcomes[5]?.['정성 검토'])+', 보류군은 '+bounds(r.outcomes[5]?.['보류'])+'입니다. 두 범위가 겹쳐 우위를 단정하기 어렵습니다.</p>':'')+
       '<h4>예시 기업이 처음 정성 검토에 들어간 주</h4>'+
       ['NVDA','PLTR'].map(k=>{const x=r.examples.slice().reverse().find(v=>v.ticker===k&&v.status==='정성 검토');return x?row(x):'';}).join('')+
       '<p>주말 이후 첫 거래일의 수정 종가 대비 배수입니다. 괄호는 SPY 대비 차이입니다. 예시는 사후 선정해 적중 실적에서 제외합니다.</p>'+

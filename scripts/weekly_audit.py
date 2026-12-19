@@ -40,6 +40,24 @@ def record(data, previous, day):
     log[week] = dict(days=sorted(days), incomplete=sorted(incomplete), picks=picks)
 
 
+def observation_coverage(log, start, end):
+    """Only whole Monday–Sunday weeks in the replay window can be compared."""
+    monday = start + dt.timedelta(days=-start.weekday() % 7)
+    complete = partial = unknown = 0
+    while monday + dt.timedelta(days=6) <= end:
+        slot = log.get(str(monday), {})
+        week = {str(monday + dt.timedelta(days=n)) for n in range(7)}
+        days = week.intersection(slot.get("days", [])) - set(slot.get("incomplete", []))
+        if days == week:
+            complete += 1
+        elif days or any(p.get("seen") in week for p in slot.get("picks", [])):
+            partial += 1
+        else:
+            unknown += 1
+        monday += dt.timedelta(days=7)
+    return dict(complete=complete, partial=partial, unknown=unknown)
+
+
 if __name__=="__main__":
     path=Path("site/data/dashboard.json")
     prev=Path(os.environ["RUNNER_TEMP"])/"prev.json"
@@ -49,6 +67,10 @@ if __name__=="__main__":
            dt.date.fromisoformat(data["reviewDay"]))
     data["replay"]=json.loads(Path(__file__).with_name("replay_summary.json").read_text())
     data["replay"]["cases"]=json.loads(Path(__file__).with_name("industry_cases.json").read_text())
+    replay = data["replay"]
+    replay["coverage"] = json.loads(Path(__file__).with_name("us_coverage.json").read_text())
+    replay["observations"] = observation_coverage(
+        data["weeklyAudit"], dt.date.fromisoformat(replay["start"]), dt.date.fromisoformat(replay["end"]))
     tmp=path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(",",":")))
     tmp.replace(path)

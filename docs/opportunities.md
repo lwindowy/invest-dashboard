@@ -254,3 +254,46 @@ Circle의 2026년 3분기 계약 매출은 기타 매출만 포함하므로 해�
 - krx는 KRX 원본 파일을 직접 읽는 형식이 아니다. 공시일 당시 법인과 보통주 연결을 별도 확인한 뒤 corp_code, code, market(KOSPI), date(YYYY-MM-DD), status, close를 접수일부터 하루 한 줄씩 넣는다. 휴장일도 명시한다. traded는 거래, closed는 휴장, suspended는 거래정지, delisted는 상장폐지다. 종가는 원 단위 숫자이며 거래하지 않은 날은 null로 둔다.
 - 공시 접수일부터 첫 거래일까지 중복일·누락일·코드 변경·상장폐지가 있거나 첫 거래일 종가가 없으면 계산을 중단한다. 데이터가 없는 날을 임의로 휴장 처리하지 않는다. 국내 종목의 자동 선정과 과거 성과 집계에는 연결하지 않았다.
 - 검사 명령은 `node --test tests/kr-disclosure.test.js`이다. DART·KRX 접속이 403으로 거절돼 입력 파일 검사는 시험 자료로 실행했다. 원천 이용 조건과 실제 과거 공시·정정 이력 대조가 남아 있다.
+
+### 미국 과거 검증 범위와 누락률
+
+기회 발굴 → 과거 발굴 검증에서 먼저 두 시점의 미국 종목 목록을 대조한다. 비교 대상을 바꾸면 10-Q를 제출한 발행사 전체와 연도별 결과도 볼 수 있다. CSV에는 각 기간의 시작일과 종료일, 후속 목록 수집일과 공시 확인 기한을 남긴다. 이 자료는 사후에 계산하며 실시간 심사, 승인, 과거 재무 판정에 넣지 않는다.
+
+| 기준 | 관측 결과 | 결측 처리와 해석 |
+|---|---|---|
+| 2024-12-03 보관 목록 → 2026-12-12 수집 목록 | 종전 6,028곳 중 5,112곳 일치, 다른 시장·시장 미표시 144곳, 목록에 없음 772곳. 총 916곳(15.2%) 제외 | hidden.py와 같은 Nasdaq·NYSE·CBOE·TXSE 필터. 여러 증권을 발행사 번호(CIK)로 합산한다. 거래소별 상장 기간, 주식 종류와 상장폐지 사유는 확정할 수 없다. |
+| 두 목록의 식별자 | 나중 목록의 6,042곳 중 930곳은 종전 대상 시장에 없다. CIK가 같고 공통 코드가 없는 발행사 302곳, 종목코드는 같고 공통 CIK가 없는 코드 61개 | 같은 발행사의 다른 증권 또는 회사 재편일 수 있어 주가를 연결하지 않는다. |
+| 2016-12-14~2026-09-30의 10-Q 접수 기록 | 접수번호 178,116건, 발행사 11,142곳. 후속 목록의 대상 시장에 4,461곳, 제외 6,681곳(60.0%) | 비상장사도 포함한다. 각 기간 공동 제출사를 따로 세고 같은 CIK는 한 번만 센다. 3건에서 일부 제출사 번호를 확인하지 못했다. 수정 보고서는 제외한다. |
+| 상장폐지 관련 공시 | 목록 비교의 제외 916곳 중 753곳, 10-Q 비교의 제외 6,681곳 중 2,784곳 | 보관일 또는 선택 기간 최종 제출일 **이후** 2026-09-30까지 25의 제출사, 25-NSE의 대상 회사와 대조한다. 정정은 새 사건으로 세지 않는다. 채권 등 일부 증권만 해당할 수 있다. |
+| 별도 재무 심사 | 43개 재무 파일의 10-Q 170,954건 중 보류·조건부 검토·정성 검토 40,659건(23.8%). 나머지는 매출 비교 불가 또는 자료 부족 | 평가 주, 제출 지연 제한과 원천이 다르다. 공시 접수 기록과의 단순 차이를 누락으로 세지 않는다. |
+| 매출 2배 비교 | 1년 1,848/13,719건(13.5%), 3년 3,045/9,728건(31.3%), 5년 2,431/5,496건(44.2%) 비교 불가 | 비교 자격이 있는 분기 중 후속 매출이 확정되지 않은 비율이다. 달성률은 비교 가능한 분기에서만 계산한다. 수익률, 승인 적중률을 추정하지 않는다. |
+| 실제 승인 | 2016-12-14~2026-12-14 안의 월~일 521주 전체가 12월 19일 배포 자료에서 미확인 | 7일 모두 정상 관측, 일부 관측 또는 승인 최초 확인, 미확인을 구분한다. 양 끝의 불완전한 주는 제외한다. 심사 재현과 승인 이력을 합치지 않는다. |
+
+**상장폐지 표본** · [Quotelinks](https://www.quotelinks.com/delisted-stocks-report.html)의 [2021년 10월~2026년 10월 자료](https://github.com/quotelinks/us-delisted-companies/tree/eb0f8e91030a405636098b2c77b44348d5753612)를 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)에 따라 재집계했다. 마지막 거래일 시가총액 10억 달러 이상인 NYSE·Nasdaq·NYSE American 보통주와 미국예탁증서 사례 473건이며 인수·합병이 포함된다. 발행사 번호·공시 유형(정정 포함)·접수번호·제출일이 모두 일치한 454건 중 448건에서 후속 대상 시장의 발행사 번호가 없고, 6건은 다른 종목코드만 있다. 발행사 번호 없음 3건, 공시 정보 부족 12건, 기간 밖 2건, 날짜 불일치 2건(NGD·TGNA)은 제외했다. 2026년 거래 검증은 제한적이다. 사례 건수와 고유 발행사 수를 구분한다.
+
+**재현** · 아래 입력은 공개 보관본이다. SEC와 Nasdaq의 실시간 원문은 이 개발 환경에서 접근이 제한됐다. [2024년 자료](https://github.com/YevhenChementsov/node-update_frequency-test/tree/362a776919886ca9c250e8d5db02dc9150831762)의 날짜는 커밋일이고 [2026년 자료](https://github.com/datasets/sec-company-identifiers/tree/6fb76e3ae3b3dd1ace2365e3b6c80c03a7c461cb/archive)의 날짜는 수집일이다. [John Friedman의 SEC 공시 기록](https://github.com/john-friedman/SEC-Filing-Metadata/tree/e8c686ff95d637fb6dd503f1267601533739c5af)은 일부 누락과 사후 정정 가능성이 있다. 접수 시각이 없는 자료도 있어 당일 거래 판단에 쓰지 않는다.
+
+아래 명령은 프로젝트 루트에서 별도 임시 폴더에 실행한다. DuckDB는 이 집계 재생성에서만 필요하다. scripts/us_coverage.py가 공시 파일 88개와 세 입력의 SHA-256을 검사한다. 매일 배포할 때 weekly_audit.py는 저장한 집계와 실제 주간 이력만 사용한다.
+
+```bash
+work=$(mktemp -d)
+python -m pip install --target "$work/deps" duckdb==2.0.1
+get_archive() {
+  git init -q "$work/$1"
+  git -C "$work/$1" remote add origin "https://github.com/$2.git"
+  git -C "$work/$1" config remote.origin.promisor true
+  git -C "$work/$1" config remote.origin.partialclonefilter blob:none
+  git -C "$work/$1" fetch -q --depth=1 --filter=blob:none origin "$3"
+}
+get_archive old YevhenChementsov/node-update_frequency-test 362a776919886ca9c250e8d5db02dc9150831762
+get_archive ids datasets/sec-company-identifiers 6fb76e3ae3b3dd1ace2365e3b6c80c03a7c461cb
+get_archive exits quotelinks/us-delisted-companies eb0f8e91030a405636098b2c77b44348d5753612
+get_archive meta john-friedman/SEC-Filing-Metadata e8c686ff95d637fb6dd503f1267601533739c5af
+git -C "$work/old" show FETCH_HEAD:downloads/company_tickers_exchange.json > "$work/old.json"
+git -C "$work/ids" show FETCH_HEAD:archive/company_tickers_exchange.json > "$work/new.json"
+git -C "$work/exits" show FETCH_HEAD:delisted_companies.csv > "$work/exits.csv"
+git -C "$work/meta" ls-tree -r --name-only FETCH_HEAD | grep -E '^data/(201[6-9]|202[0-6])/filings_metadata_(entities|filings)_part' > "$work/parts.txt"
+git -C "$work/meta" restore --source=FETCH_HEAD --worktree --pathspec-from-file="$work/parts.txt"
+PYTHONPATH="$work/deps" python scripts/us_coverage.py "$work/meta/data" "$work/old.json" "$work/new.json" "$work/exits.csv" > "$work/report.json"
+diff -u scripts/us_coverage.json "$work/report.json"
+```
