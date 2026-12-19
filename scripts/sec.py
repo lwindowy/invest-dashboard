@@ -30,7 +30,7 @@ ITEMS = {"1.01": "주요 계약 체결", "1.02": "주요 계약 종료", "2.01":
          "2.05": "구조조정", "3.02": "미등록 증권 판매", "4.02": "재무제표 정정", "5.02": "임원·이사 변동", "5.07": "주주총회 결과",
          "7.01": "공정공시", "8.01": "기타 사건"}
 # Form 4 거래 코드
-CODES = {"P": "공개시장 매수", "S": "공개시장 매도", "A": "회사로부터 받음", "M": "옵션 행사", "F": "세금 납부용 처분",
+CODES = {"P": "매수(P)", "S": "매도(S)", "A": "회사로부터 받음", "M": "옵션 행사", "F": "세금 납부용 처분",
          "G": "증여", "C": "전환", "X": "옵션 행사", "D": "회사에 반납", "J": "기타"}
 
 
@@ -70,6 +70,16 @@ def recent(cik):
     return [dict(zip(keys, row)) for row in zip(*(rec.get(k) or [""] * len(rec["form"]) for k in keys))]
 
 
+def total_value(rows):
+    """An unpriced transaction makes the combined dollar amount unknown."""
+    value = 0
+    for row in rows:
+        if row.get("value") is None:
+            return None
+        value += row["value"]
+    return value
+
+
 def parse_form4(cik, filing):
     """Form 4 한 건에서 보통주 거래를 읽는다."""
     doc = filing["primaryDocument"].split("/")[-1]      # 화면용 변환 경로(xslF345X06/)를 떼면 원본 XML이다
@@ -85,11 +95,14 @@ def parse_form4(cik, filing):
     for t in children(root, "nonDerivativeTransaction"):
         code = text(t, "transactionCoding/transactionCode")
         shares, price = fnum(text(t, "transactionAmounts/transactionShares/value")), fnum(text(t, "transactionAmounts/transactionPricePerShare/value"))
-        if not shares or code not in ("P", "S"):     # 공개시장 매수·매도만 남긴다(주식 보상, 옵션 행사, 증여 등은 뺀다)
+        if code not in ("P", "S"):     # 매수(P)·매도만 남긴다(주식 보상, 옵션 행사, 증여 등은 뺀다)
             continue
-        rows.append({"date": text(t, "transactionDate/value"), "filed": filing["filingDate"], "owner": owner, "role": role,
+        if shares is None or shares <= 0 or not math.isfinite(shares):
+            raise ValueError("Form 4 주식 수 확인 필요")
+        date = dt.date.fromisoformat(text(t, "transactionDate/value")).isoformat()
+        rows.append({"date": date, "filed": filing["filingDate"], "owner": owner, "role": role,
                      "code": code, "kind": CODES.get(code, code), "shares": shares, "price": price,
-                     "value": round(shares * price) if price else None,
+                     "value": shares * price if price and math.isfinite(price) and price > 0 else None,
                      "after": fnum(text(t, "postTransactionAmounts/sharesOwnedFollowingTransaction/value")),
                      "planned": planned, "acc": filing["accessionNumber"]})
     # 하루에 여러 가격으로 나눠 체결된 거래는 한 건으로 합친다
@@ -97,11 +110,11 @@ def parse_form4(cik, filing):
     for r in rows:
         m = merged.setdefault((r["date"], r["code"]), {**r, "shares": 0, "value": 0})
         m["shares"] += r["shares"]
-        m["value"] += r["value"] or 0
+        m["value"] = total_value([m, r])
         m["after"] = r["after"]
     for m in merged.values():
         m["price"] = round(m["value"] / m["shares"], 2) if m["value"] else None
-        m["value"] = m["value"] or None
+        m["value"] = round(m["value"]) if m["value"] is not None else None
     return list(merged.values())
 
 
@@ -122,11 +135,12 @@ def company(ticker, cik, old, today):
         known.setdefault(r["acc"], []).append(r)
     seen = set((old or {}).get("form4_seen", []))
     insider, form4_seen = [], []
-    for f in [x for x in rows if x["form"] == "4" and x["filingDate"] >= since_insider][:60]:
+    forms = [x for x in rows if x["form"] == "4" and x["filingDate"] >= since_insider]
+    for f in forms[:60]:
         acc = f["accessionNumber"]
         form4_seen.append(acc)
         if acc in seen:                       # 이미 읽은 문서는 다시 받지 않는다
-            insider += known.get(acc, [])
+            insider.extend({**r, "kind": CODES[r["code"]]} for r in known.get(acc, []))
             continue
         try:
             insider += parse_form4(cik, f)
@@ -137,14 +151,15 @@ def company(ticker, cik, old, today):
     window = (today - dt.timedelta(days=90)).isoformat()
     buys = [r for r in insider if r["code"] == "P" and r["date"] >= window]
     sells = [r for r in insider if r["code"] == "S" and r["date"] >= window]
-    summary = {"buy_count": len(buys), "buy_value": sum(r["value"] or 0 for r in buys),
-               "sell_count": len(sells), "sell_value": sum(r["value"] or 0 for r in sells),
+    summary = {"buy_count": len(buys), "buy_value": total_value(buys),
+               "sell_count": len(sells), "sell_value": total_value(sells),
                "sell_planned": sum(1 for r in sells if r["planned"])}
-    return {"cik": int(cik), "filings": filings, "insider": insider, "form4_seen": form4_seen, "summary": summary}
+    return {"cik": int(cik), "filings": filings, "insider": insider, "form4_seen": form4_seen,
+            "form4_total": len(forms), "form4_missing": len(forms) - len(form4_seen), "summary": summary}
 
 
 def clusters(insider, today, days=30, people=3):
-    """내부자 클러스터: days 일 안에 서로 다른 내부자 people 명 이상이 같은 방향(공개시장 매수 또는 계획 아닌 매도)으로
+    """내부자 클러스터: days 일 안에 서로 다른 내부자 people 명 이상이 같은 방향(매수(P) 또는 계획 아닌 매도)으로
     거래한 구간. 구간이 겹치면 하나로 잇는다. 최근 days 일 안에 끝난 구간은 '진행 중'으로 표시한다."""
     D = dt.date.fromisoformat
     out = {}
@@ -165,11 +180,11 @@ def clusters(insider, today, days=30, people=3):
             who = {}
             for x in e["rows"]:
                 w = who.setdefault(x["owner"], {"owner": x["owner"], "role": x["role"], "value": 0, "shares": 0})
-                w["value"] += x["value"] or 0
+                w["value"] = total_value([w, x])
                 w["shares"] += x["shares"] or 0
             res.append({"start": e["start"], "end": e["end"], "people": len(who), "trades": len(e["rows"]),
-                        "value": sum(w["value"] for w in who.values()),
-                        "owners": sorted(who.values(), key=lambda w: -w["value"]),
+                        "value": total_value(who.values()),
+                        "owners": sorted(who.values(), key=lambda w: -(w["value"] or 0)),
                         "active": (today - D(e["end"])).days <= days,
                         "key": f"{side}:{e['start']}"})
         out[side] = res

@@ -97,3 +97,49 @@ class ManagerTests(unittest.TestCase):
         self.assertEqual(data["manager_gaps"], ["퍼싱 스퀘어"])
         self.assertEqual(sec.match_key("NEBIUS GROUP\u00a0N.V."),"NEBIUS")
         self.assertEqual(sec.match_key(None),"")
+
+
+class InsiderTests(unittest.TestCase):
+    def parse(self, prices):
+        transactions = "".join(f"""
+            <nonDerivativeTransaction><transactionDate><value>2026-09-10</value></transactionDate>
+            <transactionCoding><transactionCode>S</transactionCode></transactionCoding>
+            <transactionAmounts><transactionShares><value>2</value></transactionShares>
+            <transactionPricePerShare><value>{px}</value></transactionPricePerShare></transactionAmounts>
+            </nonDerivativeTransaction>""" for px in prices)
+        xml = f"<ownershipDocument><aff10b5One>1</aff10b5One>{transactions}</ownershipDocument>"
+        with patch("sec.get", return_value=SimpleNamespace(content=xml.encode())):
+            return sec.parse_form4(1, LATEST)[0]
+
+    def test_one_missing_transaction_price_suppresses_the_combined_amount(self):
+        complete = self.parse([10.2, 10.2])
+        self.assertEqual((complete["shares"], complete["price"], complete["value"]), (4,10.2,41))
+        self.assertTrue(complete["planned"])
+        missing = self.parse([10.2, ""])
+        self.assertEqual(missing["shares"], 4)
+        self.assertIsNone(missing["value"])
+        self.assertIsNone(missing["price"])
+        rows = [{**row, "owner":name, "planned":False} for row,name in [(missing,"A"),(complete,"B"),(complete,"C")]]
+        episode = sec.clusters(rows,dt.date(2026,9,11))["sell"][0]
+        self.assertIsNone(episode["value"])
+        self.assertEqual(episode["people"],3)
+        self.assertEqual(sec.total_value([]),0)
+
+    def test_form4_cap_and_failed_documents_are_not_counted_as_read(self):
+        day = dt.date(2026,12,19)
+        forms = [dict(form="4", filingDate=str(day), accessionNumber=str(i)) for i in range(63)]
+        old = {"form4_seen": [str(i) for i in range(59)]}
+        with patch("sec.recent",return_value=forms),patch("sec.parse_form4",side_effect=TimeoutError) as parse:
+            result = sec.company("TEST",1,old,day)
+        self.assertEqual(parse.call_count,1)
+        self.assertEqual(result["form4_missing"],4)
+        self.assertEqual(result["form4_total"],63)
+        self.assertNotIn("59",result["form4_seen"])
+
+    def test_reused_ticker_cannot_take_an_unrelated_issuers_trades(self):
+        prev = {"companies":{"TEST":{"cik":22, "insider":[]}}}
+        with patch("sec.get") as get, patch("sec.company",side_effect=TimeoutError):
+            get.return_value.json.return_value={"a":{"ticker":"TEST","cik_str":1,"title":"Test Inc"}}
+            result=sec.build({"watchlist":{"us":[{"ticker":"TEST","name":"Test"}]}},prev,
+                             dt.date(2026,12,19),lambda *args:None)
+        self.assertNotIn("TEST", result["companies"])

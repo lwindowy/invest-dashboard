@@ -1345,7 +1345,7 @@ def build_alerts(ctx, data, now):
         if sf is not None and sf_old is not None and sf >= rules["short_float"] > sf_old:
             add(t, "공매도", f"{name} Short Float {sf:.1f}%", f"{rules['short_float']}% 이상으로 올라섬", "warn", t)
 
-    # SEC 공시: 최근 이틀 안에 접수된 수시공시·증권 발행·내부자 공개시장 매수만 알린다
+    # SEC 공시: 최근 이틀 안에 접수된 수시공시·증권 발행·내부자 매수(P)만 알린다
     recent_day = (ctx["today"] - dt.timedelta(days=2)).isoformat()
     for t, c in ((data.get("sec") or {}).get("companies") or {}).items():
         name = (data["stocks"].get(t) or {}).get("name", t)
@@ -1361,7 +1361,9 @@ def build_alerts(ctx, data, now):
                 if e["active"] and e["end"] >= recent_day and e["people"] > before.get(e["key"], 0):
                     add(f"cluster:{t}:{e['key']}:{e['people']}", "내부자 클러스터",
                         f"{name} 내부자 {e['people']}명 {word} 클러스터",
-                        f"{e['start']}~{e['end']} · {e['trades']}건 · 약 {e['value']:,.0f}달러" + (" (계획 매도 제외)" if side == "sell" else ""),
+                        f"{e['start']}~{e['end']} · {e['trades']}건" +
+                        (f" · 약 {e['value']:,.0f}달러" if e.get("value") is not None else " · 금액 미확인") +
+                        (" (계획 표시 신고서 제외)" if side == "sell" else ""),
                         tone, t, e["end"])
         for r in c.get("insider", []):
             if r["code"] == "P" and r["filed"] >= recent_day:

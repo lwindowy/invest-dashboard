@@ -460,15 +460,17 @@
       var rows = Object.keys(cs).map(function (t) {
         var c = cs[t], m = c.summary, name = (DATA.stocks[t] || {}).name || t;
         var last = c.insider[0];
-        return '<div class="ctr ins"><span><a href="#stocks/' + encodeURIComponent(t) + '">' + esc(name) + '</a></span>' +
+        var status = insiderStatus(c);
+        return '<div class="ctr ins"><span><a href="#stocks/' + encodeURIComponent(t) + '">' + esc(name) + '</a>' +
+          (status ? '<small>' + esc(status) + '</small>' : '') + '</span>' +
           '<span>' + (m.buy_count ? pill(m.buy_count + '건', 'good', true) + ' ' + money(m.buy_value, 'USD') : '없음') + '</span>' +
-          '<span>' + (m.sell_count ? m.sell_count + '건 · ' + money(m.sell_value, 'USD') + (m.sell_planned ? ' <small>(계획 매도 ' + m.sell_planned + '건)</small>' : '') : '없음') + '</span>' +
+          '<span>' + (m.sell_count ? m.sell_count + '건 · ' + money(m.sell_value, 'USD') + (m.sell_planned ? ' <small>(계획 표시 ' + m.sell_planned + '건)</small>' : '') : '없음') + '</span>' +
           '<span>' + (['buy', 'sell'].map(function (side) { return ((c.clusters || {})[side] || []).filter(function (e) { return e.active; }).map(function (e) { return clusterTag(e, side).replace(' ' + pill('진행 중', 'none', true), ''); }).join(' '); }).join(' ').trim() || '<span class="flat">없음</span>') + '</span>' +
           '<span>' + (last ? md(last.date) + ' ' + esc(last.owner) + ' ' + (last.code === 'P' ? '매수' : '매도') : '–') + '</span></div>';
       }).join('');
       return '<section class="card" aria-label="' + esc(sec.label) + '"><h2>' + esc(sec.label) + q('insider') + '</h2>' +
-        '<div class="scroll-x"><div class="ctable wide ins-table"><div class="ctr ins th"><span>종목</span><span>공개시장 매수</span><span>공개시장 매도</span><span>클러스터 (진행 중)</span><span>가장 최근 거래</span></div>' + rows + '</div></div>' +
-        '<p class="src">임원·이사·10% 이상 주주가 공개시장에서 사고판 것만 셉니다(주식 보상, 옵션 행사, 증여 제외). 계획 매도는 미리 정해 둔 일정(10b5-1)에 따른 매도입니다. 클러스터는 ' + (function () { var f = cs[Object.keys(cs)[0]]; return f ? clusterRule(f) : '30일 안에 3명 이상'; })() + '의 서로 다른 내부자가 같은 방향으로 거래한 묶음이고(매도는 계획 매도 제외, 기준은 대시보드가 정함), 마지막 거래가 그 기간 안에 있으면 진행 중입니다. 종목을 누르면 거래 내역이 나옵니다. 미국 상장 종목만 해당합니다. 출처: SEC · ' + md((DATA.sec || {}).fetched) + ' 수집</p></section>';
+        '<div class="scroll-x"><div class="ctable wide ins-table"><div class="ctr ins th"><span>종목</span><span>매수(P)</span><span>매도(S)</span><span>클러스터 (진행 중)</span><span>가장 최근 거래</span></div>' + rows + '</div></div>' +
+        '<p class="src">Form 4의 매수(P)와 매도(S)를 셉니다. 사적 거래도 포함될 수 있습니다. 최근 180일 중 최대 60건의 신고서를 확인합니다. 계획 표시는 10b5-1 체크가 있는 신고서 기준입니다. 개별 거래에 적용됐는지는 원문을 확인하세요. 클러스터는 ' + (function () { var f = cs[Object.keys(cs)[0]]; return f ? clusterRule(f) : '30일 안에 3명 이상'; })() + '의 서로 다른 내부자가 같은 방향으로 거래한 묶음이고(매도는 계획 표시 신고서 제외, 기준은 대시보드가 정함), 마지막 거래가 그 기간 안에 있으면 진행 중입니다. 종목을 누르면 거래 내역이 나옵니다. 미국 상장 종목만 해당합니다. 출처: SEC · ' + md((DATA.sec || {}).fetched) + ' 수집</p></section>';
     },
     dart: function () { return dartPanel(DATA, null, {box,esc,fmt,csvBtn}); },
     managers: function (sec) {
@@ -783,20 +785,21 @@
       filingsBox = box('최근 공시', sc.filings.length ? sc.filings.map(function (f) {
         return '<div class="event"><div class="date"><b>' + md(f.date) + '</b><span>' + esc(f.form) + '</span></div><div class="what"><b><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' +
           esc(f.items.length ? f.items.join(' · ') : f.label) + '</a></b><span>' + esc(f.label) + '</span></div></div>';
-      }).join('') : '<p class="empty">최근 90일 동안 주요 공시가 없습니다.</p>', '최근 90일의 주요 공시입니다. 제목을 누르면 SEC 원문이 열립니다. 출처: SEC · ' + md(DATA.sec.fetched) + ' 수집');
+      }).join('') : '<p class="empty">최근 90일 동안 주요 공시가 없습니다.</p>', '최근 90일의 주요 공시입니다. 제목을 누르면 SEC 원문이 열립니다. 출처: SEC · ' + md(DATA.sec.fetched) + ' 수집' + (DATA.sec.stale || sc.stale ? ' · 이전 자료' : ''));
       var trades = sc.insider.slice(0, 10);
-      var insCsv = csvBtn('ins', ['거래일', '신고일', '이름', '직책', '거래', '계획 매도(10b5-1)', '주식 수', '가격(달러)', '금액(달러)', '거래 후 보유 주식 수', 'SEC 접수번호'],
+      var insCsv = csvBtn('ins', ['거래일', '신고일', '이름', '직책', '거래', '신고서 계획 표시(10b5-1)', '주식 수', '가격(달러)', '금액(달러)', '거래 후 보유 주식 수', 'SEC 접수번호'],
         sc.insider.map(function (r) { return [r.date, r.filed, r.owner, r.role, r.kind, r.planned ? 'O' : '', r.shares, r.price, r.value, r.after, r.acc]; }), s.ticker + '_insider_180d');
-      insiderBox = box('내부자 매매', (sc.insider.length ? '<div class="csv-row">' + insCsv + '</div>' : '') + '<div class="facts">' +
-        fact('공개시장 매수 (90일)', sc.summary.buy_count ? sc.summary.buy_count + '건 ' + pill('매수 있음', 'good', true) : '없음', sc.summary.buy_count ? money(sc.summary.buy_value, 'USD') : '') +
-        fact('공개시장 매도 (90일)', sc.summary.sell_count ? sc.summary.sell_count + '건' : '없음', sc.summary.sell_count ? money(sc.summary.sell_value, 'USD') + ' · 계획 매도 ' + sc.summary.sell_planned + '건' : '') + '</div>' +
+      var coverage = insiderStatus(sc);
+      insiderBox = box('내부자 매매', (coverage ? '<p class="hint">' + esc(coverage) + ' · 확인한 문서만 합산합니다.</p>' : '') + (sc.insider.length ? '<div class="csv-row">' + insCsv + '</div>' : '') + '<div class="facts">' +
+        fact('매수(P) (90일)', sc.summary.buy_count ? sc.summary.buy_count + '건 ' + pill('매수 있음', 'good', true) : '없음', sc.summary.buy_count ? (sc.summary.buy_value == null ? '금액 미확인' : money(sc.summary.buy_value, 'USD')) : '') +
+        fact('매도(S) (90일)', sc.summary.sell_count ? sc.summary.sell_count + '건' : '없음', sc.summary.sell_count ? (sc.summary.sell_value == null ? '금액 미확인' : money(sc.summary.sell_value, 'USD')) + ' · 계획 표시 ' + sc.summary.sell_planned + '건' : '') + '</div>' +
         '<h3 class="sub">내부자 클러스터 <small>(' + clusterRule(sc) + ', 180일)</small></h3>' + clusterList(sc) +
         (trades.length ? '<div class="scroll-x"><div class="ctable wide"><div class="ctr tr5 th"><span>날짜</span><span>누가</span><span>거래</span><span>주식 수</span><span>금액</span></div>' + trades.map(function (r) {
           return '<div class="ctr tr5"><span>' + md(r.date) + '</span><span>' + esc(r.owner) + '<br><small>' + esc(r.role) + '</small></span>' +
-            '<span>' + pill(r.code === 'P' ? '매수' : r.planned ? '계획 매도' : '매도', r.code === 'P' ? 'good' : 'none', true) + '</span>' +
+            '<span>' + pill(r.code === 'P' ? '매수' : r.planned ? '매도 · 계획 표시' : '매도', r.code === 'P' ? 'good' : 'none', true) + '</span>' +
             '<span>' + fmt(r.shares, 0) + '</span><span>' + (r.value ? money(r.value, 'USD') : '–') + '</span></div>';
-        }).join('') + '</div></div>' : '<p class="empty">최근 180일 동안 공개시장 매수·매도 신고가 없습니다.</p>'),
-        '주식 보상, 옵션 행사, 증여는 빼고 공개시장 거래만 보여 줍니다. 계획 매도는 미리 정해 둔 일정(10b5-1)에 따른 것입니다. 클러스터는 여러 내부자가 짧은 기간에 함께 사거나 판 묶음이며, 기준(' + clusterRule(sc) + ', 매도는 계획 매도 제외)은 대시보드가 정했습니다. 세금 납부용 매도가 공개시장 매도로 신고되면 함께 셉니다. 출처: SEC Form 4');
+        }).join('') + '</div></div>' : '<p class="empty">확인한 신고서에 매수(P)·매도(S)가 없습니다.</p>'),
+        '주식 보상, 옵션 행사, 증여는 빼고 매수(P)와 매도(S)를 보여 줍니다. 사적 거래도 포함될 수 있습니다. 계획 표시는 신고서의 10b5-1 체크 기준이고 개별 거래에는 적용되지 않을 수 있습니다. 클러스터는 여러 내부자가 짧은 기간에 함께 사거나 판 묶음이며, 기준(' + clusterRule(sc) + ', 매도는 계획 표시 신고서 제외)은 대시보드가 정했습니다. 세금 납부용 매도가 매도(S)로 신고되면 함께 셉니다. 출처: SEC Form 4');
     }
     var valHistBox = box('밸류에이션 5년 위치', '<div id="valhist"><p class="empty">불러오는 중입니다…</p></div>');
     var calcBox = box('가치 계산기 · DCF · 역DCF · IRR', '<div id="calc"><p class="empty">불러오는 중입니다…</p></div>');
@@ -1542,10 +1545,17 @@
       '<p class="src">공개 자료(SEC 공시·회사 보도자료)와 시세로만 만든 점검표입니다. ' + (th.frame === 'inferred' ? '어떤 논리를 볼지는 대시보드(Claude)가 공통 질문 틀로 공시를 읽고 고른 추론입니다. ' : '어떤 항목을 고르고 어떻게 나눌지는 대시보드가 정했습니다. ') + '매수·매도 권유가 아닙니다. 문장 끝 [번호]를 누르면 근거가 열립니다. ' +
       '기준: ' + esc(th.basis || '') + ' · ' + md(th.updated) + ' 정리. 회사가 새 발표를 내면 config/thesis.json 을 고칩니다. 숫자 칸은 30분마다 시세로 다시 계산합니다.' + notion + '</p></section>';
   }
-  // 내부자 클러스터: 기준 기간 안에 서로 다른 내부자 여러 명이 같은 방향으로 공개시장 거래(매도는 계획 매도 제외)
+  // 내부자 클러스터: 기준 기간 안에 서로 다른 내부자 여러 명이 같은 방향으로 P·S 거래(매도는 계획 표시 신고서 제외)
   function clusterRule(c) { var r = c.cluster_rule || { days: 30, people: 3 }; return r.days + '일 안에 ' + r.people + '명 이상'; }
   function clusterTag(e, side) {
     return pill((side === 'buy' ? '매수 ' : '매도 ') + e.people + '명', side === 'buy' ? 'good' : 'warn', true) + (e.active ? ' ' + pill('진행 중', 'none', true) : '');
+  }
+  function insiderStatus(c) {
+    var count = (c.form4_seen || []).length, status = [];
+    if (DATA.sec.stale || c.stale) status.push('수집 실패로 이전 자료');
+    if (c.form4_missing) status.push('Form 4 ' + count + '/' + c.form4_total + '건 확인');
+    else if (count >= 60) status.push('Form 4 최근 60건 기준');
+    return status.join(' · ');
   }
   function clusterList(c) {
     var cl = c.clusters || {}, all = [];
