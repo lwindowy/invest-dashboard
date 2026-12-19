@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 
+import signal_study
+
 
 def record(data, previous, day):
     """Keep approvals even on a partial day. Never infer picks from replay."""
@@ -75,8 +77,11 @@ if __name__=="__main__":
     prev=Path(os.environ["RUNNER_TEMP"])/"prev.json"
     data=json.loads(path.read_text())
     # Enrichment may finish after midnight. Use the same KST date as daily_review.
-    record(data, json.loads(prev.read_text()) if prev.exists() else {},
-           dt.date.fromisoformat(data["reviewDay"]))
+    previous = json.loads(prev.read_text()) if prev.exists() else {}
+    today = dt.date.fromisoformat(data["reviewDay"])
+    record(data, previous, today)
+    hidden = path.with_name("hidden.json")
+    signal_study.record(data, previous, json.loads(hidden.read_text()) if hidden.exists() else {}, today)
     data["replay"]=json.loads(Path(__file__).with_name("replay_summary.json").read_text())
     data["replay"]["cases"]=json.loads(Path(__file__).with_name("industry_cases.json").read_text())
     replay = data["replay"]

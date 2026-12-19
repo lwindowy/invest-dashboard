@@ -3494,6 +3494,9 @@
       if (file===input.files[0]) out.textContent='파일을 읽지 못했습니다. JSON 양식을 확인하세요.';
     }
   });
+  function studyPanel() {
+    return typeof signalStudyPanel === 'function' ? signalStudyPanel(DATA.signalStudy, {esc,fmt,csvBtn}) : '';
+  }
   function weeklyAuditPanel() {
     if (!DATA.weeklyAudit) return '';
     const weeks=Object.keys(DATA.weeklyAudit).filter(w=>Number.isFinite(Date.parse(w))).sort().reverse();
@@ -3600,11 +3603,11 @@
       '<a href="https://www.sec.gov/dera/data/financial-statement-data-sets.html" target="_blank" rel="noopener noreferrer">SEC 원자료 ↗</a> · 가격은 Yahoo Finance, 2026년 12월 14일 이전 자료입니다.</details></details>';
   }
   function sectorBoard() {
-    if (!DATA.sectors?.length) return weeklyAuditPanel()+krDisclosurePanel()+replayPanel();
+    if (!DATA.sectors?.length) return weeklyAuditPanel()+studyPanel()+krDisclosurePanel()+replayPanel();
     const list=DATA.sectors;
     if (sectorIndex<0 || sectorIndex>=list.length) sectorIndex=DATA.dailyReview?.index || 0;
     return '<section class="card sector-board"><div class="card-head"><h2>미래 산업과 병목</h2><small>기업 선별 → 재무 점검 → 가격 검토</small></div>'+
-      weeklyAuditPanel()+krDisclosurePanel()+replayPanel()+
+      weeklyAuditPanel()+studyPanel()+krDisclosurePanel()+replayPanel()+
       (DATA.dailyReview?.sector?'<small>오늘 점검 · '+esc(DATA.dailyReview.sector)+' → 다음 · '+esc(list[(DATA.dailyReview.index+1)%list.length]?.name)+'</small>':'')+
       '<div class="seg wrap">'+list.map((s,i)=>'<button class="btn small" data-focus-sector="'+i+'" aria-pressed="'+(i===sectorIndex)+'">'+esc(s.name)+'</button>').join('')+
       '</div><div id="sector-content">'+sectorCandidates(list[sectorIndex])+'</div></section>';

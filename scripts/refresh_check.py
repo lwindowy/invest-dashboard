@@ -58,6 +58,20 @@ def verify_history(before, after):
         retained = set(sorted(set(dict(points)) | set(unique))[-2000:])
         if len(current) != len(unique) or any(unique.get(d) != v for d, v in points if d in retained):
             raise ValueError(f"{basket} 포워드 PER 이력 누락 또는 변경")
+    prior, study = before.get("signalStudy", {}), after.get("signalStudy", {})
+    for date, batch in prior.get("days", {}).items():
+        current = study.get("days", {}).get(date)
+        if not current or date != study.get("asOf") and current != batch:
+            raise ValueError(f"{date} 신호 비교 심사 기록 변경")
+        if batch["complete"]:
+            if not current["complete"] or len(batch["eligible"]) != len(current["eligible"]):
+                raise ValueError(f"{date} 신호 비교 대상 변경")
+            for old, new in zip(batch["eligible"], current["eligible"]):
+                if any(new.get(k) != v for k, v in old.items()):
+                    raise ValueError(f"{date} 기존 비교 근거 변경")
+    for acc, outcome in prior.get("outcomes", {}).items():
+        if study.get("outcomes", {}).get(acc) != outcome:
+            raise ValueError(f"{acc} 최초 후속 매출 변경")
     log = after["weeklyAudit"]
     for week, old in before.get("weeklyAudit", {}).items():
         slot = log.get(week)
