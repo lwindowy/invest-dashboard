@@ -74,3 +74,21 @@ test('reference only within the chart range with a valid next quote',()=>{
   assert.ok(reference(chart,'2025-01-03',through).error);
   assert.ok(reference(null,'2025-01-03',through).error);
 });
+
+test('choose issuer explicitly and flag a price or date difference',()=>{
+  const {compare}=require('../site/kr-disclosure.js');
+  const d=example();
+  d.dart.corp_code='00164779';
+  d.dart.stock_code='000660';
+  for (const row of d.krx) Object.assign(row,{corp_code:d.dart.corp_code,code:d.dart.stock_code});
+  assert.ok(check(d,through).error);
+  const valid=check(d,through,'000660.KS');
+  const c={dates:['2025-01-03','2025-01-07'],close:[100,104]};
+  assert.equal(compare(valid,c,through).status,'match');
+  c.close[1]=110;
+  assert.equal(compare(valid,c,through).status,'price');
+  c.dates[1]='2025-01-06';
+  assert.equal(compare(valid,c,through).status,'date');
+  c.dates[1]=c.dates[0];
+  assert.ok(compare(valid,c,through).error);
+});

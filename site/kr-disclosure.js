@@ -1,7 +1,11 @@
-/* Local-only date checks for the Samsung Electronics pilot. */
+/* Local-only checks. A match is not proof of the official exchange close. */
 const KrDisclosure = (() => {
   'use strict';
   const day = 86400000;
+  const issuers={
+    '005930.KS':{corp:'00126380',name:'삼성전자',template:'kr-disclosure-template.json'},
+    '000660.KS':{corp:'00164779',name:'SK하이닉스',template:'kr-hynix-template.json'}
+  };
   function validDate(s) {
     return typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) &&
       Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s;
@@ -10,6 +14,9 @@ const KrDisclosure = (() => {
     if (!validDate(date) || !validDate(through) || date > through) return {error:'기준일을 확인하세요.'};
     const dates = chart?.dates;
     if (!dates?.length || dates.length !== chart.close?.length) return {error:'저장된 시세가 없습니다.'};
+    if (!Array.isArray(dates) || dates.some((d,i)=>!validDate(d) || (i>0 && d<=dates[i-1]))) {
+      return {error:'시세의 날짜가 중복됐거나 순서가 잘못됐습니다.'};
+    }
     if (date < dates[0]) return {error:'기준일이 차트 범위보다 이릅니다. 중간에 빠진 거래일을 확인할 수 없습니다.'};
     const i = dates.findIndex(d => d > date && d <= through);
     if (i < 0) return {error:'기준일 이후에 저장된 시세가 없습니다.'};
@@ -20,7 +27,7 @@ const KrDisclosure = (() => {
 
   // Input is one DART list row and a normalized daily KRX extract. Never infer
   // a holiday or a suspension from a missing price, including on weekends.
-  function check(input, through) {
+  function check(input, through, ticker="005930.KS") {
     const f = input?.dart, rows = input?.krx;
     if (!validDate(through) || typeof f?.rcept_dt !== 'string' || typeof f.rcept_no !== 'string' ||
         !/^\d{8}$/.test(f?.rcept_dt) ||
@@ -33,8 +40,9 @@ const KrDisclosure = (() => {
     if (!validDate(date) || !validDate(prefix) || prefix > date || date > through) {
       return {error:'접수일 또는 접수번호가 잘못됐거나 확인 기준일 이후입니다.'};
     }
-    if (f.stock_code !== '005930' || f.corp_cls !== 'Y' || f.corp_code !== '00126380') {
-      return {error:'삼성전자 보통주 005930의 유가증권시장 공시인지 확인하세요.'};
+    const issuer = issuers[ticker];
+    if (!issuer?.corp || f.stock_code !== ticker.slice(0,6) || f.corp_cls !== 'Y' || f.corp_code !== issuer.corp) {
+      return {error:'선택한 회사의 보통주와 유가증권시장 공시인지 확인하세요.'};
     }
     if (!Array.isArray(rows)) return {error:'KRX 일별 자료가 필요합니다.'};
     const byDate = new Map();
@@ -63,6 +71,13 @@ const KrDisclosure = (() => {
     }
     return {error:'확인 기간에 접수일 이후 거래 가능한 날이 없습니다.'};
   }
-  return {reference,check};
+  function compare(result, chart, through) {
+    if (result?.error) return {error:result.error};
+    const other = reference(chart,result.filed,through);
+    if (other.error) return {error:other.error};
+    const status=other.date!==result.date?'date':other.price!==result.price?'price':'match';
+    return {...other,status};
+  }
+  return {reference,check,compare,issuers};
 })();
 if (typeof module !== 'undefined') module.exports = KrDisclosure;

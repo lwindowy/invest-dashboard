@@ -1006,7 +1006,9 @@ button.cchip { cursor:pointer; background:var(--bg); }
 .dart-grid th:first-child { text-align:left; }
 .dart-grid thead { background:var(--bg); }
 .dart-grid .src { margin:6px 0 14px; }
-.kr-check select { min-width:0; max-width:100%; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:6px; padding:7px; }
+.kr-issuer { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.kr-mismatch { display:block; padding:6px; border-radius:6px; color:var(--warn-ink); background:var(--warn-bg); }
+.kr-issuer select,.kr-check select { min-width:0; max-width:100%; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:6px; padding:7px; }
 @media(max-width:440px) {
   .dart-grid article { padding:10px; }
   .dart-grid table { font-size:clamp(11px,3.4vw,14px); }

@@ -3506,26 +3506,30 @@
     }).join('')+'</div>'+annualPanel(results,s)+'<small>기업별 해설은 작성 시점의 공시를 바탕으로 한 조사 가설입니다. 최종 발굴에는 재무와 가격 검토가 추가로 필요합니다.</small>';
   }
   let sectorIndex=-1;
+  let krTicker='005930.KS';
   function krDisclosurePanel() {
-    const stock=DATA.stocks?.['005930.KS'], dates=stock?.chart?.dates;
-    const info=DATA.dart?.['005930.KS'];
+    const stock=DATA.stocks?.[krTicker], dates=stock?.chart?.dates;
+    const info=DATA.dart?.[krTicker];
+    const issuers=KrDisclosure.issuers;
+    const options=Object.entries(issuers).map(([t,item])=>'<option value="'+t+'"'+(t===krTicker?' selected':'')+'>'+item.name+' · '+t+'</option>').join('');
     const reports=info?.periodic?.length ? '<label>정기공시 접수일'+(info.stale?' · 이전 자료':'')+
       '<select id="kr-report"><option value="">직접 입력</option>'+
       info.periodic.map(r=>'<option value="'+esc(r.date)+'">'+esc(r.date)+' · '+esc(r.title)+'</option>').join('')+'</select></label>' : '';
     const range=dates?.length?esc(dates[0])+' ~ '+esc(dates[dates.length-1])+(stock.stale?' · 이전 값':''):'시세 없음';
-    return '<details class="audit187" id="kr-disclosure"><summary>삼성전자 · 공시 이후 첫 거래일 확인</summary>'+
+    return '<details class="audit187" id="kr-disclosure"><summary>국내 공시 이후 첫 거래일 확인</summary>'+
       '<p>접수 다음 날부터 첫 거래일의 종가를 찾습니다. 주간 선정과 적중률 계산에서는 제외합니다.</p>'+
+      '<label class="kr-issuer">대조할 회사 <select id="kr-stock">'+options+'</select></label>'+
       '<div class="kr-check"><section><b>저장된 시세로 날짜 살펴보기</b>'+
-      '<small>005930.KS · Yahoo Finance<br>'+range+'</small>'+reports+
+      '<small>'+krTicker+' · Yahoo Finance<br>'+range+'</small>'+reports+
       '<label>기준일 <input id="kr-date" type="date" max="'+kstToday()+'"></label>'+
       '<output id="kr-reference">날짜를 고르면 이후 차트에 기록된 첫 종가가 표시됩니다.</output>'+
-      '<small>차트만으로는 휴장과 자료 누락을 구분할 수 없습니다.</small></section>'+
+      '<small>Yahoo 종가는 한국 거래자료와 다를 수 있습니다. 차트만으로는 휴장과 자료 누락을 구분할 수 없습니다.</small></section>'+
       '<section><b>공시와 거래 이력 대조</b>'+
       '<small><a href="https://dart.fss.or.kr/" target="_blank" rel="noopener noreferrer">DART ↗</a> 접수 정보와 '+
       '<a href="https://data.krx.co.kr/" target="_blank" rel="noopener noreferrer">KRX ↗</a> 일별 자료를 한 파일로 준비하세요.</small>'+
       '<label class="kr-upload"><input type="file" id="kr-file" accept=".json,application/json"><span class="btn small">대조 자료 선택</span></label>'+
       '<output id="kr-result">파일은 이 기기에서만 읽고 저장하지 않습니다.</output>'+
-      '<small><a download href="kr-disclosure-template.json">JSON 양식 받기</a></small>'+
+      '<small><a download href="'+issuers[krTicker].template+'">JSON 양식 받기</a></small>'+
       '<details><summary>양식 작성 방법</summary><p>dart에 공시 한 건의 법인코드, 접수번호, 접수일(YYYYMMDD), 보고서명을 넣으세요. 정정 보고서는 정정 접수일을 씁니다.</p>'+
       '<p>krx에 접수일부터 첫 거래일까지 하루 한 줄씩 넣으세요. 날짜는 YYYY-MM-DD, 법인코드는 공시와 같은 8자리입니다.</p>'+
       '<p>status는 traded(거래), closed(휴장), suspended(정지), delisted(폐지) 중 하나입니다. close는 원 단위 종가를 숫자로 입력하고 거래가 없으면 null로 둡니다.</p></details>'+
@@ -3533,11 +3537,18 @@
   }
   document.addEventListener('change',async e=>{
     const input=e.target;
+    if (input.id==='kr-stock' && Object.hasOwn(KrDisclosure.issuers,input.value)) {
+      krTicker=input.value;
+      $('kr-disclosure').outerHTML=krDisclosurePanel();
+      $('kr-disclosure').open=true;
+      $('kr-stock').focus({preventScroll:true});
+      return;
+    }
     if (input.id==='kr-date' || input.id==='kr-report') {
       if (input.id==='kr-report') $('kr-date').value=input.value;
       else if ($('kr-report')) $('kr-report').value='';
       const day=$('kr-date').value;
-      const r=KrDisclosure.reference(DATA.stocks?.['005930.KS']?.chart,day,kstToday());
+      const r=KrDisclosure.reference(DATA.stocks?.[krTicker]?.chart,day,kstToday());
       $('kr-reference').textContent=r.error || day+' 기준 → '+r.date+' · 참고 종가 '+fmt(r.price,0)+'원';
     }
     if (input.id!=='kr-file') return;
@@ -3546,12 +3557,17 @@
     out.textContent='자료를 확인하고 있습니다.';
     try {
       const data=JSON.parse(await file.text());
-      if (file!==input.files[0]) return;
-      const r=KrDisclosure.check(data,kstToday());
+      if (file!==input.files[0] || !input.isConnected) return;
+      const r=KrDisclosure.check(data,kstToday(),krTicker);
       if (r.error) { out.textContent=r.error; return; }
+      const other=KrDisclosure.compare(r,DATA.stocks?.[krTicker]?.chart,kstToday());
+      const comparison=other.error?'비교 보류 · '+esc(other.error) : other.status==='match'?
+        '저장된 Yahoo 차트와 날짜·종가가 같습니다.' :
+        '<strong class="kr-mismatch">'+(other.status==='date'?'첫 시세 날짜':'같은 날짜의 종가')+
+        '가 다릅니다. Yahoo '+esc(other.date)+' · '+fmt(other.price,0)+'원</strong>';
       out.innerHTML='<a target="_blank" rel="noopener noreferrer" href="https://dart.fss.or.kr/dsaf001/main.do?rcpNo='+esc(r.receipt)+'">'+esc(r.report)+' ↗</a>'+
         '<br>접수 '+esc(r.filed)+' → 첫 거래 '+esc(r.date)+'<br>종가 '+fmt(r.price,0)+'원 · 휴장 '+r.closed+'일 · 거래정지 '+r.suspended+'일'+
-        '<br><small>입력 자료 기준입니다. 원문과 일치하는지 확인하세요.</small>';
+        '<br>'+comparison+'<br><small>입력 자료 기준입니다. 거래시장, 수정주가 여부와 종가 산정 시각을 원문에서 확인하세요.</small>';
     } catch {
       if (file===input.files[0]) out.textContent='파일을 읽지 못했습니다. JSON 양식을 확인하세요.';
     }

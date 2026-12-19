@@ -25,3 +25,25 @@
 - 기준금리와 같은 `ECOS_API_KEY`로 403Y001과 403Y002의 3091AA(반도체)를 조회한다. 품목명·월·기준년이 일치해야 한다. 발표 전 기간을 피하려고 최근 완료된 달까지 최대 60개월을 요청한다. 카드의 변화율은 같은 지수의 전년 동월 대비다. 차트를 누르면 선택한 기간의 변화를 볼 수 있다.
 - 두 계열이 모두 있는 공통 월만 남긴다. 13개월 미만, 중간 월 누락, 조회 종료 월보다 62일 넘게 늦은 값, 이전 표보다 과거 시점, 다른 기준년은 새로 표시하지 않는다. 62일은 월별 발표 지연에 대비한 운영 기준이다. 별도 성공 자료가 있으면 날짜와 함께 이전 값으로 남긴다.
 - [수출금액지수](https://github.com/aieconlab/aieconlab.github.io/blob/6438fa2661623373a62d3a737b0e35f50a3cdf02/docs/03-analysis/china-chip-exports/data/ecos_403Y001_3091AA.json)와 [수출물량지수](https://github.com/aieconlab/aieconlab.github.io/blob/6438fa2661623373a62d3a737b0e35f50a3cdf02/docs/03-analysis/china-chip-exports/data/ecos_403Y002_3091AA.json)의 공개 ECOS 응답을 각각 18개월 대조했다. 2026년 6월 543.67과 243.30, 전년 동월 179.41과 215.69에 대해 변화율은 +203.03%, +12.80%다. 2020년 평균이 100인 지수다. 이 수치로 달러 수출액이나 개별 기업 매출을 환산하지 않는다. 월간 수출입 동향의 달러 금액은 범위와 이용 조건을 별도 확인해야 한다.
+
+## 18-7-3 · 국내 두 종목의 공시와 다음 시세
+
+공개 파일을 직접 내려받아 점검할 때만 `scripts/kr_reference.py`를 쓴다. 네트워크, 인증값, 개인 자료는 필요하지 않다. 비교 구간은 2026-05-06~10-30이다. 두 종목 모두 날짜가 겹치는 구간을 사용했다.
+
+| 회사 | 예상 거래일 | 첫 대조 종가·거래량 일치 | 다음 보관본 적용 후 | 정기·주요사항 공시 / 접수일 | 배포 차트와 동일 / 다름 / 범위 밖 |
+|---|---:|---:|---:|---:|---:|
+| 삼성전자 | 120 | 119 | 120 | 6 / 6 | 4 / 1 / 1 |
+| SK하이닉스 | 120 | 119 | 120 | 12 / 10 | 9 / 1 / 2 |
+
+- [휴장일 목록](https://github.com/jellybeom/three-line-trader/blob/3761cec82048f481a757ab14dc67946c7e26fcd8/holidays.csv)과 주말을 제외한 첫 날짜를 찾는다. 08-14 반기보고서의 경우 주말과 08-17 광복절 대체휴일을 지나 08-18이다. 종가·거래량이 양수이고 두 자료가 일치해야 비교한다. 예상 거래일의 시세 누락이나 충돌을 그다음 날로 대체하지 않는다. 같은 날 여러 보고서는 접수번호별로 남긴다.
+- 비교 자료는 네이버 시세 보관본 [10월 30일 삼성전자](https://github.com/hanull01/naver-krx-universe-relay/blob/b641d445af58a69a1c33c2744b0820617c2761a9/data/monitoring-derived/2026-10-30/41355451393/rolling-history/STOCK/005930.jsonl)와 [SK하이닉스](https://github.com/hanull01/naver-krx-universe-relay/blob/b641d445af58a69a1c33c2744b0820617c2761a9/data/monitoring-derived/2026-10-30/41355451393/rolling-history/STOCK/000660.jsonl), [11월 2일 삼성전자](https://github.com/hanull01/naver-krx-universe-relay/blob/b641d445af58a69a1c33c2744b0820617c2761a9/data/monitoring-derived/2026-11-02/41533576067/rolling-history/STOCK/005930.jsonl)와 [SK하이닉스](https://github.com/hanull01/naver-krx-universe-relay/blob/b641d445af58a69a1c33c2744b0820617c2761a9/data/monitoring-derived/2026-11-02/41533576067/rolling-history/STOCK/000660.jsonl), 별도 일별 표 [삼성전자](https://github.com/Lead-Lag/NH_Futures-pioneers/blob/914b1c4496731f3cbb152d172b68067d50995b1b/week05/results/prices/005930.csv)와 [SK하이닉스](https://github.com/Lead-Lag/NH_Futures-pioneers/blob/914b1c4496731f3cbb152d172b68067d50995b1b/week05/results/prices/000660.csv)다. 11월 2일 보관본에서 바뀐 날짜는 양쪽 모두 10월 30일뿐이다. 삼성전자 거래량 19,485,781 → 19,668,075, SK하이닉스 3,769,922 → 3,859,903이다. 원출처와 변경 원인이 서로 독립적이라고 단정할 수 없다.
+- [12월 19일 배포 차트](https://github.com/lwindowy/invest-dashboard/actions/runs/50397244259)와 비교한 15건 중 종가 차이는 삼성전자 10월 29일 공시 뒤 30일 220,500원(Yahoo 225,000원), SK하이닉스 10월 28일 공시 뒤 29일 1,516,000원(Yahoo 1,526,000원)이다. 06-18~10-30의 겹치는 전체 91일씩 보면 각 26일과 31일이 다르다. 거래시장·마감 시점·수정 기준의 확인이 필요하다.
+- 이 대조는 KRX 원문이나 공식 수정주가의 인증 절차가 아니다. 공식 거래정지, 당시 코드 변경, 상장폐지 대가, 원문 접수 시각이 확인되지 않았다. 수익률·적중률·국내 최종 선정은 계산하지 않는다.
+
+공시 목록은 위 회사별 보관본에서 `corp_code, stock_code, corp_cls, report_nm, rcept_no, rcept_dt`만 남겨 한 줄 한 건의 JSONL로 준비한다. 일별 표는 파일명에 해당하는 종목을 사용하고 시장·종목코드는 네이버 보관본과 DART에서 확인한다. 11월 2일 수정본을 빼고 실행하면 당시 충돌도 확인할 수 있다. SK하이닉스는 종목코드 000660과 법인코드 00164779를 쓴다.
+
+```bash
+python scripts/kr_reference.py --ticker 005930.KS --start 2026-05-06 --through 2026-10-30 \
+  --filings 00126380.jsonl --holidays holidays.csv --primary 005930.jsonl \
+  --revised 005930-later.jsonl --compare 005930.csv --dashboard dashboard.json
+```
