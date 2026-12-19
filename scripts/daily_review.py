@@ -37,7 +37,7 @@ def sector_catalog():
     return json.loads(Path(__file__).with_name("sectors.json").read_text())
 
 
-def rotate(state, day, sectors, pool):
+def rotate(state, day, sectors, pool, compare=None):
     # The first successful snapshot starts day one. Repeated refreshes keep the same batch.
     if state.get("date") != day or "index" not in state:
         index = (state.get("index", -1)+1) % len(sectors)
@@ -56,7 +56,11 @@ def rotate(state, day, sectors, pool):
     # Preserve the exploration order (unseen, then least recently attempted).
     outside = [by_symbol[t] for t in group["pool"] if t in extra and t in by_symbol][:3]
     base = [r for r in rows if r["t"] not in extra]
-    return base[:DAY_LIMIT-len(outside)]+outside, history
+    if compare and not state["results"] and state.get("korea", {}).get("date") != day:
+        state["korea"] = compare(state["index"], dt.date.fromisoformat(day))
+    korea = state.get("korea", {})
+    count = min(len(korea["items"]), 2) if korea.get("date") == day else 0
+    return base[:DAY_LIMIT-count-len(outside)] + outside, history
 
 
 def metrics(r, facts):
@@ -152,15 +156,8 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None):
         for firm in group["firms"]:
             firm["acc"] = by_symbol.get(firm["t"])
     done = state["done"] = {k:v for k,v in prior.get("done", {}).items() if k in candidates}
-    selected, history = rotate(state,day,sectors,candidates.values())
-    if compare and not state["results"] and state.get("korea",{}).get("date")!=day:
-        state["korea"]=compare(state["index"],today)
-    korea=state.get("korea",{})
-    if korea.get("date")==day:
-        # Keep exploratory slots at the end when the US batch is full.
-        count=min(len(korea["items"]),2)
-        if len(selected)>DAY_LIMIT-count:
-            selected=selected[:DAY_LIMIT-count-3]+selected[-3:]
+    selected, history = rotate(state, day, sectors, candidates.values(), compare)
+    korea = state.get("korea", {})
     for group in sectors:
         group["available"] = sum(t in by_symbol for t in group["pool"])
     if state["results"]:

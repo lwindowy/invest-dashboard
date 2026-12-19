@@ -3450,13 +3450,35 @@
     }).join('')+'</div>'+annualPanel(results,s)+'<small>기업별 해설은 작성 시점의 공시를 바탕으로 한 조사 가설입니다. 최종 발굴에는 재무와 가격 검토가 추가로 필요합니다.</small>';
   }
   let sectorIndex=-1;
+  function weeklyAuditPanel() {
+    if (!DATA.weeklyAudit) return '';
+    const weeks=Object.keys(DATA.weeklyAudit).sort().reverse();
+    function pick(p) {
+      const fields=[['병목',p.bottleneck],['경쟁력 근거',p.edge],['선정 이유',p.reason],['반론',p.counter],['가격 검토',p.valuation],
+        ['재검토 조건',p.invalidate],['변동 원인',p.cause],['회복 근거',p.recovery]];
+      const link=/^https:\/\/www\.sec\.gov\/Archives\//.test(p.source)?
+        '<a target="_blank" rel="noopener noreferrer" href="'+esc(p.source)+'">공시 원문 ↗</a>':'';
+      return '<details><summary>'+esc(p.ticker)+' · '+esc(p.sector)+' · <span style="white-space:nowrap">최초 확인 '+esc(p.seen)+'</span></summary>'+
+        (p.date?'<small>검토일 '+esc(p.date)+'</small>':'')+
+        fields.filter(([,v])=>v).map(([label,v])=>'<p><b>'+label+'</b> '+esc(v)+'</p>').join('')+link+'</details>';
+    }
+    return '<details class="audit187" id="weekly-audit"><summary>주간 최종 선정 기록 · '+weeks.length+'주</summary>'+
+      '<p>한국 시간 월요일부터 주당 최대 3곳을 기록합니다. 심사를 마치지 못한 날은 관측 일수에서 제외하고, 확인된 승인은 따로 보존합니다.</p>'+
+      (weeks.map(week=>{
+        const {days=[],incomplete=[],picks=[]}=DATA.weeklyAudit[week];
+        const result=picks.length?picks.length+'곳 선정':days.length===7?'선정 없음':days.length?'관측일에 선정 없음':'심사 미완료';
+        return '<h4>'+esc(week)+' 시작 · '+result+'</h4><small>관측 '+days.length+'/7일'+
+          (incomplete.length?' · 심사 불완전 '+incomplete.map(esc).join(', '):'')+'</small>'+picks.map(pick).join('');
+      }).join('') || '<p>아직 기록된 주가 없습니다.</p>')+'</details>';
+  }
   function replayPanel() {
     const r=DATA.replay;
-    if(!r) return '';
+    if (!r?.counts || !Object.keys(r.counts).length || !Number.isFinite(r.companies) ||
+        ![r.examples,r.priceOnly,r.files].every(Array.isArray) ||
+        !r.outcomes) return '';
     const total=Object.values(r.counts).reduce((a,b)=>a+b,0);
-    const log=Object.entries(DATA.weeklyAudit||{}).sort().reverse();
-    const rate=n=>n.matched?((n.doubled||0)*100/n.matched).toFixed(1)+'%':'–';
-    const bounds=n=>[n.doubled||0,(n.doubled||0)+n.eligible-n.matched].map(x=>(100*x/n.eligible).toFixed(1)).join('~')+'%';
+    const rate=n=>n?.matched?((n.doubled||0)*100/n.matched).toFixed(1)+'%':'–';
+    const bounds=n=>!n?.eligible || !Number.isFinite(n.matched)?'미확인':[n.doubled||0,(n.doubled||0)+n.eligible-n.matched].map(x=>(100*x/n.eligible).toFixed(1)).join('~')+'%';
     const row=x=>'<p><b>'+esc(x.ticker)+' · '+esc(x.day)+'</b> '+esc(x.status||'가격만 비교')+'<br>'+
       x.returns.map((v,i)=>[1,3,5][i]+'년 '+(v?v.multiple.toFixed(2)+'배'+(v.excess==null?'':' ('+(v.excess>0?'+':'')+v.excess+'%p)'):'–')).join(' · ')+'</p>';
     return '<details class="audit187"><summary>과거 발굴 검증 · 산업과 재무 | 최종 적중률 미산출</summary>'+
@@ -3468,25 +3490,25 @@
       '<h4>같은 분기 매출이 2배 이상 늘어난 비율</h4>'+
       '<small>건수는 달성 / 비교 가능입니다. 괄호는 후속 자료가 없어 제외한 건수입니다. 같은 회사가 여러 분기에 포함됩니다.</small>'+
       [1,3,5].map(y=>'<div class="audit-row"><b>'+y+'년 뒤</b>'+
-        ['정성 검토','조건부 검토','보류'].map(k=>{const n=r.outcomes[y][k];return '<div>'+k+' <strong>'+rate(n)+'</strong><br><small>'+(n.doubled||0)+' / '+n.matched+' (제외 '+(n.eligible-n.matched)+')</small></div>';}).join('')+'</div>').join('')+
+        ['정성 검토','조건부 검토','보류'].map(k=>{const n=r.outcomes[y]?.[k];
+          if (!Number.isFinite(n?.eligible) || !Number.isFinite(n.matched)) return '<div>'+k+' · 미확인</div>';
+          return '<div>'+k+' <strong>'+rate(n)+'</strong><br><small>'+(n.doubled||0)+' / '+n.matched+' (제외 '+(n.eligible-n.matched)+')</small></div>';}).join('')+'</div>').join('')+
       '<small>전년 동기 매출 1천만 달러 이상, 직전 분기 성장률 확인, 비교 시점 이후 90일 경과 조건입니다. 회사별 반복 관측과 매출 항목 변경, 상장폐지에 따른 누락이 있어 수익률로 해석할 수 없습니다.</small>'+
-      '<p>5년 후 자료가 없는 건을 전부 미달 또는 전부 달성으로 가정하면 정성 검토군은 '+bounds(r.outcomes[5]['정성 검토'])+', 보류군은 '+bounds(r.outcomes[5]['보류'])+'입니다. 두 범위가 겹쳐 우위를 단정하기 어렵습니다.</p>'+
+      '<p>5년 후 자료가 없는 건을 전부 미달 또는 전부 달성으로 가정하면 정성 검토군은 '+bounds(r.outcomes[5]?.['정성 검토'])+', 보류군은 '+bounds(r.outcomes[5]?.['보류'])+'입니다. 두 범위가 겹쳐 우위를 단정하기 어렵습니다.</p>'+
       '<h4>예시 기업이 처음 정성 검토에 들어간 주</h4>'+
       ['NVDA','PLTR'].map(k=>{const x=r.examples.slice().reverse().find(v=>v.ticker===k&&v.status==='정성 검토');return x?row(x):'';}).join('')+
       '<p>주말 이후 첫 거래일의 수정 종가 대비 배수입니다. 괄호는 SPY 대비 차이입니다. 예시는 사후 선정해 적중 실적에서 제외합니다.</p>'+
       '<details><summary>두 기업의 보류·자료 부족 포함 전체 이력</summary>'+r.examples.map(row).join('')+'</details>'+
       '<details><summary>한국 · 가격 경로만 확인</summary><p>삼성전자와 SK하이닉스는 KOSPI 가격지수와 비교합니다. 배당 반영 방식이 다릅니다. 매년 1월 1일 이후 첫 거래일 기준이며 실제 선정 기록은 없습니다.</p>'+r.priceOnly.map(row).join('')+'</details>'+
-      '<details><summary>주간 최종 선정 기록 · '+log.length+'주</summary><p>주 시작일과 수집한 날짜 수입니다. 누락된 날은 미확인으로 남깁니다. 주당 최대 3곳만 기록합니다.</p>'+
-      log.map(([week,x])=>'<p>'+esc(week)+' · '+x.days.length+'/7일 · '+(x.picks.map(p=>esc(p.ticker)+' 최초 확인 '+esc(p.seen)).join(', ')||'관측일 선정 없음')+'</p>').join('')+'</details>'+
       '<details><summary>자료와 한계</summary><p>SEC 분기 자료 '+r.files.length+'개에서 보고일 이후 첫 일요일마다 당시 확인 가능한 동일 업종을 비교했습니다. 10-K에서 계산해야 하는 4분기와 이전 분기 공백, 해외 발행사, 거래소별 상장·폐지 이력은 불완전합니다. 한국 전 종목의 공시 재현은 아직 포함되지 않았습니다.</p>'+
       '<a href="https://www.sec.gov/dera/data/financial-statement-data-sets.html" target="_blank" rel="noopener noreferrer">SEC 원자료 ↗</a> · 가격은 Yahoo Finance, 2026년 12월 14일 이전 자료입니다.</details></details>';
   }
   function sectorBoard() {
-    if (!DATA.sectors?.length) return '';
+    if (!DATA.sectors?.length) return weeklyAuditPanel()+replayPanel();
     const list=DATA.sectors;
     if (sectorIndex<0 || sectorIndex>=list.length) sectorIndex=DATA.dailyReview?.index || 0;
     return '<section class="card sector-board"><div class="card-head"><h2>미래 산업과 병목</h2><small>기업 선별 → 재무 점검 → 가격 검토</small></div>'+
-      replayPanel()+
+      weeklyAuditPanel()+replayPanel()+
       (DATA.dailyReview?.sector?'<small>오늘 점검 · '+esc(DATA.dailyReview.sector)+' → 다음 · '+esc(list[(DATA.dailyReview.index+1)%list.length]?.name)+'</small>':'')+
       '<div class="seg wrap">'+list.map((s,i)=>'<button class="btn small" data-focus-sector="'+i+'" aria-pressed="'+(i===sectorIndex)+'">'+esc(s.name)+'</button>').join('')+
       '</div><div id="sector-content">'+sectorCandidates(list[sectorIndex])+'</div></section>';
@@ -3992,12 +4014,18 @@
     const feed=DATA.discoveries;
     if (!Array.isArray(feed)) return '<p>등록된 기업이 없습니다. 자동 심사는 아직 연결되지 않았습니다.</p>';
     const seen=new Set();
+    const review=DATA.dailyReview;
+    const missing=!review || review.paused || review.date!==today || !review.results?.length;
+    const empty=missing?'오늘 심사 자료를 기다리고 있습니다.':
+      review.results.some(x=>x.status==='수집 실패')?'수집 실패가 있어 오늘 심사가 불완전합니다.':
+      (review.queue?.length || review.conditional?.length)?'이번 주 최종 선정은 아직 없으며 검토 대기 기업이 있습니다.':
+      '현재까지 이번 주에 최종 선정된 기업이 없습니다.';
     return feed.filter(r=>r && r.status==='approved' && r.date>=w.start && r.date<=today &&
       r.ticker && r.reason && r.counter && /^https:\/\//.test(r.source))
       .sort((a,b)=>b.date.localeCompare(a.date)).filter(r=>!seen.has(r.ticker) && seen.add(r.ticker))
       .slice(0,3).map(r=>'<div><b>'+esc(r.sector)+' · '+esc(r.ticker)+'</b><p>'+esc(r.bottleneck)+' · '+esc(r.edge)+'</p>'+esc(r.reason)+'<p>반론 · '+esc(r.counter)+'</p><p>가격 검토 · '+esc(r.valuation)+'</p><p>재검토 조건 · '+esc(r.invalidate)+(r.recovery?'</p><p>변동 원인 · '+esc(r.cause)+'</p><p>회복 근거 · '+esc(r.recovery):'')+
       '</p><a href="'+esc(r.source)+'" target="_blank" rel="noopener noreferrer">근거 확인 ↗</a></div>').join('') ||
-      '<p>이번 주 최종 검토를 통과한 신규 기업이 없습니다.</p>';
+      '<p>'+empty+'</p>';
   }
   function weekHypotheses() {
     const today=kstToday(), w=weekRange(today);

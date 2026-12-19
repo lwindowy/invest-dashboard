@@ -23,11 +23,27 @@ class ReviewTest(unittest.TestCase):
         self.m = dict(cash=100,liquidity=2,dilution=0,margin=1)
 
     def test_korean_comparisons_keep_limit(self):
-        data={"alerts":[]}
-        with patch.object(dr,"metrics",return_value=self.m):
-            dr.run(data,{},self.u,self.day,lambda _: {},[],lambda i,day:dict(date=str(day),items=[{},{}]))
-            self.assertEqual(len(data["dailyReview"]["results"]),18)
-            dr.run({},data,self.u,self.day,lambda _: {},[],lambda *_: self.fail())
+        for count in (0, 1, 2):
+            with self.subTest(count=count), patch.object(dr, "metrics", return_value=self.m):
+                data = {"alerts": []}
+                dr.run(data, {}, self.u, self.day, lambda _: {}, [],
+                       lambda i, day: dict(date=str(day), items=[{}] * count))
+                rows = data["dailyReview"]["results"]
+                self.assertEqual([x["ticker"] for x in rows], [str(i) for i in range(1, 21-count)])
+                again = {}
+                dr.run(again, data, self.u, self.day, lambda _: {}, [], lambda *_: self.fail())
+                self.assertEqual(again["dailyReview"]["results"], rows)
+
+    def test_small_pool_and_exploration_order(self):
+        for size in (4, 24):
+            for extras in range(4):
+                pool = [str(i) for i in range(1, size+1)]
+                outside = pool[size-extras:]
+                group = dict(name="s", pool=pool, extra=dict.fromkeys(outside))
+                selected, _ = dr.rotate({}, str(self.day), [group], self.rows,
+                                        lambda i, day: dict(date=str(day), items=[{}, {}]))
+                self.assertEqual([x["t"] for x in selected],
+                                 pool[:min(18, size)-extras] + outside)
 
     def batch(self, previous, approvals):
         d = dict(alerts=[],generated_at="test")
