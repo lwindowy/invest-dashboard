@@ -36,6 +36,7 @@ import os
 import hidden
 import daily_review
 import kr_peers
+from refresh_check import load_dashboard, reuse_charts
 import sec
 import thesis
 
@@ -1041,6 +1042,8 @@ def build_events(ctx, prev, today):
 
 def build_heatmap(ctx):
     """업종·테마 ETF의 기간별 수익률(%)."""
+    if not ctx["yahoo"] and (ctx["prev"] or {}).get("heatmap"):
+        return {**ctx["prev"]["heatmap"], "stale": True}
     year_start = pd.Timestamp(ctx["today"].year, 1, 1)
     groups = []
     for g in ctx["config"]["heatmap"]["groups"]:
@@ -1104,6 +1107,8 @@ def industry_holdings(config, prev, today):
 
 def build_industry(ctx):
     """산업 묶음(설정 industry_groups): 종목·ETF별 기간 수익률과, 줄마다 종목 묶음의 단순 평균(ETF는 평균에서 뺌)."""
+    if not ctx["yahoo"] and (ctx["prev"] or {}).get("industry"):
+        return {**ctx["prev"]["industry"], "stale": True}
     cfg = industry_cfg(ctx["config"])
     names = {e["ticker"]: e["name"] for entries in ctx["config"]["watchlist"].values() for e in entries}   # 관심 종목 이름 먼저, 설정 names 로 덮음
     names.update((ctx["config"].get("industry_groups") or {}).get("names") or {})
@@ -1362,6 +1367,8 @@ def build_series(ctx, series):
                 warn(f"지표 {cfg['name']}", exc)
             old = (prev or {}).get("series", {}).get(sid)
             out_series[sid] = {**old, **meta, "stale": True, "chart": False} if old and old.get("value") is not None else {**meta, "value": None, "error": True}
+            if out_series[sid].get("next_release") and out_series[sid]["next_release"] < ctx["today"].isoformat():
+                out_series[sid].pop("next_release")
 
     return out_series, history
 
@@ -1376,12 +1383,7 @@ def main():
 
     config = json.loads((ROOT / "config/dashboard.json").read_text(encoding="utf-8"))
     manual = json.loads((ROOT / "config/manual.json").read_text(encoding="utf-8"))
-    prev = None
-    if args.prev and Path(args.prev).is_file():
-        try:
-            prev = json.loads(Path(args.prev).read_text(encoding="utf-8"))
-        except Exception as exc:
-            print(f"이전 결과를 읽지 못해 무시합니다: {exc}", file=sys.stderr)
+    prev = load_dashboard(Path(args.prev)) if args.prev else None
     prev_fin = None
     fin_path = Path(args.prev_financials) if args.prev_financials else Path(args.prev).with_name("financials.json") if args.prev else None
     if fin_path and fin_path.is_file():
@@ -1431,6 +1433,13 @@ def main():
 
     ctx["valuation"] = build_valuation(ctx)
     out_series, history = build_series(ctx, series)
+    if args.prev:
+        chart_path = Path(args.prev).with_name("history.json")
+        if chart_path.is_file():
+            try:
+                reuse_charts(out_series, history, json.loads(chart_path.read_text(encoding="utf-8")))
+            except (OSError, ValueError) as exc:
+                warn("이전 지표 차트", exc)
 
     watch, stocks = {}, {}
     old_stocks = (prev or {}).get("stocks", {})
@@ -1440,8 +1449,8 @@ def main():
         for entry in entries:
             try:
                 row = stock_row(entry, market, ctx)
-                watch[market].append(row)
                 stocks[entry["ticker"]] = stock_detail(entry, market, row, ctx, old_stocks.get(entry["ticker"]))
+                watch[market].append(row)
             except Exception as exc:
                 if entry["ticker"] in ctx["yahoo"]:
                     warn(f"종목 {entry['ticker']}", exc)
@@ -1465,7 +1474,7 @@ def main():
         curve = build_curve(ctx)
     except Exception as exc:
         warn("수익률 곡선", exc)
-        curve = (prev or {}).get("curve")
+        curve = {**prev["curve"], "stale": True} if (prev or {}).get("curve") else None
     ctx["fomc"] = fetch_fomc(ctx)
     try:
         fedwatch = build_fedwatch(ctx)
@@ -1564,8 +1573,8 @@ def main():
             data["sp500map"] = {"asof": smap.get("asof"), "count": len(smap.get("rows") or []), "missing": len(smap.get("missing") or [])}
     except Exception as exc:
         warn("S&P 500 지도", exc)
-        if prev_map:
-            (out.parent / "map.json").write_text(json.dumps(prev_map, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        if prev_map and prev_map.get("rows"):
+            (out.parent / "map.json").write_text(json.dumps({**prev_map, "stale": True}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     try:
         hidden.update(out.parent, today, warn, bool(args.prev))
     except Exception as exc:

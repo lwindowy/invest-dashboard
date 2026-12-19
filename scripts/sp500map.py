@@ -117,8 +117,11 @@ def build(prev, scr, today, warn):
     uni = universe(prev.get("universe"), today, warn)
     rows = uni.get("rows") or []
     if not rows:
-        return prev or None
+        return {**prev, "stale": True} if prev.get("rows") else None
     px = prices([r["t"] for r in rows])
+    if not px:
+        warn("S&P 500 지도", "이번 시세를 받지 못했습니다")
+        return {**prev, "stale": True} if prev.get("rows") else None
     shares = dict(prev.get("shares") or {})        # {티커: {"v": 주식 수, "src": 출처, "fetched": 날짜}}
     need = [r for r in rows if _old_enough((shares.get(r["t"]) or {}).get("fetched"), today)]
     if need:
@@ -148,6 +151,9 @@ def build(prev, scr, today, warn):
             missing.append(r["t"])
             continue
         out.append([r["t"], r["n"], r["s"], r["i"], round(sh["v"] * p["price"]), p["d1"], p["w1"], p["m1"], p["ytd"]])
+    if not out:
+        warn("S&P 500 지도", "시세와 주식 수를 연결하지 못했습니다")
+        return {**prev, "stale": True} if prev.get("rows") else None
     if missing:
         print(f"[참고] S&P 500 지도에서 빠진 종목 {len(missing)}개: {', '.join(missing[:20])}", file=sys.stderr)
     asof = max((p["asof"] for p in px.values()), default=None)

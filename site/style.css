@@ -50,6 +50,8 @@ h1, h2, p { margin: 0; }
 
 .notice { padding: 10px 14px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-ink); font-size: 13px; line-height: 1.5; }
 .notice + .notice { margin-top: 8px; }
+.notice summary { cursor:pointer; font-weight:600; }
+.notice p { margin-top:6px; overflow-wrap:anywhere; }
 
 #view { display: flex; flex-direction: column; gap: 20px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -98,6 +100,7 @@ details.rules b { color: var(--ink); font-weight: 500; }
 .curve { width: 100%; height: auto; display: block; }
 .curve .grid { stroke: var(--line); stroke-width: 1; }
 .curve .axis { fill: var(--sub); font-size: 12px; }
+@media(max-width:650px){ .yield-curve .axis { font-size:19px; } }
 .curve-now, .curve-month, .curve-year { fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .curve-now { stroke: var(--ink); stroke-width: 2.5; }
 .curve-month { stroke: var(--sub); stroke-width: 1.8; stroke-dasharray: 7 5; }

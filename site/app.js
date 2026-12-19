@@ -149,8 +149,9 @@
     curve: function (sec) {
       var c = DATA.curve;
       if (!c) return '<section class="card"><h2>' + esc(sec.label) + '</h2><p class="empty">데이터를 받지 못했습니다.</p></section>';
-      var W = 720, H = 260, L = 44, R = 16, T = 14, B = 30, n = c.labels.length;
-      var lines = [['now', '현재'], ['month', '1개월 전'], ['year', '1년 전']];
+      var narrow = window.innerWidth <= 650;
+      var W = 720, H = narrow ? 330 : 260, L = narrow ? 62 : 44, R = narrow ? 24 : 16, T = 14, B = narrow ? 40 : 30, n = c.labels.length;
+      var lines = [['now', c.stale ? '이전 값' : '현재'], ['month', '1개월 전'], ['year', '1년 전']];
       var all = [].concat(c.now.values, c.month.values, c.year.values).filter(function (v) { return v != null; });
       var lo = Math.floor(Math.min.apply(null, all) * 2) / 2, hi = Math.ceil(Math.max.apply(null, all) * 2) / 2;
       if (hi === lo) hi = lo + 0.5;
@@ -178,9 +179,9 @@
         return '<div class="ctr"><span>' + esc(l) + '</span>' + lines.map(function (ln) { return '<span>' + fmt(c[ln[0]].values[i], 2) + '%</span>'; }).join('') + '</div>';
       }).join('');
       return '<section class="card" aria-label="' + esc(sec.label) + '"><div class="card-head"><h2>' + esc(sec.label) + q('yield_curve') + '</h2><div class="legend">' + legend + '</div></div>' +
-        '<svg class="curve" role="img" aria-label="미국 국채 수익률 곡선. 아래 표에 같은 값이 있습니다." viewBox="0 0 ' + W + ' ' + H + '">' + grid + xs + paths + '</svg>' +
+        '<svg class="curve yield-curve" role="img" aria-label="미국 국채 수익률 곡선. 아래 표에 같은 값이 있습니다." viewBox="0 0 ' + W + ' ' + H + '">' + grid + xs + paths + '</svg>' +
         '<details class="rules"><summary>만기별 금리 표 보기</summary><div class="ctable">' + head + body + '</div></details>' +
-        '<p class="src">미국 국채 만기별 금리. 단기 금리가 장기 금리보다 높으면(역전) 경기 둔화 신호로 봅니다. 출처: ' + esc(c.source) + ' · ' + md(c.now.date) + ' 기준</p></section>';
+        '<p class="src">미국 국채 만기별 금리. 단기 금리가 장기 금리보다 높으면(역전) 경기 둔화 신호로 봅니다. 출처: ' + esc(c.source) + ' · ' + esc(c.now.date) + ' 기준' + (c.stale ? ' · 수집 실패로 이전 값' : '') + '</p></section>';
     },
     watchlist: function (sec) {
       var seg = [['us', '미국'], ['kr', '한국']].map(function (m) {
@@ -318,7 +319,7 @@
           ' · 가장 약한 층: <b>' + esc(ok[ok.length - 1].name.replace(/^\d+\.\s*/, '')) + '</b> ' + pc(ok[ok.length - 1].avg[key]) + '</p>';
       }
       var asof = ((g.rows[0] || {}).members || []).map(function (m) { return m.asof; }).filter(Boolean).sort().pop() || '';
-      return '<section class="card" aria-label="' + esc(sec.label) + '"><div class="card-head"><h2>' + esc(sec.label) + '</h2><div class="seg wrap">' + buttons + '</div></div>' + summary + rows +
+      return '<section class="card" aria-label="' + esc(sec.label) + '"><div class="card-head"><h2>' + esc(sec.label) + (DATA.industry.stale ? ' · 이전 값' : '') + '</h2><div class="seg wrap">' + buttons + '</div></div>' + summary + rows +
         '<p class="src">막대와 큰 숫자는 그 줄 종목들의 단순 평균 수익률(' + label + ')입니다. ETF는 참고용으로 따로 보여 주고 평균에는 넣지 않습니다. ★ = 관심 종목(누르면 종목 화면). 종목은 관심 종목을 먼저 넣고, 나머지는 줄마다 적힌 ETF의 상위 보유 종목 중 미국 상장 종목을 위에서부터 채웁니다(하루 한 번 갱신). 맞는 ETF가 없는 줄은 대시보드가 직접 골랐고 이유를 적었습니다. 상장한 지 짧은 종목은 그 기간 값이 없어 평균에서 빠집니다. 출처: ' + esc(DATA.industry.source) + (asof ? ' · ' + md(asof) + ' 기준' : '') + '</p></section>';
     },
     heatmap: function (sec) {
@@ -340,7 +341,7 @@
         return '<div class="heat-group"><h3>' + esc(g.name) + '</h3><div class="heat-grid">' + cells + '</div></div>';
       }).join('');
       var asof = hm.groups[0] && hm.groups[0].cells[0] ? hm.groups[0].cells[0].asof : '';
-      return '<section class="card" aria-label="' + esc(sec.label) + '"><div class="card-head"><h2>' + esc(sec.label) + q('heatmap') + '</h2><div class="seg wrap">' + buttons + '</div></div>' + body +
+      return '<section class="card" aria-label="' + esc(sec.label) + '"><div class="card-head"><h2>' + esc(sec.label) + q('heatmap') + (hm.stale ? ' · 이전 값' : '') + '</h2><div class="seg wrap">' + buttons + '</div></div>' + body +
         '<p class="src">업종·테마 ETF의 수익률입니다. 수익률이 높은 순으로 놓고, 많이 움직일수록 색이 진합니다. 출처: ' + esc(hm.source) + ' · ' + md(asof) + ' 기준</p></section>';
     },
     fedwatch: function (sec) {
@@ -1685,7 +1686,7 @@
     var c = SMAP_CAP[key], steps = [-c, -c * 2 / 3, -c / 3, 0, c / 3, c * 2 / 3, c];
     var legend = '<div class="sm-legend">' + steps.map(function (v) { return '<span style="background:' + smapColor(v, key) + '">' + (v > 0 ? '+' : '') + fmt(v, 0) + '%</span>'; }).join('') + '</div>';
     var up = SMAP.rows.filter(function (r) { return r[ix[key]] > 0; }).length, dn = SMAP.rows.filter(function (r) { return r[ix[key]] < 0; }).length;
-    return '<div class="card-head"><h2>S&amp;P 500 지도</h2><div class="seg wrap">' + buttons + '</div></div>' +
+    return '<div class="card-head"><h2>S&amp;P 500 지도' + (SMAP.stale ? ' · 이전 값' : '') + '</h2><div class="seg wrap">' + buttons + '</div></div>' +
       '<p class="lead">' + PERIODS.filter(function (p) { return p[0] === key; })[0][1] + ' 기준 오른 종목 <b class="' + dir(1) + '">' + up + '개</b> · 내린 종목 <b class="' + dir(-1) + '">' + dn + '개</b></p>' +
       '<div class="scroll-x"><div class="sm-map" style="width:' + W + 'px;height:' + H + 'px">' + html + '</div></div><div class="sm-tip" hidden></div>' + legend +
       '<p class="src">칸 넓이는 시가총액, 색은 등락률입니다(±' + c + '% 이상이면 가장 진함, 대시보드가 정한 값). 업종 → 세부 업종(GICS) → 종목 순으로 묶었습니다. 테두리 굵은 칸은 관심 종목이고 누르면 종목 화면, 나머지는 Yahoo가 열립니다. ' +
@@ -2751,7 +2752,7 @@
       (hit.length>scan.limit?'<button type="button" class="btn" data-scan-more>다음 '+Math.min(12,hit.length-scan.limit)+'개 보기</button>':'');
   }
   function scanSource(pool) {
-    return SMAP.asof+' 종가 · S&P 500 지도 '+pool.length+'개 · GICS 업종 · Yahoo Finance·SEC · 재무 일치 '+pool.filter(function (x){return x.r;}).length+'개'+(SCR?' ('+SCR.fetched+' 수집)':scrErr?' · 스크리너 로딩 실패':' · 재무 로딩 중');
+    return (SMAP.stale?'이전 값 · ':'')+SMAP.asof+' 종가 · S&P 500 지도 '+pool.length+'개 · GICS 업종 · Yahoo Finance·SEC · 재무 일치 '+pool.filter(function (x){return x.r;}).length+'개'+(SCR?' ('+SCR.fetched+' 수집)':scrErr?' · 스크리너 로딩 실패':' · 재무 로딩 중');
   }
   const filingNotes = {
     "VIVK": [
@@ -3938,7 +3939,7 @@
   function openChart(id) {
     chart.id = id; chart.range = null;
     var s = DATA.series[id];
-    $('chart-title').textContent = s.name;
+    $('chart-title').textContent = s.name + (s.stale ? ' · 이전 값' : '');
     $('chart-sub').textContent = '불러오는 중입니다…';
     $('chart-ranges').innerHTML = ''; $('chart-plot').innerHTML = ''; $('chart-table').innerHTML = ''; $('chart-src').textContent = '';
     $('chart-dialog').showModal();
@@ -4127,7 +4128,7 @@
     let html='';
     if (top) {
       const name=flowName(top), rule=flowRules[name];
-      html='<p><b>'+esc(name)+'</b> · 주간 평균 <b class="'+dir(top.avg.w1)+'">'+signed(top.avg.w1,1,'%')+'</b></p>'+
+      html='<p><b>'+esc(name)+'</b>'+(DATA.industry?.stale?' · 이전 값':'')+' · 주간 평균 <b class="'+dir(top.avg.w1)+'">'+signed(top.avg.w1,1,'%')+'</b></p>'+
         '<small>3종목 이상인 그룹 중 주가 변동 폭 최대 · '+top.avg.w1_n+'종목 기준</small>'+
         (rule?'<p>다음 확인 지표 · '+esc(rule[4])+'</p>':'');
     }
@@ -4207,10 +4208,12 @@
     var notes = [];
     var hours = (Date.now() - t.getTime()) / 36e5;
     if (hours > 3) notes.push('자동 갱신이 ' + Math.floor(hours) + '시간째 멈춰 있습니다. 아래 숫자는 마지막 갱신 시점의 값입니다.');
-    if (DATA.errors && DATA.errors.length) {
-      notes.push('일부 항목을 받지 못했습니다: ' + DATA.errors.map(function (e) { return e.where; }).join(', ') + '. 해당 항목은 이전 값이거나 비어 있습니다.');
-    }
-    $('notice').innerHTML = notes.map(function (n) { return '<p class="notice" role="status">' + esc(n) + '</p>'; }).join('');
+    var issues = (DATA.errors || []).map(function (e) { return e.where; }).filter(Boolean);
+    var stale = Object.values(DATA.series || {}).filter(function (s) { return s.stale; }).length;
+    var missing = Object.values(DATA.series || {}).filter(function (s) { return s.value == null; }).length;
+    $('notice').innerHTML = notes.map(function (n) { return '<p class="notice" role="status">' + esc(n) + '</p>'; }).join('') +
+      (issues.length ? '<details class="notice"><summary>수집 오류 '+issues.length+'건 · 지표 중 이전 값 '+stale+'개 · 값 없음 '+missing+'개</summary>'+
+        '<p>갱신하지 못한 항목은 마지막 기준일을 확인하세요.</p><p>'+esc([...new Set(issues)].join(' · '))+'</p></details>' : '');
     $('foot').innerHTML = esc(DATA.site.disclaimer) + '<br>출처: Yahoo Finance(주가·환율·지수·원자재·재무), FRED(금리·스프레드·경제지표), 연준(FOMC 일정), CFTC(선물 포지션), SEC(공시·내부자 매매·13F). 무료 데이터는 개인 용도로만 씁니다.';
   }
   function renderButtons() {
