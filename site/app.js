@@ -3907,7 +3907,20 @@
   });
 
   // ───────── 캘린더 탭 ─────────
-  var KINDS = ['실적', '경제지표', 'FOMC', '만기', '내 이벤트', '발사'];
+  var KINDS = ['실적', '경제지표', 'FOMC', '만기', '내 이벤트', '발사', ...Milestones.kinds];
+  SECTIONS.milestones = () => Milestones.panel(kstToday(),esc);
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-milestone]');
+    if (!button) return;
+    Milestones.open(button.dataset.milestone,fields=>{
+      if (fields && state.tab==='calendar') {
+        state.month=fields.date.slice(0,7);
+        state.kinds[fields.kind]=false;
+      }
+      renderView();
+      document.querySelector('.milestones')?.scrollIntoView({block:'nearest'});
+    });
+  });
   function kstToday() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   // 이번 주·다음 주 실적 발표 (월~일, 한국 날짜)
@@ -4079,8 +4092,9 @@
     catalysts[k]=k==='days'?Number(ev.target.value):ev.target.value;
     refreshCatalysts('[data-ct-field="'+k+'"]');
   });
+  let visibleEvents=[];
   function calendarMonth(ym) {
-    return (DATA.events_all || []).concat(CalendarData.launchRows(DATA.launches)).filter(e=>e.date.slice(0,7)===ym &&
+    return (DATA.events_all || []).concat(CalendarData.launchRows(DATA.launches),Milestones.events(Milestones.read())).filter(e=>e.date.slice(0,7)===ym &&
       !state.kinds[KINDS.includes(e.kind) ? e.kind : '내 이벤트'])
       .sort((a,b)=>(a.net || a.date).localeCompare(b.net || b.date));
   }
@@ -4088,7 +4102,16 @@
     const button=e.target.closest('[data-ical]');
     if (!button) return;
     const ym=button.dataset.ical;
-    const blob=new Blob([CalendarData.file(calendarMonth(ym))],{type:'text/calendar;charset=utf-8'});
+    if (launchState() !== displayedLaunches) {
+      renderView();
+      const box=document.querySelector('section[aria-label$="월 일정 목록"]');
+      box.insertAdjacentHTML('afterbegin','<p class="notice" role="status">시간이 지나 발사 목록이 바뀌었습니다. 일정을 확인한 뒤 다시 받아 주세요.</p>');
+      box.scrollIntoView({block:'nearest'});
+      return;
+    }
+    const include=$('include-local')?.checked===true;
+    if (!visibleEvents.some(e=>!e.personal || include)) return;
+    const blob=new Blob([CalendarData.file(visibleEvents,new Date(),include)],{type:'text/calendar;charset=utf-8'});
     const link=document.createElement('a');
     link.href=URL.createObjectURL(blob);
     link.download='invest-'+ym+'.ics';
@@ -4097,11 +4120,19 @@
     link.remove();
     setTimeout(()=>URL.revokeObjectURL(link.href),2000);
   });
+  document.addEventListener('change',event=>{
+    if (event.target.id==='include-local') {
+      const button=document.querySelector('[data-ical]');
+      if (button) button.disabled=!event.target.checked && visibleEvents.every(e=>e.personal);
+    }
+  });
   SECTIONS.calendar = function () {
     var today = kstToday();
     var ym = state.month || today.slice(0, 7), y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
     var inMonth = calendarMonth(ym);
-    const download = inMonth.length ? '<button type="button" class="btn small" data-ical="'+esc(ym)+'">선택한 일정 받기 (.ics)</button>' : '';
+    visibleEvents=inMonth;
+    const include=inMonth.some(e=>e.personal) ? '<label class="milestone-export"><input type="checkbox" id="include-local">직접 등록한 일정도 파일에 포함합니다. 이름·종류·날짜·상태와 출처 도메인이 저장됩니다.</label>' : '';
+    const download = inMonth.length ? '<button type="button" class="btn small" data-ical="'+esc(ym)+'"'+(inMonth.every(e=>e.personal)?' disabled':'')+'>선택한 일정 받기 (.ics)</button>' : '';
     var byDay = {};
     inMonth.forEach(function (e) { (byDay[e.date] = byDay[e.date] || []).push(e); });
     function shift(step) { var d = new Date(y, m - 1 + step, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
@@ -4121,10 +4152,11 @@
     var grid = '<div class="cal" aria-hidden="true"><div class="dow">' + '일월화수목금토'.split('').map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div><div class="days">' + cells + '</div></div>';
     var list = inMonth.length ? inMonth.map(function (e) {
       return '<div class="event' + (e.date < today ? ' past' : '') + '"><div class="date' + (e.date === today ? ' today' : '') + '"><b>' + md(e.date) + '</b><span>' + weekday(e.date) + '</span></div>' +
-        '<div class="what"><b>' + esc(e.title) + (e.timing ? ' <small>' + esc(e.timing) + '</small>' : '') + '</b><span>' + esc(e.kind) + (e.local ? ' · ' + esc(e.local) : '') + ' · ' + esc(e.source || '') + (e.stale?' · 이전 자료':'') + '</span></div></div>';
+        '<div class="what"><b>' + esc(e.title) + (e.timing ? ' <small>' + esc(e.timing) + '</small>' : '') + '</b><span>' + esc(e.kind) + (e.local ? ' · ' + esc(e.local) : '') + ' · ' + esc(e.source || '') + (e.stale?' · 이전 자료':'') + '</span></div>'+
+        (e.personal?'<button type="button" class="btn small" data-milestone="'+esc(e.id)+'">수정</button>':'')+'</div>';
     }).join('') : '<p class="empty">이 달에 잡힌 일정이 없습니다. 실적일과 경제지표 발표일은 다음 한 건씩만 미리 알 수 있어, 먼 달은 FOMC와 만기일만 보입니다.</p>';
     return '<section class="card" id="catalysts">'+catalystPanel()+'</section>' + earnWeeks(today) + '<section class="card" aria-label="캘린더"><div class="card-head"><h2>' + y + '년 ' + m + '월</h2>' + nav + '</div>' + filters + grid + '</section>' +
-      '<section class="card" aria-label="' + m + '월 일정 목록"><div class="card-head"><h2>' + m + '월 일정 ' + inMonth.length + '건</h2>' + download + '</div>' +
+      SECTIONS.milestones()+'<section class="card" aria-label="' + m + '월 일정 목록"><div class="card-head"><h2>' + m + '월 일정 ' + inMonth.length + '건</h2>' + download + '</div>' + include +
       (download ? '<p class="src">이번 달 필터에 남은 일정을 종일 일정으로 저장합니다. 변경 사항은 자동으로 반영되지 않습니다.</p>' : '') + list +
       '<p class="src">실적 발표와 발사는 한국 시간, 미국 경제지표와 FOMC는 미국 날짜 기준입니다(FOMC 결과는 한국 시간으로 다음 날 새벽). 실적일과 발사 예정 시각은 바뀔 수 있습니다. ' +
       '직접 적는 일정은 config/manual.json 의 events 에 넣습니다. 출처: Yahoo Finance, FRED, 연준' + (DATA.fomc && DATA.fomc.fetched ? ' (FOMC ' + md(DATA.fomc.fetched) + ' 확인)' : '') + '</p></section>';
@@ -4401,7 +4433,16 @@
         '<strong>'+lesson[0]+'</strong><p>'+lesson[1]+'</p><p class="week-task">'+lesson[2]+'</p>'+
         '<button type="button" class="btn small" data-business="'+lesson[3]+'">'+lesson[3]+' 사례로 확인하기 →</button>','week-study'))+'</div>';
   }
+  // 발사 시각이나 보존 기한이 지나면 같은 배포본에서도 목록이 달라진다.
+  let displayedLaunches;
+  function launchState() {
+    const info=DATA.launches;
+    if (!info || !['calendar','industry'].includes(state.tab)) return null;
+    const age=Date.now()-Date.parse(info.checked);
+    return age>=0 && age<86400000 ? CalendarData.launchRows(info).length : null;
+  }
   function renderView() {
+    displayedLaunches=launchState();
     var tab = DATA.tabs.filter(function (t) { return t.id === state.tab; })[0] || DATA.tabs[0];
     state.tab = tab.id;
     if (renderView.last !== state.tab + '/' + state.stock) { renderView.last = state.tab + '/' + state.stock; window.scrollTo(0, 0); }
@@ -4597,7 +4638,7 @@
         if (DATA && timestamp < Date.parse((pendingData || DATA).generated_at)) return;
         refreshFailed = false;
         if (DATA && timestamp === Date.parse(DATA.generated_at)) {
-          if (displayedDay !== kstToday() && !viewingDetails()) render();
+          if ((displayedDay !== kstToday() || displayedLaunches !== launchState()) && !viewingDetails()) render();
           else renderChrome();
           return;
         }

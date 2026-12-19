@@ -1030,3 +1030,17 @@ button.cchip { cursor:pointer; background:var(--bg); }
 .rocket-dates span { margin-top:auto; }
 .rocket-dates summary { cursor:pointer; }
 .chip.k5 { background:var(--good-bg); color:var(--good-ink); }
+
+/* 원문을 보고 직접 등록한 일정 */
+.milestones ul { list-style:none; padding:0; margin:0; }
+.milestones li { display:flex; align-items:center; justify-content:space-between; gap:12px; border-top:1px solid var(--line); padding:10px 0; }
+.milestones li div { display:grid; gap:3px; min-width:0; }
+.milestones a, .milestones small, .milestone-export { font-size:13px; line-height:1.6; }
+.milestones small, .milestone-export { color:var(--sub); }
+.milestones li div, .event .what, .milestone-form { overflow-wrap:anywhere; }
+.milestones .btn, .event .btn { flex:none; }
+.milestones summary { font-size:14px; cursor:pointer; padding:6px 0; }
+.milestone-form .hyp-form { display:grid; gap:12px; }
+.milestone-form [role=alert]:not(:empty) { background:var(--warn-bg); color:var(--warn-ink); padding:8px; }
+.milestone-export { display:flex; gap:7px; align-items:baseline; }
+.chip.k6, .chip.k7, .chip.k8 { background:var(--warn-bg); color:var(--warn-ink); }

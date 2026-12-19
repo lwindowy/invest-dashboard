@@ -31,13 +31,14 @@ const CalendarData = (() => {
     }
     return result;
   }
-  function file(events, now=new Date()) {
+  function file(events, now=new Date(), includePersonal=false) {
     const stamp=now.toISOString().slice(0,19).replace(/[-:]/g,'')+'Z';
     const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//invest-dashboard//Calendar//KO','CALSCALE:GREGORIAN'];
     const seen=new Set();
     for (const e of events) {
-      if (!validDate(e.date) || !e.title) continue;
-      const key=[e.date,e.kind,e.ticker && e.kind==='실적'?e.ticker:e.id||e.title].map(encodeURIComponent).join('/');
+      if (!validDate(e.date) || !e.title || (e.personal && includePersonal!==true)) continue;
+      const key=e.personal ? 'personal/'+encodeURIComponent(e.id) :
+        [e.date,e.kind,e.ticker && e.kind==='실적'?e.ticker:e.id||e.title].map(encodeURIComponent).join('/');
       if (seen.has(key)) continue;
       seen.add(key);
       const next=new Date(Date.parse(e.date)+86400000).toISOString().slice(0,10);
@@ -45,7 +46,8 @@ const CalendarData = (() => {
         .filter(Boolean).join(' · ');
       lines.push('BEGIN:VEVENT','UID:'+key+'@invest-dashboard','DTSTAMP:'+stamp,
         'DTSTART;VALUE=DATE:'+e.date.replace(/-/g,''),'DTEND;VALUE=DATE:'+next.replace(/-/g,''),
-        'SUMMARY:'+escape(e.title),'DESCRIPTION:'+escape(note),'TRANSP:TRANSPARENT','END:VEVENT');
+        'SUMMARY:'+escape(e.title),'DESCRIPTION:'+escape(note),
+        ...(e.personal && e.status==='잠정'?['STATUS:TENTATIVE']:[]),'TRANSP:TRANSPARENT','END:VEVENT');
     }
     lines.push('END:VCALENDAR');
     return lines.map(fold).join('\r\n')+'\r\n';
@@ -56,6 +58,6 @@ const CalendarData = (() => {
     if (!(age>=0 && age<86400000)) return [];
     return info.rows.filter(r=>Date.parse(r.net)>now).map(r=>({...r,stale:!!info.stale}));
   }
-  return {release,file,launchRows};
+  return {release,file,launchRows,validDate};
 })();
 if (typeof module!=='undefined') module.exports=CalendarData;
