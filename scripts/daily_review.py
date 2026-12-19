@@ -129,7 +129,7 @@ def decide(r, m, industry):
     return "조건부 검토", " · ".join(weak or [lane(r) or "실적 변동"])+" · 원인과 회복 근거 필요"
 
 
-def run(data, previous, universe, today, get=read, reviews=None):
+def run(data, previous, universe, today, get=read, reviews=None, compare=None):
     day = today.isoformat()
     sectors = data["sectors"] = sector_catalog()
     prior = (previous or {}).get("dailyReview", {})
@@ -153,6 +153,14 @@ def run(data, previous, universe, today, get=read, reviews=None):
             firm["acc"] = by_symbol.get(firm["t"])
     done = state["done"] = {k:v for k,v in prior.get("done", {}).items() if k in candidates}
     selected, history = rotate(state,day,sectors,candidates.values())
+    if compare and not state["results"] and state.get("korea",{}).get("date")!=day:
+        state["korea"]=compare(state["index"],today)
+    korea=state.get("korea",{})
+    if korea.get("date")==day:
+        # Keep exploratory slots at the end when the US batch is full.
+        count=min(len(korea["items"]),2)
+        if len(selected)>DAY_LIMIT-count:
+            selected=selected[:DAY_LIMIT-count-3]+selected[-3:]
     for group in sectors:
         group["available"] = sum(t in by_symbol for t in group["pool"])
     if state["results"]:
@@ -182,6 +190,8 @@ def run(data, previous, universe, today, get=read, reviews=None):
     state["remaining"] = sum(t in by_symbol and t not in history for t in sectors[state["index"]]["pool"])
     previous_day = state.setdefault("bySector", {}).get(state["sector"], {})
     state["bySector"][state["sector"]] = dict(previous_day if previous_day.get("date")==day else {}, date=day, results=state["results"])
+    if korea.get("date")==day:
+        state["bySector"][state["sector"]]["korea"]=korea
     state["queue"] = [dict(ticker=r["t"],acc=k) for k,r in candidates.items() if done.get(k)=="정성 검토"]
     state["conditional"] = [dict(ticker=r["t"],acc=k) for k,r in candidates.items()
                             if done.get(k)=="조건부 검토"]

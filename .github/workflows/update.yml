@@ -131,6 +131,9 @@ jobs:
         timeout-minutes: 3
         run: python scripts/suppliers.py
 
+      - name: 주간 최종 선정 기록과 과거 심사 비교
+        run: python scripts/weekly_audit.py
+
       - name: 산업 연구 입력과 최근 7일 분석 기록
         continue-on-error: true
         run: python scripts/research_digest.py
