@@ -13,12 +13,19 @@
   function route() {
     var h = (location.hash || '#home').slice(1).split('/');
     state.tab = h[0] || 'home';
-    state.stock = h[1] ? decodeURIComponent(h[1]) : null;
+    try { state.stock = h[1] ? decodeURIComponent(h[1]) : null; }
+    catch { state.stock = null; }
+    if (state.tab !== 'stocks') state.edit = false;
   }
   route();
   // 종목 숨기기·순서·즐겨찾기는 브라우저에만 저장한다
   var prefs = { order: [], hidden: [], fav: [] };
-  try { prefs = Object.assign(prefs, JSON.parse(store.get('stockPrefs', '{}'))); } catch (e) {}
+  try {
+    const saved = JSON.parse(store.get('stockPrefs', '{}'));
+    for (const key of Object.keys(prefs)) {
+      if (Array.isArray(saved?.[key])) prefs[key] = saved[key].filter(t => typeof t === 'string');
+    }
+  } catch (e) {}
   function savePrefs() { store.set('stockPrefs', JSON.stringify(prefs)); }
   function has(list, t) { return list.indexOf(t) >= 0; }
   function toggle(list, t) { var i = list.indexOf(t); if (i >= 0) list.splice(i, 1); else list.push(t); }
@@ -962,22 +969,27 @@
     return chips + tools + legend + baseNote + '<div class="mc-wrap"><svg class="curve mc" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(met[1]) + ' 종목 비교 ' + st.years + '년">' + grid + ticks + paths +
       '<line class="mc-cross" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '" style="display:none"></line></svg><div class="mc-tip" hidden></div></div>' + clipNote + table;
   }
+  let multiRequest = 0;
   function loadMulti() {
     var holder = $('multi');
     if (!holder) return;
-    var cur = holder.dataset.t, st = mcState(), picked = mcPick(cur, st);
+    var cur = holder.dataset.t, st = mcState(), picked = mcPick(cur, st), snapshot = DATA;
+    const request = ++multiRequest;
     if (!picked) { holder.innerHTML = '<p class="empty">SEC 재무가 있는 미국 종목만 비교할 수 있습니다.</p>'; return; }
     mcSave(st);
     Promise.all(picked.map(function (t) {
       var key = t + DATA.generated_at;
       if (AIF[key]) return AIF[key];
       return fetch(aiUrl(t) + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (j) { if (j.ticker!==t) throw Error('종목 불일치'); AIF[key] = j; return j; });
+        .then(function (j) { if (j.ticker!==t) throw Error('종목 불일치'); if (DATA === snapshot) AIF[key] = j; return j; });
     })).then(function (js) {
+      if (request !== multiRequest || !holder.isConnected || DATA !== snapshot) return;
       var files = {};
       picked.forEach(function (t, i) { files[t] = js[i]; });
-      if ($('multi') && $('multi').dataset.t === cur) $('multi').innerHTML = mcBody(cur, picked, st, files);
-    }).catch(function (err) { holder.innerHTML = '<p class="empty">데이터를 불러오지 못했습니다 (' + esc(err.message) + ').</p>'; });
+      holder.innerHTML = mcBody(cur, picked, st, files);
+    }).catch(function (err) {
+      if (request === multiRequest && holder.isConnected) holder.innerHTML = '<p class="empty">데이터를 불러오지 못했습니다 (' + esc(err.message) + ').</p>';
+    });
   }
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-mc-t],[data-mc-y]');
@@ -1549,7 +1561,7 @@
   }
   SECTIONS.stocks = function () {
     if (state.stock) {
-      var s = DATA.stocks && DATA.stocks[state.stock];
+      var s = Object.hasOwn(DATA.stocks, state.stock) && DATA.stocks[state.stock];
       return s ? stockDetail(s) : '<section class="card"><a class="back" href="#stocks">← 종목 목록</a><h2>' + esc(state.stock) + ' 데이터가 없습니다</h2><p class="empty">관심 종목에 없거나 수집에 실패했습니다.</p></section>';
     }
     return stockList();
@@ -1725,15 +1737,40 @@
       '시가총액은 발행 주식 수(Yahoo 시가총액 또는 SEC 공시, 7일에 한 번 갱신) × 최근 종가이고, 주식 종류가 여러 개인 회사는 하나만 넣었습니다. 종목·업종: ' + esc((SMAP.universe || {}).source || '') + ' · 가격: Yahoo Finance · ' + md(SMAP.asof) + ' 종가 기준' +
       (narrow ? '. 휴대폰에서는 옆으로 밀어서 봅니다.' : '') + '</p>';
   }
+  // 탭을 옮기는 동안 끝난 요청도 같은 갱신 시점의 자료일 때만 보관한다.
+  async function loadRows(name, accept, fail, done) {
+    const snapshot = DATA;
+    try {
+      const response = await fetch('data/' + name + '.json?t=' + Date.now(), {cache:'no-store'});
+      if (!response.ok) throw Error('HTTP ' + response.status);
+      const data = await response.json();
+      if (DATA !== snapshot) return;
+      if (!Array.isArray(data?.rows) || !data.rows.length) throw Error('표 자료 없음');
+      accept(data);
+    } catch (error) {
+      if (DATA === snapshot) fail(error);
+    } finally {
+      if (DATA === snapshot) done();
+    }
+  }
   function loadMap() {
     if ((!$('smap') && !(scan.active && $('scan-panel'))) || smapLoading) return;
     if (SMAP) { if ($('smap')) $('smap').innerHTML = smapBody(); return; }
     smapLoading = true;
-    fetch('data/map.json?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) { SMAP = j; smapErr=null; drawScan(); if ($('smap')) $('smap').innerHTML = smapBody(); })
-      .catch(function (e) { smapErr = e.message; drawScan(); if ($('smap')) $('smap').innerHTML = '<h2>S&amp;P 500 지도</h2><p class="empty">지도를 불러오지 못했습니다 (' + esc(e.message) + ').</p>'; })
-      .then(function () { smapLoading = false; });
+    loadRows('map', data => {
+      const f = data.fields;
+      if (!Array.isArray(f) || !['t','n','s','i','cap','d1','w1','m1','ytd'].every(k => f.includes(k)) ||
+          !data.rows.every(r => Array.isArray(r) && r.length === f.length && Number.isFinite(r[f.indexOf('cap')]) && r[f.indexOf('cap')] > 0)) {
+        throw Error('지도 형식 확인 필요');
+      }
+      SMAP = data;
+      smapErr = null;
+      if ($('smap')) $('smap').innerHTML = smapBody();
+    }, error => {
+      SMAP = null;
+      smapErr = error.message;
+      if ($('smap')) $('smap').innerHTML = '<h2>S&amp;P 500 지도</h2><p class="empty">지도를 불러오지 못했습니다 (' + esc(smapErr) + ').</p>';
+    }, () => { smapLoading = false; drawScan(); });
   }
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-map-p]');
@@ -3017,14 +3054,11 @@
     if (discover.data || discover.loading) return;
     discover.loading=true;
     discover.error=false;
-    try {
-      const res=await fetch('data/hidden.json?t='+Date.now(), {cache:'no-store'});
-      if (!res.ok) throw Error();
-      const data=await res.json();
-      if (!data.rows?.length) throw Error();
+    return loadRows('hidden', data => {
+      if (!data.rows.every(row => typeof row?.t === 'string' && typeof row.name === 'string')) throw Error();
       discover.data=data;
-    } catch { discover.error=true; }
-    finally { discover.loading=false; if (discover.active) drawScan(); }
+    }, () => { discover.error=true; },
+    () => { discover.loading=false; if (discover.active) drawScan(); });
   }
   function signals(r) {
     const accel=r.tag!=='partial' && r.prior!=null && r.growth>=10 && Math.round(100*(r.growth-r.prior))>=500;
@@ -3763,11 +3797,19 @@
   function loadScr() {
     if ((!$('scr') && !$('opportunities')) || SCR || scrLoading) return;
     scrLoading = true;
-    fetch('data/screener.json?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) { SCR = j; scrErr = null; reviewDesk?.refreshPrice(); refreshOpportunities(); scanUpdate(); if ($('scan-source')) $('scan-source').textContent=scanSource(scanPool(SMAP,DATA,SCR)); if ($('scr')) $('scr').innerHTML = scrBody(); })
-      .catch(function (e) { scrErr = e.message; refreshOpportunities(); drawScan(); if ($('scr')) $('scr').outerHTML = SECTIONS.screener(); })
-      .then(function () { scrLoading = false; });
+    loadRows('screener', data => {
+      if (!data.rows.every(row => typeof row?.ticker === 'string')) throw Error('종목 코드 누락');
+      SCR = data; scrErr = null;
+      reviewDesk?.refreshPrice();
+      refreshOpportunities();
+      scanUpdate();
+      if (SMAP && $('scan-source')) $('scan-source').textContent=scanSource(scanPool(SMAP,DATA,SCR));
+      if ($('scr')) $('scr').innerHTML = scrBody();
+    }, error => {
+      SCR = null; scrErr = error.message;
+      refreshOpportunities(); drawScan();
+      if ($('scr')) $('scr').outerHTML = SECTIONS.screener();
+    }, () => { scrLoading = false; });
   }
   function scrBody() {
     var rows = SCR.rows || [], f = scrP.f.filter(function (x) { return sfMeta(x[0]); });
@@ -4083,9 +4125,13 @@
   var RANGES = [['3m', '3개월', 92], ['1y', '1년', 366], ['3y', '3년', 1096], ['all', '전체', 1e9]];
   function loadHistory() {
     if (HIST && histAt === DATA.generated_at) return Promise.resolve(HIST);
+    const snapshot = DATA;
     return fetch('data/history.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (h) { HIST = h; histAt = DATA.generated_at; return h; });
+      .then(function (h) {
+        if (snapshot === DATA) { HIST = h; histAt = DATA.generated_at; }
+        return h;
+      });
   }
   function fmtV(s, v) {
     var u = s.unit || '';
@@ -4102,7 +4148,11 @@
     $('chart-sub').textContent = '불러오는 중입니다…';
     $('chart-ranges').innerHTML = ''; $('chart-plot').innerHTML = ''; $('chart-table').innerHTML = ''; $('chart-src').textContent = '';
     $('chart-dialog').showModal();
-    loadHistory().then(drawChart).catch(function (err) { $('chart-sub').textContent = '차트 데이터를 불러오지 못했습니다 (' + err.message + ').'; });
+    const snapshot = DATA;
+    const active = () => snapshot === DATA && chart.id === id && $('chart-dialog').open;
+    loadHistory().then(() => { if (active()) drawChart(); }).catch(err => {
+      if (active()) $('chart-sub').textContent = '차트 데이터를 불러오지 못했습니다 (' + err.message + ').';
+    });
   }
   function drawChart() {
     var s = DATA.series[chart.id], h = HIST[chart.id];
@@ -4382,7 +4432,9 @@
     loadScr();
     updateHypothesisAgenda();
     loadMap();
+    if (discover.active && $('scan-panel')) loadDiscovery();
   }
+  let pendingData = null, refreshFailed = false, displayedDay = null;
   function renderChrome() {
     document.title = DATA.site.title;
     $('site-title').textContent = DATA.site.title;
@@ -4395,8 +4447,11 @@
     var issues = (DATA.errors || []).map(function (e) { return e.where; }).filter(Boolean);
     var stale = Object.values(DATA.series || {}).filter(function (s) { return s.stale; }).length;
     var missing = Object.values(DATA.series || {}).filter(function (s) { return s.value == null; }).length;
-    $('notice').innerHTML = notes.map(function (n) { return '<p class="notice" role="status">' + esc(n) + '</p>'; }).join('') +
-      (issues.length ? '<details class="notice"><summary>수집 오류 '+issues.length+'건 · 지표 중 이전 값 '+stale+'개 · 값 없음 '+missing+'개</summary>'+
+    const expanded = $('notice').querySelector('details[open]');
+    if (refreshFailed) notes.push('새 자료를 확인하지 못해 마지막으로 읽은 화면을 유지합니다. 10분 후 다시 확인합니다.');
+    $('notice').innerHTML = (pendingData ? '<p class="notice" role="status">새 자료가 도착했습니다. 화면을 바꾸거나 지금 적용하면 작성 중인 내용과 차트가 초기화됩니다. <button type="button" class="btn small" id="apply-update">지금 적용</button></p>' : '') +
+      notes.map(function (n) { return '<p class="notice" role="status">' + esc(n) + '</p>'; }).join('') +
+      (issues.length ? '<details class="notice"'+(expanded?' open':'')+'><summary>수집 오류 '+issues.length+'건 · 지표 중 이전 값 '+stale+'개 · 값 없음 '+missing+'개</summary>'+
         '<p>갱신하지 못한 항목은 마지막 기준일을 확인하세요.</p><p>'+esc([...new Set(issues)].join(' · '))+'</p></details>' : '');
     $('foot').innerHTML = esc(DATA.site.disclaimer) + '<br>출처: Yahoo Finance(주가·환율·지수·원자재·재무), FRED(금리·스프레드·경제지표), 연준(FOMC 일정), CFTC(선물 포지션), SEC(공시·내부자 매매·13F). 무료 데이터는 개인 용도로만 씁니다.';
   }
@@ -4405,7 +4460,7 @@
     $('btn-theme').textContent = dark ? '밝은 화면' : '어두운 화면';
     $('btn-color').textContent = us ? '색: 미국식 (상승 초록)' : '색: 한국식 (상승 빨강)';
   }
-  function render() { renderChrome(); renderTabs(); renderView(); }
+  function render() { renderChrome(); renderTabs(); renderView(); displayedDay = kstToday(); }
 
   // ───────── 동작 ─────────
   $('btn-theme').addEventListener('click', function () {
@@ -4422,7 +4477,14 @@
     if (!b || !DATA) return;
     location.hash = b.dataset.tab;
   });
-  window.addEventListener('hashchange', function () { route(); if (DATA) { renderTabs(); renderView(); } });
+  window.addEventListener('hashchange', function () {
+    route();
+    if (pendingData && !document.querySelector('dialog[open]')) applyDashboard(pendingData);
+    else if (DATA) { renderTabs(); renderView(); displayedDay = kstToday(); }
+  });
+  $('notice').addEventListener('click', event => {
+    if (event.target.id === 'apply-update' && pendingData) applyDashboard(pendingData);
+  });
   $('view').addEventListener('click', function (e) {
     if (!DATA) return;
     var b = e.target.closest('[data-market]');
@@ -4486,22 +4548,60 @@
     $('strength').innerHTML = strengthChart(DATA.stocks[state.stock]);   // 이 묶음만 다시 그린다
   });
 
+  function viewingDetails() {
+    return state.edit || !!document.querySelector('.tv-on, dialog[open], #review-desk[open]') ||
+      document.activeElement?.matches('input, textarea, select') ||
+      [...document.querySelectorAll('input[type="file"]')].some(input => input.files?.length) ||
+      [...document.querySelectorAll('[data-add] input, #kr-date, #journal-query')].some(input => input.value);
+  }
+  function applyDashboard(data) {
+    const previous = DATA;
+    pendingData = null;
+    DATA = data;
+    // 지도·스크리너·발굴 표를 다음 갱신 이후에도 이전 값으로 보여주지 않는다.
+    AIF = {};
+    SMAP = SCR = HIST = histAt = null;
+    smapLoading = scrLoading = false;
+    smapErr = scrErr = null;
+    Object.assign(discover, {data:null, loading:false, error:false});
+    try { render(); }
+    catch (err) {
+      DATA = previous;
+      if (!DATA) throw err;
+      console.error('새 자료 표시 실패', err);
+      refreshFailed = true;
+      render();
+    }
+  }
   function load() {
     return fetch('data/dashboard.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (d) {
-        var first = !DATA; DATA = d;
+        const timestamp = Date.parse(d?.generated_at);
+        if (!Number.isFinite(timestamp) || !d.site?.title || !d.tabs?.length || !d.series || !d.stocks ||
+            !Object.keys(d.series).length || !Object.keys(d.stocks).length ||
+            (d.errors != null && !Array.isArray(d.errors)) ||
+            !Array.isArray(d.watchlist?.us) || !Array.isArray(d.watchlist?.kr) ||
+            !d.tabs.every(tab => tab?.id && (!tab.sections || Array.isArray(tab.sections)))) throw Error('대시보드 형식 확인 필요');
+        if (DATA && timestamp < Date.parse((pendingData || DATA).generated_at)) return;
+        refreshFailed = false;
+        if (DATA && timestamp === Date.parse(DATA.generated_at)) {
+          if (displayedDay !== kstToday() && !viewingDetails()) render();
+          else renderChrome();
+          return;
+        }
         // 산업과 스크리너를 조합하는 화면은 별도 수집 설정 없이 추가한다.
-        if (!DATA.tabs.some(function (t) { return t.id === 'opportunities'; })) {
-          var pos = DATA.tabs.findIndex(function (t) { return t.id === 'screener'; });
-          DATA.tabs.splice(pos < 0 ? DATA.tabs.length : pos, 0, {
+        if (!d.tabs.some(function (t) { return t.id === 'opportunities'; })) {
+          var pos = d.tabs.findIndex(function (t) { return t.id === 'screener'; });
+          d.tabs.splice(pos < 0 ? d.tabs.length : pos, 0, {
             id: 'opportunities', label: '기회 발굴', sections: [{type: 'opportunities'}]
           });
         }
-        if (first || !(state.edit || document.querySelector('.tv-on'))) render(); else renderChrome();
+        if (DATA && viewingDetails()) { pendingData = d; renderChrome(); }
+        else applyDashboard(d);
       })
       .catch(function (err) {
-        if (DATA) return; // 이미 그린 화면은 그대로 둔다
+        if (DATA) { refreshFailed = true; renderChrome(); return; }
         $('updated').textContent = '데이터를 불러오지 못했습니다.';
         $('view').innerHTML = '<section class="card"><h2>데이터를 불러오지 못했습니다</h2><p class="empty">data/dashboard.json 을 읽을 수 없습니다 (' + esc(err.message) + '). 자동 갱신이 한 번 이상 성공했는지 GitHub Actions 기록을 확인하세요.</p></section>';
       });
