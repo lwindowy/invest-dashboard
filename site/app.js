@@ -413,6 +413,30 @@
         '<a href="#calendar">캘린더에서 보기 →</a></div>'+list+'</div>',
         '<a href="https://thespacedevs.com/llapi" target="_blank" rel="noopener noreferrer">The Space Devs · Launch Library 2 ↗</a> · 한국 시간으로 표시한 가장 이른 발사 예정 시점입니다. 다가오는 50건 중 30일 안에 시각이 나온 일정만 표시합니다. 연기·취소될 수 있습니다.');
     },
+    etfFlows: function (sec) {
+      const names={SMH:'반도체 · VanEck',SOXX:'반도체 · iShares',LIT:'리튬·배터리',ARKK:'혁신 기업'};
+      const rows=DATA.etfFlows?.rows || [];
+      const cards=Object.entries(names).map(([t,label])=>{
+        const row=rows.find(r=>r.ticker===t);
+        const head='<h3>'+t+' <small>'+label+'</small></h3>';
+        if (!row) return '<article>'+head+'<p class="empty">공시 확인 대기</p></article>';
+        const {start,end,net,sales,redemption,reinvestment,checked,filed,stale,original,url}=row;
+        const link=/^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/\d+\/\d{18}\/\d{10}-\d{2}-\d{6}-index\.htm$/.test(url) ?
+          '<a href="'+esc(url)+'" rel="noopener noreferrer" target="_blank">'+esc(filed)+(original?' 정정':'')+' 공시 ↗</a>':'';
+        const days=Math.floor((Date.parse(kstToday())-Date.parse(end))/86400000);
+        const value=net===0?'순설정 0달러':(net>0?'순설정 ':'순환매 ')+
+          (Math.abs(net)<10000?fmt(Math.abs(net),2)+' 달러':money(Math.abs(net),'USD'));
+        return '<article>'+head+'<small>'+esc(start)+' ~ '+esc(end)+' · '+days+'일 전 종료</small>'+
+          '<strong>'+value+'</strong><p>설정 '+money(sales,'USD')+' · 환매 '+money(redemption,'USD')+'</p>'+
+          (reinvestment?'<p>분배금 재투자 '+money(reinvestment,'USD')+'</p>':'')+
+          '<small>'+link+' · '+esc(checked)+' 확인'+(stale?' · 이전 자료':'')+'</small></article>';
+      }).join('');
+      const csv=rows.length?csvBtn('etf-flows',['ETF','시리즈','시작일','종료일','설정 USD','환매 USD','순설정 USD','분배금 재투자 USD','접수일','접수번호','정정 전 번호','조회일','이전 자료'],
+        rows.map(r=>[r.ticker,r.series,r.start,r.end,r.sales,r.redemption,r.net,r.reinvestment,r.filed,r.acc,r.original,r.checked,r.stale?'O':'']),'etf_flows'):'';
+      return box(sec.label,'<div class="card-head"><p class="hint">공시 기준 3개월 · 금액은 반올림합니다.</p>'+csv+'</div>'+
+        '<div class="etf-flows">'+cards+'</div>',
+        'SEC N-PORT · 설정액에서 환매액을 뺐습니다. 분배금 재투자는 제외합니다. 현물 설정·환매가 포함될 수 있어 실제 현금 이동이나 보유 종목의 매매액과는 다릅니다. 공시에는 시차가 있고 두 반도체 펀드의 종목은 겹칠 수 있습니다.');
+    },
     capex: function (sec) {
       var cx = DATA.capex;
       if (!cx || !cx.companies || !cx.companies.length) return '<section class="card"><h2>' + esc(sec.label) + '</h2><p class="empty">데이터를 받지 못했습니다.</p></section>';

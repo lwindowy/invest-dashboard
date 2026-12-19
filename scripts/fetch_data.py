@@ -28,6 +28,7 @@ import ai_export
 import briefing
 import earnings
 import launches
+import etf_flows
 import news_ai
 import profiles
 import financials
@@ -1587,6 +1588,7 @@ def main():
         "benchmark": bench,
         "events": events_week,
         "events_all": events_all,
+        "etfFlows": etf_flows.update(prev or {}, today, warn),
         "launches": launches.update(prev or {}, dt.datetime.now(KST), warn),
         "fomc": ctx["fomc"],
         "fedwatch": fedwatch,
