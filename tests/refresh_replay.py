@@ -1,4 +1,4 @@
-"""Run the collector twice on a Pages snapshot without calling feeds, notifying or deploying.
+"""Test same-day and next-week collector runs on a Pages snapshot without calling feeds, notifying or deploying.
 
 python tests/refresh_replay.py --data site/data
 """
@@ -52,12 +52,12 @@ def snapshot_config(temp, watchlist):
     (folder / "dashboard.json").write_text(json.dumps(config), encoding="utf-8")
 
 
-def replay(source, temp):
+def replay(source, temp, when=None):
     data = temp / "site/data"
     data.mkdir(parents=True)
     before = refresh_check.load_dashboard(source / "dashboard.json")
     snapshot_config(temp, before["watchlist"])
-    when = dt.datetime.fromisoformat(before["generated_at"])
+    when = when or dt.datetime.fromisoformat(before["generated_at"])
     shutil.copyfile(source / "dashboard.json", temp / "prev.json")
     for name in ("financials", "history", "screener", "map"):
         shutil.copyfile(source / (name + ".json"), temp / (name + ".json"))
@@ -130,9 +130,21 @@ def main():
     print("외부 요청 실패를 재현합니다. 수집 실패 표시는 의도한 결과입니다.", flush=True)
     with TemporaryDirectory() as directory:
         data, first = replay(args.data.resolve(), Path(directory) / "first")
-        _, second = replay(data, Path(directory) / "repeat")
+        again, second = replay(data, Path(directory) / "repeat")
         assert first["weeklyAudit"] == second["weeklyAudit"], "재실행 후 주간 기록 변경"
         print(f"같은 날 두 번 수집 통과 · 후처리 {len(STAGES)}단계 · FRED 거절 후 추가 요청 0회")
+        clock = dt.datetime.fromisoformat(second["generated_at"]).astimezone(fetch.KST)
+        monday = clock + dt.timedelta(days=7 - clock.weekday())
+        _, later = replay(again, Path(directory) / "monday", monday)
+        assert later["reviewDay"] == str(monday.date()) and later["dailyReview"].get("paused")
+        assert later["weeklyAudit"] == second["weeklyAudit"] and not later.get("discoveries")
+        for key in ("days", "outcomes"):
+            assert later["signalStudy"][key] == second["signalStudy"][key]
+        for key, old in second["series"].items():
+            if key.startswith("pe_") and old.get("value") is not None:
+                item = later["series"][key]
+                assert item["stale"] and item["asof"] == old["asof"] and item["value"] == old["value"], key
+        print("다음 월요일 장애 통과 · 주간 이력 보존 · 신규 승인 없음 · 이전 PER과 기준일 유지")
 
 
 if __name__ == "__main__":

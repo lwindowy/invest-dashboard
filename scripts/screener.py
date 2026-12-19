@@ -8,11 +8,11 @@ import datetime as dt
 import io
 import re
 import sys
-import time
 
 import pandas as pd
 import requests
 import yfinance as yf
+from yahoo_quotes import CompanyQuotes
 
 VERSION = 2
 LIST_URL = "https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies"
@@ -98,7 +98,8 @@ def cached_row(row, version, stocks):
     return result
 
 
-def build(config, prev, today, warn, stocks=None):
+def build(config, prev, today, warn, stocks=None, quotes=None):
+    quotes = quotes or CompanyQuotes()
     prev = prev if (prev or {}).get("v") in (1, VERSION) else {}
     uni = universe(prev, today, warn)
     watch = [e["ticker"] for e in config["watchlist"].get("us", [])]
@@ -125,7 +126,7 @@ def build(config, prev, today, warn, stocks=None):
             rows.append(old[t])
             continue
         try:
-            info = yf.Ticker(t).info or {}
+            info = quotes.info(t, delay=0.2)
             if (num(info.get("marketCap"), 0) or 0) <= 0 or info.get("currency") not in (None, "USD"):
                 raise ValueError("달러 기준 시가총액 없음")
             row = {"ticker": t, "name": info.get("shortName") or info.get("longName") or t,
@@ -148,7 +149,6 @@ def build(config, prev, today, warn, stocks=None):
             print(f"[참고] 스크리너 {t}: {exc}", file=sys.stderr)
             if t in old:
                 rows.append({**old[t], "stale": True})
-        time.sleep(0.2)
     if failed > len(todo) / 3:
         warn("스크리너", f"{len(todo)}개 중 {failed}개 실패")
     return {"v": VERSION, "fetched": today.isoformat(), "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),

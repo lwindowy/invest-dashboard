@@ -32,6 +32,8 @@ import etf_flows
 import news_ai
 import profiles
 import financials
+import forward_per
+from yahoo_quotes import CompanyQuotes
 import screener
 import sp500map
 import os
@@ -482,70 +484,81 @@ def nasdaq100_tickers():
 
 
 def build_valuation(ctx):
-    """종목 묶음의 포워드 PER = 시가총액 합 ÷ 예상 순이익 합. 하루 한 번 계산하고 매일 값을 쌓는다.
-
-    종목별 예상 순이익은 시가총액 ÷ 포워드 PER 로 구한다(적자 예상 종목은 음수로 합산).
-    """
-    today, old = ctx["today"].isoformat(), (ctx["prev"] or {}).get("valuation") or {}
-    if old.get("fetched") == today:
+    """Freeze each day's first usable multiple. Retry only failed baskets on the next run."""
+    today = str(ctx["today"])
+    old = (ctx["prev"] or {}).get("valuation") or {}
+    same_day = old.get("fetched") == today
+    if same_day and not old.get("retry"):
         return old
     history = {k: list(v) for k, v in (old.get("history") or {}).items()}
+    baskets, retry = {}, []
+    quotes = ctx.get("quotes") or CompanyQuotes()
     try:
-        members = {}
-        for b in ctx["config"]["valuation"]["baskets"]:
-            try:
-                members[b["id"]] = nasdaq100_tickers() if b.get("source") == "wikipedia_nasdaq100" else b["tickers"]
-            except Exception as exc:
-                warn(f"밸류에이션 {b['name']} 구성 종목", exc)
-                members[b["id"]] = (old.get("baskets") or {}).get(b["id"], {}).get("tickers") or []
         fx = float(ctx["yahoo"][ctx["config"]["fx_symbol"]]["Close"].iloc[-1])
-        infos = {}
-        for t in sorted({t for ts in members.values() for t in ts}):
+    except (KeyError, IndexError, TypeError, ValueError):
+        fx = None
+
+    infos, unavailable = {}, []
+    for spec in ctx["config"]["valuation"]["baskets"]:
+        key, name = spec["id"], spec["name"]
+        prior = old.get("baskets", {}).get(key, {})
+        if same_day and key not in old["retry"] and prior:
+            baskets[key] = prior
+            continue
+        members_date = today
+        try:
+            members = nasdaq100_tickers() if spec.get("source") == "wikipedia_nasdaq100" else spec["tickers"]
+        except Exception as exc:
+            warn(f"밸류에이션 {name} 구성 종목", exc)
+            members = prior.get("tickers") or []
+            members_date = prior.get("members_asof", old.get("fetched"))
+        tickers = forward_per.members(members, spec.get("share_classes", []))
+        for t in tickers:
+            if t in infos:
+                continue
             try:
-                info = yf.Ticker(t).info or {}
-                cap = info.get("marketCap")
-                if cap:
-                    infos[t] = (cap / fx if info.get("currency") == "KRW" else cap, info.get("forwardPE"))
+                infos[t] = quotes.info(t)
             except Exception as exc:
-                print(f"[참고] 밸류에이션 {t}: {exc}", file=sys.stderr)
-            time.sleep(0.15)
-        baskets = {}
-        for b in ctx["config"]["valuation"]["baskets"]:
-            tickers = members[b["id"]]
-            known = [infos[t] for t in tickers if t in infos]
-            used = [(cap, pe) for cap, pe in known if pe]
-            cap_all, cap_used = sum(c for c, _ in known), sum(c for c, _ in used)
-            earnings = sum(c / pe for c, pe in used)
-            coverage = cap_used / cap_all if cap_all else 0
-            value = cap_used / earnings if earnings > 0 and coverage >= 0.8 else None
-            baskets[b["id"]] = {"name": b["name"], "value": num(value, 2), "used": len(used), "total": len(tickers),
-                                "coverage_pct": num(coverage * 100, 0), "tickers": tickers}
-            if value is not None:
-                rows = [h for h in history.get(b["id"], []) if h[0] != today] + [[today, num(value, 2)]]
-                history[b["id"]] = rows[-2000:]
-            else:
-                warn(f"밸류에이션 {b['name']}", f"계산 불가 (반영 {len(used)}/{len(tickers)}개)")
-        return {"fetched": today, "baskets": baskets, "history": history, "source": "자체 계산 (Yahoo Finance)"}
-    except Exception as exc:
-        warn("밸류에이션", exc)
-        return old
+                infos[t] = None
+                unavailable.append(f"{t} ({exc})")
+        basket = forward_per.calculate(name, tickers, infos, fx)
+        basket["members_asof"] = members_date
+        if spec.get("share_classes") and (prior.get("issuer_basis_since") or basket["value"] is not None):
+            basket["issuer_basis_since"] = prior.get("issuer_basis_since") or today
+        baskets[key] = basket
+        if basket["value"] is None:
+            warn(f"밸류에이션 {name}", basket["reason"])
+            if not same_day:
+                retry.append(key)
+            continue
+        history[key] = (history.get(key, []) + [[today, basket["value"]]])[-2000:]
+    if unavailable:
+        warn(f"종목 요약 {len(unavailable)}곳 미확인", quotes.stopped or ", ".join(unavailable[:3]))
+    return dict(fetched=today, baskets=baskets, history=history, retry=retry, source="자체 계산 (Yahoo Finance)")
 
 
 def src_valuation(cfg, ctx):
     v = ctx["valuation"]
     b = v["baskets"][cfg["basket"]]
-    if b.get("value") is None:
-        raise ValueError("계산된 값이 없습니다")
+    if b.get("value") is None or v["fetched"] != str(ctx["today"]):
+        raise ValueError(b.get("reason") or "이번 계산값 없음")
     hist = pd.Series({pd.Timestamp(d): x for d, x in v["history"].get(cfg["basket"], [])}, dtype=float)
     prev = float(hist.iloc[-2]) if len(hist) > 1 else None
     notes = [f"{b['total']}개 중 {b['used']}개 반영"]
+    if b.get("members_asof") and b["members_asof"] != v["fetched"]:
+        notes.append(f'{b["members_asof"]} 구성 목록')
+    if b.get("issuer_basis_since"):
+        if b["issuer_basis_since"] == v["fetched"]:
+            prev = None  # no change figure across the old and new calculation methods
+        notes.append(f'{b["issuer_basis_since"]}부터 알파벳 1회 반영')
     base = ctx["manual"].get("values", {}).get(cfg.get("baseline") or "", {})
     if base.get("value"):
         gap = (b["value"] / base["value"] - 1) * 100
         notes.insert(0, f"5년 평균 {base['value']:g}배 대비 {signed(gap, 0, '%')}")
     return {"value": b["value"], "prev": num(prev), "diff": num(b["value"] - prev, 2) if prev is not None else None,
             "change_pct": None, "asof": v["fetched"], "spark": [num(x) for x in hist.tail(SPARK_DAYS)],
-            "source": v["source"], "note": " · ".join(notes), "_history": hist}
+            "source": v["source"], "note": " · ".join(notes), "_history": hist,
+            "basis_since": b.get("issuer_basis_since")}
 
 
 def src_cot(cfg, ctx):
@@ -739,13 +752,13 @@ def period_returns(close, fx):
     return out
 
 
-def fundamentals(ticker, old, today):
+def fundamentals(ticker, old, today, quotes=None):
     """재무 요약·실적·목표주가·공매도. 하루 한 번만 받는다(같은 날에는 이전 결과를 다시 쓴다)."""
     if old and old.get("fetched") == today.isoformat() and "debt_metrics" in old \
             and (old.get("earnings") or {}).get("v") == earnings.VERSION:
         return old
     tk = yf.Ticker(ticker)
-    info = tk.info or {}
+    info = (quotes or CompanyQuotes()).info(ticker, ticker=tk)
     if not info.get("marketCap"):
         raise ValueError("재무 요약을 받지 못했습니다")
     g = lambda k, d=4: num(info.get(k), d)
@@ -913,7 +926,7 @@ def stock_detail(entry, market, row, ctx, old):
     detail.pop("spark", None)
     old_fund = (old or {}).get("fund")
     try:
-        detail["fund"] = fundamentals(entry["ticker"], old_fund, ctx["today"])
+        detail["fund"] = fundamentals(entry["ticker"], old_fund, ctx["today"], ctx.get("quotes"))
     except Exception as exc:
         warn(f"재무 {entry['ticker']}", exc)
         detail["fund"] = {**old_fund, "stale": True} if old_fund else None
@@ -1455,6 +1468,8 @@ def build_series(ctx, series):
                 warn(f"지표 {cfg['name']}", exc)
             old = (prev or {}).get("series", {}).get(sid)
             out_series[sid] = {**old, **meta, "stale": True, "chart": False} if old and old.get("value") is not None else {**meta, "value": None, "error": True}
+            if cfg["source"] == "valuation":
+                out_series[sid]["error_note"] = str(exc)
             if out_series[sid].get("next_release") and out_series[sid]["next_release"] < ctx["today"].isoformat():
                 out_series[sid].pop("next_release")
 
@@ -1517,7 +1532,7 @@ def main():
 
     today = dt.datetime.now(KST).date()
     ctx = {"config": config, "manual": manual, "prev": prev, "today": today,
-           "yahoo": fetch_yahoo(sorted(symbols)), "fred": {}, "holdings": holdings}
+           "yahoo": fetch_yahoo(sorted(symbols)), "fred": {}, "holdings": holdings, "quotes": CompanyQuotes()}
     fetch_fred_batch(ctx, fred_ids)
 
     ctx["valuation"] = build_valuation(ctx)
@@ -1653,7 +1668,7 @@ def main():
     (out.parent / "financials.json").write_text(json.dumps(fin, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     scr = prev_scr
     try:
-        scr = screener.build(config, prev_scr, today, warn, data["stocks"])
+        scr = screener.build(config, prev_scr, today, warn, data["stocks"], ctx["quotes"])
         (out.parent / "screener.json").write_text(json.dumps(scr, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
         data["screener"] = {"fetched": scr.get("fetched"), "count": len(scr.get("rows") or [])}
     except Exception as exc:
@@ -1661,7 +1676,7 @@ def main():
         if prev_scr:
             (out.parent / "screener.json").write_text(json.dumps(prev_scr, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     try:   # S&P 500 지도: 스크리너가 받은 시가총액을 함께 쓴다
-        smap = sp500map.build(prev_map, scr, today, warn)
+        smap = sp500map.build(prev_map, scr, today, warn, ctx["quotes"])
         if smap:
             (out.parent / "map.json").write_text(json.dumps(smap, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
             data["sp500map"] = {"asof": smap.get("asof"), "count": len(smap.get("rows") or []), "missing": len(smap.get("missing") or [])}

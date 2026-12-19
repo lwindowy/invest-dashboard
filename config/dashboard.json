@@ -520,44 +520,44 @@
       "basket": "nasdaq100",
       "baseline": "nasdaq100_fwd_pe_5y_avg",
       "source": "valuation",
-      "decimals": 1,
+      "decimals": 2,
       "unit": "배",
       "change": "diff",
       "diff_unit": "배",
-      "diff_decimals": 1,
+      "diff_decimals": 2,
       "help": "forward_per"
     },
     "pe_bigtech": {
       "name": "대형 기술주 7개 포워드 PER",
       "basket": "bigtech",
       "source": "valuation",
-      "decimals": 1,
+      "decimals": 2,
       "unit": "배",
       "change": "diff",
       "diff_unit": "배",
-      "diff_decimals": 1,
+      "diff_decimals": 2,
       "help": "forward_per"
     },
     "pe_ai_infra": {
       "name": "AI 인프라 포워드 PER",
       "basket": "ai_infra",
       "source": "valuation",
-      "decimals": 1,
+      "decimals": 2,
       "unit": "배",
       "change": "diff",
       "diff_unit": "배",
-      "diff_decimals": 1,
+      "diff_decimals": 2,
       "help": "forward_per"
     },
     "pe_memory": {
       "name": "메모리 포워드 PER",
       "basket": "memory",
       "source": "valuation",
-      "decimals": 1,
+      "decimals": 2,
       "unit": "배",
       "change": "diff",
       "diff_unit": "배",
-      "diff_decimals": 1,
+      "diff_decimals": 2,
       "help": "forward_per"
     },
     "cot_es": {
@@ -827,7 +827,7 @@
             "pe_ai_infra",
             "pe_memory"
           ],
-          "note": "포워드 PER = 구성 종목의 시가총액 합 ÷ 예상 순이익 합. 하루 한 번 직접 계산하고, 값을 매일 쌓아 자체 추이를 만듭니다(계산을 시작한 날부터). 묶음의 구성 종목은 config/dashboard.json 의 valuation 에서 바꿉니다. 나스닥 100 구성 종목은 위키백과 목록에서 매일 읽습니다."
+          "note": "포워드 PER은 예상 이익을 확인한 기업의 시가총액 합을 예상 순이익 합으로 나눈 값입니다. 구성 기업의 시가총액과 통화가 모두 확인되고 적자 기업을 포함해 예상 순이익이 확인된 비중이 시가총액의 80% 이상이며 합산한 이익이 양수일 때 하루 한 번 기록합니다. 나스닥 100은 위키백과 구성 목록을 사용하며 알파벳 주식 두 종류가 있으면 GOOGL만 합산합니다."
         },
         {
           "type": "cards",
@@ -1221,7 +1221,8 @@
       {
         "id": "nasdaq100",
         "name": "나스닥 100",
-        "source": "wikipedia_nasdaq100"
+        "source": "wikipedia_nasdaq100",
+        "share_classes": [["GOOGL", "GOOG"]]
       },
       {
         "id": "bigtech",

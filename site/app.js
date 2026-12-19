@@ -125,7 +125,8 @@
       '<span class="name">' + esc(s.name) + '</span>' +
       '<span class="value">' + value(s) + '</span>' +
       '<span class="row"><span class="chg ' + c.d + '">' + c.text + '</span>' + sparkline(s.spark, c.d, 84, 26) + '</span>' +
-      (note ? '<span class="note">' + note + '</span>' : '') +
+      (note ? '<span class="note">' + (s.stale && s.error_note ? '이전 계산 · ' : '') + note + '</span>' : '') +
+      (s.stale && s.error_note ? '<span class="note">' + esc(s.error_note) + '</span>' : '') +
       (s.next_release ? '<span class="note">다음 발표 ' + md(s.next_release) + ' (' + weekday(s.next_release) + ')</span>' : '') +
       '<span class="src">' + stamp(s) + '</span>' + close;
   }
@@ -4310,6 +4311,10 @@
     var first = Y[0], last = Y[n - 1], diff = last - first;
     var moved = s.change === 'diff' ? signed(diff, s.diff_decimals || 0, s.diff_unit) : first ? signed((last / first - 1) * 100, 1, '%') : '기준값 0 · 등락률 미산출';
     $('chart-sub').innerHTML = '<b class="now">' + esc(fmtV(s, last)) + '</b> · ' + label(D[0], true) + ' 이후 <span class="' + dir(diff) + '">' + moved + '</span>';
+
+    if (s.basis_since && D[0] < s.basis_since && s.basis_since <= D[n - 1]) {
+      $('chart-sub').textContent = fmtV(s, last) + ' · ' + s.basis_since + '부터 알파벳을 한 번만 합산해 변경 전과 등락을 비교하지 않습니다.';
+    }
 
     var W=Math.min(720,Math.max(210,$('chart-plot').clientWidth)), H=W<450?220:300;
     var L=58, R=14, T=14, B=28;

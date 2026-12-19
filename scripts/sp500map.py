@@ -10,12 +10,12 @@
 import datetime as dt
 import io
 import sys
-import time
 
 import pandas as pd
 import requests
 import yfinance as yf
 import sec as edgar
+from yahoo_quotes import CompanyQuotes
 
 VERSION = 1
 LIST_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
@@ -110,7 +110,8 @@ def prices(tickers):
     return out
 
 
-def build(prev, scr, today, warn):
+def build(prev, scr, today, warn, quotes=None):
+    quotes = quotes or CompanyQuotes()
     prev = prev if (prev or {}).get("v") == VERSION else {}
     uni = universe(prev.get("universe"), today, warn)
     rows = uni.get("rows") or []
@@ -135,11 +136,10 @@ def build(prev, scr, today, warn):
             elif info_left > 0:
                 info_left -= 1
                 try:
-                    i = yf.Ticker(t).get_info()
+                    i = quotes.info(t, delay=0.4)
                     cap, p = i.get("marketCap"), i.get("regularMarketPrice") or i.get("currentPrice")
                     if cap and p:
                         shares[t] = {"v": cap / p, "src": "Yahoo 시가총액", "fetched": today.isoformat()}
-                    time.sleep(0.4)
                 except Exception as exc:
                     print(f"[참고] S&P 500 지도 {t} 시가총액: {exc}", file=sys.stderr)
     out, missing = [], []

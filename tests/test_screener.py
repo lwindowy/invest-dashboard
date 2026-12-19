@@ -58,7 +58,7 @@ class ScreenerTests(unittest.TestCase):
         self.assertEqual({r["ticker"]: r["r1y"] for r in rows}, {"OK":3.5,"REFRESH":4,"NEW":None,"OLD":None})
         self.assertIsNone(rows[0]["div_yield"])
 
-    @patch("screener.time.sleep")
+    @patch("yahoo_quotes.time.sleep")
     @patch("screener.price_stats", return_value={})
     @patch("screener.yf.Ticker")
     def test_missing_or_different_currency_is_not_zero(self, ticker, *_):

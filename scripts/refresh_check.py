@@ -79,6 +79,36 @@ def verify_stock_files(folder, data):
             raise ValueError(f"{ticker} 주가 또는 기준일 불일치")
 
 
+def verify_valuation(previous, current):
+    """Only newly added observations must carry the new capitalization checks."""
+    history = current["history"]
+    for key, rows in history.items():
+        last = ""
+        additions = []
+        prior = dict(previous.get("history", {}).get(key, []))
+        for day, value in rows:
+            if (day <= last or str(dt.date.fromisoformat(day)) != day or
+                    type(value) not in (int, float) or not math.isfinite(value) or value <= 0):
+                raise ValueError(f"{key} 포워드 PER 날짜 또는 값 확인 필요")
+            last = day
+            if day not in prior:
+                additions.append((day, value))
+        if not additions:
+            continue
+        b = current.get("baskets", {}).get(key, {})
+        total, used, pct = b.get("total"), b.get("used"), b.get("coverage_pct")
+        tickers = b.get("tickers", [])
+        if (additions != [(current.get("fetched"), b.get("value"))] or last != current.get("fetched") or
+                not total or total != b.get("known") or total != len(tickers) or total != len(set(tickers)) or
+                type(used) is not int or not 0 < used <= total or
+                type(pct) not in (int, float) or not 80 <= pct <= 100):
+            raise ValueError(f"{key} 새 포워드 PER의 날짜·시가총액·반영 비중 확인 필요")
+    for key, b in current.get("baskets", {}).items():
+        if "known" in b and b.get("value") is not None:
+            if history.get(key, [])[-1:] != [[current.get("fetched"), b["value"]]]:
+                raise ValueError(f"{key} 새 포워드 PER과 이력 불일치")
+
+
 def verify_history(before, after):
     """Check append-only weekly evidence and the daily rolling PER series."""
     for basket, points in before.get("valuation", {}).get("history", {}).items():
@@ -123,6 +153,7 @@ def verify_history(before, after):
 def verify_output(folder, previous):
     data = load_dashboard(folder / "dashboard.json")
     verify_history(previous, data)
+    verify_valuation(previous.get("valuation", {}), data["valuation"])
     history = json.loads((folder / "history.json").read_text(encoding="utf-8"))
     for key, item in data["series"].items():
         if item.get("chart") and not matching_chart(item, history.get(key)):
