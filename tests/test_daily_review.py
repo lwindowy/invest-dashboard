@@ -12,13 +12,14 @@ class ReviewTest(unittest.TestCase):
         self.rows = [dict(cik=i, acc=str(i), t=str(i), end="2026-09-30", tag=dr.SALES,
                           base=20e6, sales=30e6, growth=50 if i == 1 else 18,
                           prior=12, old=0, op=1e6) for i in range(1,25)]
+        self.rows[0]["acc"] = "0000000001-26-000001"
         self.u = dict(fetched=str(self.day), rows=self.rows, sic={r["t"]:"0001" for r in self.rows})
         groups = [dict(name=str(i), firms=[], pool=[str(j) for j in range(1,25)]) for i in range(10)]
         patched = patch.object(dr,"sector_catalog",return_value=groups)
         patched.start()
         self.addCleanup(patched.stop)
-        self.review = dict(sector="0",edge="advantage",bottleneck="constraint",ticker="1",acc="1",status="approved",date=str(self.day),
-                           source="https://www.sec.gov/Archives/edgar/data/1/doc.htm",
+        self.review = dict(sector="0",edge="advantage",bottleneck="constraint",ticker="1",acc=self.rows[0]["acc"],status="approved",date=str(self.day),
+                           source="https://www.sec.gov/Archives/edgar/data/1/000000000126000001/doc.htm",
                            reason="demand",counter="risk",valuation="test",invalidate="test")
         self.m = dict(cash=100,liquidity=2,dilution=0,margin=1)
 
@@ -103,6 +104,70 @@ class ReviewTest(unittest.TestCase):
         self.assertFalse(self.batch({},[reviewed])[1])
         self.m.update(dilution=0,liquidity=1.9)
         self.assertFalse(self.batch({},[reviewed])[1])
+
+    def test_same_day_retry_only_failed_rows_and_keep_enrichment(self):
+        calls = []
+        def get(url):
+            calls.append(url)
+            if len(calls) == 2:
+                raise TimeoutError()
+            return {}
+        initial = {"alerts": []}
+        repaired = {"alerts": []}
+        with patch.object(dr, "metrics", return_value=self.m):
+            dr.run(initial, {}, self.u, self.day, get, [])
+            rows = initial["dailyReview"]["results"]
+            self.assertEqual(rows[1]["status"], "수집 실패")
+            rows[1].update(annual={"filed":"2026-10-31"}, attempts=1)
+            dr.run(repaired, initial, self.u, self.day, get, [])
+            new = repaired["dailyReview"]["results"]
+            self.assertEqual([x["acc"] for x in new], [x["acc"] for x in rows])
+            self.assertEqual((len(calls), calls[-1]), (21, calls[1]))
+            self.assertEqual(new[1]["annual"], rows[1]["annual"])
+            self.assertEqual(new[1]["factsAttempts"], 2)
+            self.assertEqual(rows[1]["status"], "수집 실패")
+            self.assertNotEqual(new[1]["status"], "수집 실패")
+            dr.run({}, repaired, self.u, self.day, lambda *_: self.fail(), [])
+
+    def test_retry_limit_and_replaced_filing(self):
+        with patch.object(dr, "metrics", side_effect=TimeoutError()) as collect:
+            data, again = {}, {}
+            dr.run(data, {}, self.u, self.day, lambda _: {}, [])
+            self.rows[0]["acc"] = "0000000001-26-001002"
+            dr.run(again, data, self.u, self.day, lambda _: {}, [])
+            dr.run({}, again, self.u, self.day, lambda _: {}, [])
+            self.assertEqual(collect.call_count, 39)
+            self.assertEqual(again["dailyReview"]["results"][0]["acc"], self.review["acc"])
+
+    def test_reject_mismatched_source_bad_date_extra_fields_and_blank_text(self):
+        url = self.review["source"]
+        for change in [dict(source=url.replace("/1/", "/8/")), dict(source=url.replace("001/doc", "002/doc")),
+                       dict(source=url.replace("doc.htm","../other.htm")), dict(source="https://www.sec.gov/Archives/edgar/data/1/"),
+                       dict(source=url+"?extra"), dict(date="2026-12-1X"), dict(date="2026-12-12"),
+                       dict(counter="  "), dict(edge=[]), dict(sector="8"), dict(acc="unknown")]:
+            with self.subTest(change=change):
+                self.assertFalse(self.batch({}, [dict(self.review, **change)])[1])
+        result, notices = self.batch({}, [None, {"acc":[]}, dict(self.review, extra="test")])
+        self.assertEqual(len(notices), 1)
+        self.assertNotIn("extra", notices[0])
+        self.assertEqual(notices[0]["cik"], 1)
+        self.assertEqual(result["dailyReview"]["queue"], [])
+
+    def test_only_already_linked_annual_report_may_have_different_accession(self):
+        first, _ = self.batch({}, [])
+        url = self.review["source"].replace("001/doc", "009/doc")
+        annual = {"url":url, "filed":"2026-12-14"}
+        first["dailyReview"]["bySector"]["0"]["results"][0]["annual"] = annual
+        review = dict(self.review,source=url)
+        self.assertFalse(self.batch(first, [review])[1])
+        annual["filed"] = "2026-01-01"
+        self.assertEqual(len(self.batch(first, [review])[1]), 1)
+
+    def test_seen_approval_reserves_slot_if_feed_is_missing(self):
+        prior = dict(weeklyAudit={"2026-12-07": {"picks":[{"ticker":t} for t in "ABC"]}})
+        self.assertFalse(self.batch(prior, [self.review])[1])
+        prior["weeklyAudit"]["2026-12-07"]["picks"] = [{"ticker":"1"}]
+        self.assertFalse(self.batch(prior, [self.review])[1])
 
     def test_delivery(self):
         calls=[]

@@ -65,6 +65,9 @@ def verify_history(before, after):
             raise ValueError(f"{week} 관측일 누락")
         if not set(old.get("incomplete", [])) <= set(slot.get("days", [])) | set(slot.get("incomplete", [])):
             raise ValueError(f"{week} 미완료 기록 누락")
+        for date in old.get("days", []):
+            if date in old.get("batches", {}) and old["batches"][date] != slot.get("batches", {}).get(date):
+                raise ValueError(f"{date} 정상 심사 집계 변경")
         if any(p not in slot.get("picks", []) for p in old.get("picks", [])):
             raise ValueError(f"{week} 최초 승인 기록 변경")
     for week, slot in log.items():

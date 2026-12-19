@@ -18,9 +18,21 @@ def record(data, previous, day):
     days = set(prior.get("days", []))
     incomplete = set(prior.get("incomplete", []))
     picks = list(prior.get("picks", []))
+    batches = prior.get("batches", {}).copy()
     rows = review.get("results", [])
     connected = isinstance(data.get("discoveries"), list)
-    if connected and rows and all(r.get("status") and r["status"] != "수집 실패" for r in rows):
+    statuses = ("정성 검토", "조건부 검토", "보류", "자료 부족")
+    failed = sum(r.get("status") not in statuses for r in rows)
+    complete = connected and rows and not failed
+    # Store the first complete daily summary. An incomplete batch can improve on retry.
+    if date not in days and rows:
+        korea = review.get("korea") or {}
+        batches[date] = dict(sector=review.get("sector"), us=len(rows), failed=failed,
+                             kr=len(korea.get("items", [])) if korea.get("date") == date else None,
+                             review=sum(r.get("status") == "정성 검토" for r in rows),
+                             conditional=sum(r.get("status") == "조건부 검토" for r in rows),
+                             connected=connected)
+    if complete:
         days.add(date)
         incomplete.discard(date)
     elif date not in days:
@@ -33,11 +45,11 @@ def record(data, previous, day):
         if p.get("status") != "approved" or not week <= p["date"] <= date or p["ticker"] in seen:
             continue
         # Preserve the original public evidence, even if the review changes later.
-        fields = ("ticker", "acc", "sector", "source", "date", "reason", "counter",
+        fields = ("ticker", "acc", "cik", "sector", "source", "date", "reason", "counter",
                   "valuation", "invalidate", "edge", "bottleneck", "cause", "recovery")
         picks.append({"seen": date, **{k: p[k] for k in fields if k in p}})
         seen.add(p["ticker"])
-    log[week] = dict(days=sorted(days), incomplete=sorted(incomplete), picks=picks)
+    log[week] = dict(days=sorted(days), incomplete=sorted(incomplete), picks=picks, batches=batches)
 
 
 def observation_coverage(log, start, end):

@@ -3496,7 +3496,7 @@
   });
   function weeklyAuditPanel() {
     if (!DATA.weeklyAudit) return '';
-    const weeks=Object.keys(DATA.weeklyAudit).sort().reverse();
+    const weeks=Object.keys(DATA.weeklyAudit).filter(w=>Number.isFinite(Date.parse(w))).sort().reverse();
     function pick(p) {
       const fields=[['병목',p.bottleneck],['경쟁력 근거',p.edge],['선정 이유',p.reason],['반론',p.counter],['가격 검토',p.valuation],
         ['재검토 조건',p.invalidate],['변동 원인',p.cause],['회복 근거',p.recovery]];
@@ -3506,14 +3506,35 @@
         (p.date?'<small>검토일 '+esc(p.date)+'</small>':'')+
         fields.filter(([,v])=>v).map(([label,v])=>'<p><b>'+label+'</b> '+esc(v)+'</p>').join('')+link+'</details>';
     }
+    const today=kstToday(), records=[];
+    const body=weeks.map(week=>{
+      const {days=[],incomplete=[],picks=[],batches={}}=DATA.weeklyAudit[week];
+      const calendar=Array.from('월화수목금토일',(weekday,i)=>{
+        const day=new Date(Date.parse(week)+i*86400000).toISOString().slice(0,10);
+        const batch=batches[day];
+        const kind=days.includes(day)?'확인':incomplete.includes(day)?'불완전':day>today?'예정':day===today?'대기':'미확인';
+        const approved=picks.filter(p=>p.seen===day).map(p=>p.ticker);
+        records.push([week,day,kind,batch?.sector,batch?.us,batch?.failed,batch?.kr,batch?.review,batch?.conditional,
+          approved.length?approved.join(' '):kind==='확인'?'선정 없음':null]);
+        return '<li data-state="'+kind+'"><span>'+weekday+' '+day.slice(-2)+'</span><b>'+kind+'</b></li>';
+      }).join('');
+      const summary=Object.keys(batches).sort().map(day=>{
+        const b=batches[day];
+        return '<div><b>'+esc(md(day))+' · '+esc(b.sector)+'</b><span>미국 '+fmt(b.us)+'곳'+
+          (Number.isInteger(b.kr)?' · 국내 비교 '+fmt(b.kr)+'곳':'')+' · 정성 검토 '+fmt(b.review)+'곳 · 조건부 '+fmt(b.conditional)+'곳'+
+          (b.failed?' · 수집 실패 '+fmt(b.failed)+'곳':'')+(b.connected===false?' · 승인 목록 미연결':'')+'</span></div>';
+      }).join('');
+      const result=picks.length?picks.length+'곳 선정':days.length===7?'선정 없음':days.length?'관측일에 선정 없음':'심사 미완료';
+      return '<section class="week-audit"><div class="card-head"><h4>'+esc(week)+' 시작 · '+result+'</h4><small>관측 '+days.length+'/7일</small></div>'+
+        '<ul class="audit-days">'+calendar+'</ul>'+
+        (incomplete.length?'<small>심사 불완전 '+incomplete.map(esc).join(', ')+'</small>':'')+
+        (summary?'<div class="audit-batches">'+summary+'</div>':'')+picks.map(pick).join('')+'</section>';
+    }).join('');
+    const csv=records.length?csvBtn('weekly-audit',['주 시작일','심사일','관측','산업','미국 심사','미국 심사 미완료','국내 비교','정성 검토','조건부 검토','최초 확인 종목'],records,'weekly_audit'):'';
     return '<details class="audit187" id="weekly-audit"><summary>주간 최종 선정 기록 · '+weeks.length+'주</summary>'+
-      '<p>한국 시간 월요일부터 주당 최대 3곳을 기록합니다. 심사를 마치지 못한 날은 관측 일수에서 제외하고, 확인된 승인은 따로 보존합니다.</p>'+
-      (weeks.map(week=>{
-        const {days=[],incomplete=[],picks=[]}=DATA.weeklyAudit[week];
-        const result=picks.length?picks.length+'곳 선정':days.length===7?'선정 없음':days.length?'관측일에 선정 없음':'심사 미완료';
-        return '<h4>'+esc(week)+' 시작 · '+result+'</h4><small>관측 '+days.length+'/7일'+
-          (incomplete.length?' · 심사 불완전 '+incomplete.map(esc).join(', '):'')+'</small>'+picks.map(pick).join('');
-      }).join('') || '<p>아직 기록된 주가 없습니다.</p>')+'</details>';
+      '<div class="card-head"><p>한국 시간 월요일부터 최대 3곳입니다. 승인된 기업은 처음 확인한 날에 기록합니다.</p>'+csv+'</div>'+
+      '<small>확인은 그날 심사와 승인 목록을 모두 수집했다는 뜻입니다. 불완전하거나 미확인인 날은 미선정으로 세지 않습니다.</small>'+
+      (body||'<p>아직 기록된 주가 없습니다.</p>')+'</details>';
   }
   const usCoverage=typeof UsCoverage==='function'?UsCoverage({esc,fmt,csvBtn}):null;
   document.addEventListener('change',e=>{
@@ -4092,7 +4113,7 @@
     const review=DATA.dailyReview;
     const missing=!review || review.paused || review.date!==today || !review.results?.length;
     const empty=missing?'오늘 심사 자료를 기다리고 있습니다.':
-      review.results.some(x=>x.status==='수집 실패')?'수집 실패가 있어 오늘 심사가 불완전합니다.':
+      review.results.some(x=>!['보류','조건부 검토','정성 검토','자료 부족'].includes(x.status))?'수집 실패나 미확인 항목이 있어 오늘 심사가 불완전합니다.':
       (review.queue?.length || review.conditional?.length)?'이번 주 최종 선정은 아직 없으며 검토 대기 기업이 있습니다.':
       '현재까지 이번 주에 최종 선정된 기업이 없습니다.';
     return feed.filter(r=>r && r.status==='approved' && r.date>=w.start && r.date<=today &&

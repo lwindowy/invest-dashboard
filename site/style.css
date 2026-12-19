@@ -873,3 +873,20 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
   .coverage-legend b { float:right; }
   .audit-row .audit-missing { grid-column:1/-1; margin:5px 0 0; }
 }
+
+#weekly-audit { word-break:keep-all; }
+#weekly-audit > .card-head { margin:10px 0 4px; align-items:center; font-size:14px; }
+.week-audit { border-top:1px solid var(--line); margin-top:12px; }
+.audit-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; list-style:none; padding:0; margin:8px 0; }
+.audit-days li { background:var(--bg); padding:8px 2px; text-align:center; color:var(--sub); font-size:13px; border-radius:7px; }
+.audit-days li[data-state="확인"] { background:var(--good-bg); color:var(--good-ink); }
+.audit-days li[data-state="불완전"] { background:var(--warn-bg); color:var(--warn-ink); }
+.audit-days b { display:block; }
+.audit-batches > div { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 12px; padding:5px 0; font-size:14px; }
+.audit-batches span { color:var(--sub); }
+@media(max-width:650px) {
+  #weekly-audit { padding:10px; }
+  .audit-days { gap:3px; }
+  .audit-days li { font-size:11px; padding:6px 0; }
+  #weekly-audit .csv-btn { margin-left:0; }
+}

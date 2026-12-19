@@ -77,6 +77,26 @@ class AuditTests(unittest.TestCase):
         self.assertEqual([x["reason"] for x in updated["picks"]], ["original"])
         self.assertEqual(slot["days"], [])
 
+    def test_daily_batch_retries_and_first_complete_counts(self):
+        first = dashboard(status="알 수 없음")
+        first["dailyReview"].update(sector="산업", korea=dict(date=WEEK, items=[{}]))
+        record(first, {}, SUNDAY)
+        slot = first["weeklyAudit"][WEEK]
+        self.assertEqual(slot["days"], [])
+        batch = slot["batches"][str(SUNDAY)]
+        self.assertEqual((batch["failed"], batch["kr"]), (1, None))
+        retry = dashboard(status="정성 검토")
+        retry["dailyReview"].update(sector="산업", korea=dict(date=str(SUNDAY), items=[{}]))
+        retry["dailyReview"]["results"].append(dict(status="조건부 검토"))
+        record(retry, first, SUNDAY)
+        fixed = retry["weeklyAudit"][WEEK]["batches"][str(SUNDAY)]
+        self.assertEqual(fixed, dict(sector="산업", us=2, kr=1, review=1,
+                                     conditional=1, failed=0, connected=True))
+        self.assertEqual(batch["failed"], 1)
+        changed = dashboard(status="자료 부족")
+        record(changed, retry, SUNDAY)
+        self.assertEqual(changed["weeklyAudit"][WEEK]["batches"][str(SUNDAY)], fixed)
+
     def test_disconnected_feed_is_not_an_empty_observation(self):
         data = dashboard()
         del data["discoveries"]

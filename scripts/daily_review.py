@@ -2,6 +2,8 @@
 import datetime as dt
 import json
 import math
+import re
+from copy import deepcopy
 from pathlib import Path
 from statistics import median
 
@@ -17,7 +19,7 @@ def core(r):
     return (r.get("tag") in (SALES, "Revenues") and r["base"] >= 10_000_000
             and r["growth"] >= 15 and r["prior"] is not None and r["prior"] >= 10
             and r["op"] is not None and r["old"] is not None
-            and r["op"] > 0 and r["op"]/r["sales"] > r["old"]/r["base"])
+            and r["op"] > 0 and r["sales"] > 0 and r["op"]/r["sales"] > r["old"]/r["base"])
 
 
 def lane(r):
@@ -133,14 +135,74 @@ def decide(r, m, industry):
     return "조건부 검토", " · ".join(weak or [lane(r) or "실적 변동"])+" · 원인과 회복 근거 필요"
 
 
+PUBLIC_FIELDS = ("ticker", "acc", "sector", "source", "date", "reason", "counter", "valuation",
+                 "invalidate", "edge", "bottleneck", "cause", "recovery")
+REVIEWABLE = ("정성 검토", "조건부 검토")
+
+
+def current_picks(previous, today):
+    """Only already published approvals for this KST week survive a pause or retry."""
+    monday = str(today - dt.timedelta(days=today.weekday()))
+    prior = (previous or {}).get("discoveries") or []
+    unique = {}
+    for p in prior:
+        if (isinstance(p, dict) and p.get("status") == "approved" and p.get("ticker")
+                and isinstance(p.get("date"), str) and monday <= p["date"] <= str(today)):
+            unique.setdefault(p["ticker"], p.copy())
+    return list(unique.values())[:3]
+
+
+def validated_review(review, candidates, state, sectors, monday, day):
+    """Require the reviewed filing or its linked annual report, never an issuer-only URL."""
+    if not isinstance(review, dict) or review.get("status") != "approved":
+        return None
+    required = set(PUBLIC_FIELDS) - {"cause", "recovery"}
+    if not all(isinstance(review.get(key), str) and review[key].strip() for key in required):
+        return None
+    r = candidates.get(review["acc"])
+    status = state["done"].get(review["acc"])
+    if not r or status not in REVIEWABLE or review["ticker"] != r["t"]:
+        return None
+    if status == "조건부 검토":
+        required.update(("cause", "recovery"))
+        if not all(isinstance(review.get(k), str) and review[k].strip() for k in ("cause", "recovery")):
+            return None
+    date, sector = review["date"], review["sector"]
+    try:
+        if str(dt.date.fromisoformat(date)) != date or not monday <= date <= day or date < r["end"]:
+            return None
+    except ValueError:
+        return None
+    if not any(g["name"] == sector and r["t"] in g["pool"] for g in sectors):
+        return None
+    record = state["history"].get(sector, {}).get(r["t"])
+    if not record or record["acc"] != r["acc"] or record["day"] > date:
+        return None
+    acc = r["acc"]
+    if not re.fullmatch(r"[0-9]{10}-[0-9]{2}-[0-9]{6}", acc):
+        return None
+    source = review["source"]
+    match = re.fullmatch(r"https://www\.sec\.gov/Archives/edgar/data/([0-9]{1,10})/([0-9]{18})/"
+                         r"(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:html?|txt))?", source, re.I)
+    if not match or int(match[1]) != r["cik"]:
+        return None
+    if match[2] != acc.replace("-", ""):
+        rows = state["bySector"].get(sector, {}).get("results", [])
+        if not any(item["ticker"] == r["t"] and item["acc"] == acc and
+                   (item.get("annual") or {}).get("url") == source and
+                   "0000-00-00" < (item["annual"].get("filed") or "") <= date for item in rows):
+            return None
+    return {"status": "approved", "cik": r["cik"], **{k: review[k].strip() for k in PUBLIC_FIELDS if k in required}}
+
+
 def run(data, previous, universe, today, get=read, reviews=None, compare=None):
     day = today.isoformat()
     sectors = data["sectors"] = sector_catalog()
     prior = (previous or {}).get("dailyReview", {})
     monday = (today-dt.timedelta(days=today.weekday())).isoformat()
-    picks = [p for p in (previous or {}).get("discoveries", []) if monday <= p["date"] <= day]
+    picks = current_picks(previous, today)
     data["discoveries"] = picks
-    state = data["dailyReview"] = dict(prior)
+    state = data["dailyReview"] = deepcopy(prior)
     if universe.get("fetched") != day or not universe.get("rows"):
         state["paused"] = "최신 SEC 자료 대기"
         return []
@@ -160,14 +222,23 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None):
     korea = state.get("korea", {})
     for group in sectors:
         group["available"] = sum(t in by_symbol for t in group["pool"])
-    if state["results"]:
-        selected = []
-    for r in selected:
-        old = history.get(r["t"])
-        kind = "첫 검토" if not old else "새 공시" if old["acc"]!=r["acc"] else "재점검"
-        item = dict(ticker=r["t"], acc=r["acc"], lane=lane(r) or "산업 후보", kind=kind)
-        if r["t"] in sectors[state["index"]]["extra"]:
-            item["explore"] = sectors[state["index"]]["extra"][r["t"]]
+    # A retry must never change the original batch or consume a new slot.
+    if not state["results"]:
+        for r in selected:
+            old = history.get(r["t"])
+            kind = "첫 검토" if not old else "새 공시" if old["acc"]!=r["acc"] else "재점검"
+            item = dict(ticker=r["t"], acc=r["acc"], cik=r["cik"], lane=lane(r) or "산업 후보", kind=kind)
+            if r["t"] in sectors[state["index"]]["extra"]:
+                item["explore"] = sectors[state["index"]]["extra"][r["t"]]
+            state["results"].append(item)
+    for item in state["results"]:
+        if item.get("status") not in (None, "수집 실패"):
+            continue
+        attempts = item.get("factsAttempts", 1 if item.get("status") else 0)
+        r = candidates.get(item["acc"])
+        if attempts >= 2 or not r or r["t"] != item["ticker"] or item.get("cik", r["cik"]) != r["cik"]:
+            continue
+        item["factsAttempts"] = attempts + 1
         try:
             m = metrics(r, get(FACTS % r["cik"]))
             code = sic.get(str(r["cik"]))
@@ -182,35 +253,31 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None):
             if item.get("explore"):
                 history[r["t"]] = dict(day=day, acc=r["acc"])
             done.pop(r["acc"], None)
-            item.update(status="수집 실패", reason="다음 심사 때 재시도")
-        state["results"].append(item)
+            item.update(status="수집 실패", reason="다음 갱신 때 한 번 더 확인" if not attempts else "당일 재시도 실패")
     state["remaining"] = sum(t in by_symbol and t not in history for t in sectors[state["index"]]["pool"])
     previous_day = state.setdefault("bySector", {}).get(state["sector"], {})
     state["bySector"][state["sector"]] = dict(previous_day if previous_day.get("date")==day else {}, date=day, results=state["results"])
     if korea.get("date")==day:
         state["bySector"][state["sector"]]["korea"]=korea
-    state["queue"] = [dict(ticker=r["t"],acc=k) for k,r in candidates.items() if done.get(k)=="정성 검토"]
-    state["conditional"] = [dict(ticker=r["t"],acc=k) for k,r in candidates.items()
-                            if done.get(k)=="조건부 검토"]
     if reviews is None:
         reviews = json.loads(Path(__file__).with_name("research_reviews.json").read_text())
     notices = []
-    for review in reviews:
-        r = candidates.get(review["acc"])
-        conditional = done.get(review["acc"])=="조건부 검토"
-        if (not r or (not conditional and done.get(review["acc"])!="정성 검토")
-                or (conditional and not (review.get("cause") and review.get("recovery")))
-                or review.get("status")!="approved"
-                or review.get("ticker")!=r["t"] or not monday<=review["date"]<=day
-                or not all(review.get(k) for k in ("reason","counter","valuation","invalidate"))
-                or not review.get("source","").startswith("https://www.sec.gov/Archives/edgar/data/%s/"%r["cik"])
-                or any(p["ticker"]==r["t"] for p in picks) or len(picks)>=3):
+    # Even if a feed lost an entry, its previously observed slot cannot be issued again.
+    observed = (previous or {}).get("weeklyAudit", {}).get(monday, {}).get("picks", [])
+    reserved = {p["ticker"] for p in picks + observed}
+    for submission in reviews:
+        if len(reserved) >= 3:
+            break
+        review = validated_review(submission, candidates, state, sectors, monday, day)
+        if not review or review["ticker"] in reserved:
             continue
-        group = next((g for g in sectors if g["name"]==review.get("sector") and r["t"] in g["pool"]),None)
-        if not group or not review.get("edge") or not review.get("bottleneck"):
-            continue
+        ticker = review["ticker"]
+        reserved.add(ticker)
         picks.append(review)
         notices.append(review)
-        data["alerts"].insert(0,dict(id=day+":discovery:"+r["acc"],kind="기업 발굴",level="info",
-            ticker=r["t"],title=r["t"]+" · 새 검토 후보",detail=review["reason"],at=data["generated_at"]))
+        data["alerts"].insert(0,dict(id=day+":discovery:"+review["acc"],kind="기업 발굴",level="info",
+            ticker=ticker,title=ticker+" · 새 검토 후보",detail=review["reason"],at=data["generated_at"]))
+    for key, status in zip(("queue", "conditional"), REVIEWABLE):
+        state[key] = [dict(ticker=r["t"], acc=k) for k, r in candidates.items()
+                      if done.get(k) == status and r["t"] not in reserved]
     return notices
