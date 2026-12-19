@@ -1053,8 +1053,11 @@
     {
       "id": "journal",
       "label": "내 기록",
-      "stage": "3차",
-      "planned": "포트폴리오·모의투자, 투자 가설 체크리스트, 어닝콜 요약 보관함, 차트 복기 게임"
+      "sections": [
+        {
+          "type": "journal"
+        }
+      ]
     }
   ],
   "regime": {

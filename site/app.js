@@ -758,6 +758,7 @@
   function aiUrl(t) { return 'data/ai/' + t.replace(/[^A-Za-z0-9.-]/g, '_') + '.json'; }
   function aiAbsUrl(t) { return 'https://' + DATA.site.repo.split('/')[0] + '.github.io/' + DATA.site.repo.split('/')[1] + '/' + aiUrl(t); }
   function fillAi(j) {
+    if (!$('fin') || $('fin').dataset.t !== j.ticker) return;
     if ($('fin') && $('fin').dataset.t === j.ticker) { $('fin').innerHTML = finBody(j); finScroll(); }
     if ($('quality')) $('quality').innerHTML = qualityBody(j);
     if ($('qwarn')) $('qwarn').innerHTML = qualityWarn(j);
@@ -771,8 +772,14 @@
     if (AIF[key]) { fillAi(AIF[key]); return; }
     fetch(aiUrl(t) + '?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) { AIF[key] = j; fillAi(j); })
+      .then(function (j) {
+        if (j.ticker!==t) throw Error('종목 불일치');
+        if (key!==t+DATA.generated_at) return;
+        AIF[key] = j;
+        if (holder.isConnected) fillAi(j);
+      })
       .catch(function (err) {
+        if (!holder.isConnected) return;
         ['fin', 'quality', 'valhist', 'calc'].forEach(function (id) { if ($(id)) $(id).innerHTML = '<p class="empty">데이터를 불러오지 못했습니다 (' + esc(err.message) + ').</p>'; });
       });
   }
@@ -947,7 +954,7 @@
       var key = t + DATA.generated_at;
       if (AIF[key]) return AIF[key];
       return fetch(aiUrl(t) + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (j) { AIF[key] = j; return j; });
+        .then(function (j) { if (j.ticker!==t) throw Error('종목 불일치'); AIF[key] = j; return j; });
     })).then(function (js) {
       var files = {};
       picked.forEach(function (t, i) { files[t] = js[i]; });
@@ -2006,6 +2013,7 @@
         store.set(id,raw);
         main.querySelector('.sc-msg').textContent=store.get(id,'')===raw?'저장했습니다. 1년 후 같은 분기의 최근 4분기 합계와 비교합니다.':'저장하지 못했습니다. 브라우저의 저장 권한을 확인하세요.';
         main.querySelector('.sc-prior').innerHTML=priorRows(c);
+        refreshJournal();
       };
       update();
     }
@@ -2023,12 +2031,21 @@
   var hypothesisMetrics = [
     ['sales','매출 성장률',1],['margin','영업이익률',1],['cash','FCF 마진',1],['shares','주식 수 증가율',-1]
   ];
-  function hypothesisLog(t) {
-    try {
-      var a=JSON.parse(store.get('hypothesis.v1.'+t,'[]'));
-      return Array.isArray(a) ? a.filter(function (v) {return v && typeof v.idea==='string';}) : [];
-    } catch (err) { return []; }
+  const journal=typeof Journal==='undefined'?null:Journal;
+  const journalHelpers={esc,due:hypothesisDue,history:hypothesisHistory,today:kstToday,
+    scenarios:t=>priorReview({ticker:t,cur:DATA.stocks[t].currency}),payoff:payoffSaved,
+    open:openHypothesis,update:updateHypothesisAgenda};
+  function refreshJournal() {
+    if ($('journal-items')) journal?.render(DATA,journalHelpers);
   }
+  function hypothesisLog(t) {
+    return journal?.read(t).records || [];
+  }
+  window.addEventListener('storage',event=>{
+    if (!DATA || (event.key && !event.key.startsWith('hypothesis.v1.'))) return;
+    refreshHypotheses();
+    updateHypothesisAgenda();
+  });
   function hypothesisQuarter(q) {
     if (!q || !q.end) return null;
     function v(x) { return Number.isFinite(x)?Math.round(x*100)/100:null; }
@@ -2046,7 +2063,7 @@
     if (!record) return '';
     var j=AIF[t+DATA.generated_at], qs=((j && j.financials || {}).quarterly || []);
     var q=hypothesisQuarter(qs[qs.length-1]);
-    if (q && (Date.parse(kstToday())-Date.parse(q.end))>180*86400000) return '자료 기준일 확인';
+    if (q && journal.outdated(q.end,kstToday())) return '자료 기준일 확인';
     if (q && hypothesisCheck(q,null,record.metric,record.op,record.limit).hit===true) return '조건 충족';
     if (q && record.q && q.end>record.q.end) return '새 분기 자료';
     var last=((((DATA.stocks[t] || {}).fund || {}).earnings || {}).history || []).find(function (h) {return h.kst && Number.isFinite(h.eps_actual);});
@@ -2083,29 +2100,31 @@
         (v.q?'<p>'+esc(v.q.end)+' · '+hypothesisMetrics.map(function (m) {return m[1]+' '+(Number.isFinite(v.q[m[0]])?fmt(v.q[m[0]],2)+'%':'–');}).join(' / ')+'</p>':'')+'</details>';
     }).join(''):'<p class="hint">아직 기록이 없습니다.</p>';
   }
+  const checkingHypotheses=new Set();
+  function refreshHypotheses() {
+    if ($('week-hyp')) $('week-hyp').innerHTML=weekHypotheses();
+    if ($('hyp-list')) $('hyp-list').innerHTML=hypothesisAgenda();
+    document.querySelectorAll('.hyp-open[data-hyp]').forEach(b=>{ b.outerHTML=hypothesisButton(b.dataset.hyp); });
+    refreshJournal();
+  }
   function updateHypothesisAgenda() {
-    var el=$('hyp-list') || $('week-hyp');
-    if (!el) return;
+    if (!$('hyp-list') && !$('week-hyp') && !$('journal-items')) return;
     Object.keys(DATA.stocks).forEach(function (t) {
       var entry=hypothesisLog(t)[0], key=t+DATA.generated_at;
-      if (!entry || AIF[key]) return;
+      if (!entry || AIF[key] || checkingHypotheses.has(key)) return;
+      checkingHypotheses.add(key);
       fetch(aiUrl(t)+'?t='+Date.now(),{cache:'no-store'}).then(function (r) {
         if (!r.ok) throw Error(); return r.json();
       }).then(function (j) {
-        if (j.ticker!==t || key!==t+DATA.generated_at) return;
+        if (j.ticker!==t) throw Error();
+        if (key!==t+DATA.generated_at) return;
         AIF[key]=j;
-        if ($('week-hyp')) $('week-hyp').innerHTML=weekHypotheses();
-        if ($('hyp-list')) $('hyp-list').innerHTML=hypothesisAgenda();
-        document.querySelectorAll('.hyp-open').forEach(function (b) {
-          if (b.dataset.hyp===t) b.outerHTML=hypothesisButton(t);
+        delete hypothesisFailures[key];
+      }).catch(function () { hypothesisFailures[key]=true; })
+        .finally(function () {
+          checkingHypotheses.delete(key);
+          if (key===t+DATA.generated_at) refreshHypotheses();
         });
-      }).catch(function () {
-        hypothesisFailures[key]=true;
-        if ($('week-hyp')) $('week-hyp').innerHTML=weekHypotheses();
-        if ($('hyp-list')) {
-          $('hyp-list').innerHTML=hypothesisAgenda();
-        }
-      });
     });
   }
   function openHypothesis(t) {
@@ -2117,7 +2136,8 @@
       document.body.appendChild(d);
       d.addEventListener('close',function () {d.innerHTML='';});
     }
-    var log=hypothesisLog(t), last=log[0] || {}, th=s.thesis || {}, er=(s.fund || {}).earnings || {};
+    if (!journal) return;
+    var original=journal.read(t), log=original.records, last=log[0] || {}, th=s.thesis || {}, er=(s.fund || {}).earnings || {};
     var report=(er.history || []).find(function (h) {return h.kst && Number.isFinite(h.eps_actual);});
     var metricOptions=hypothesisMetrics.map(function (m) {return '<option value="'+m[0]+'">'+m[1]+'</option>';}).join('');
     d.innerHTML='<div class="sc-head"><h2>'+esc(t)+' · 투자 가설 추적</h2><form method="dialog"><button class="btn small">닫기</button></form></div>'+
@@ -2149,7 +2169,7 @@
     function signal() {
       var el=form.querySelector('.hyp-signal'), v=f.limit.valueAsNumber;
       var c=hypothesisCheck(now,null,f.metric.value,f.op.value,v);
-      if (now && (Date.parse(kstToday())-Date.parse(now.end))>180*86400000) c.hit=null;
+      if (now && journal.outdated(now.end,kstToday())) c.hit=null;
       el.dataset.hit=String(c.hit===true);
       el.textContent=!Number.isFinite(v)?'기준값을 비워 두면 숫자 조건 없이 저장합니다.':c.hit==null?'자료 부족 또는 오래된 지표 · 판단 보류':
         '최근 분기 '+fmt(now[f.metric.value],2)+'% · '+(c.hit?'재점검 조건 충족':'조건 미충족');
@@ -2161,12 +2181,13 @@
       previous=hypothesisQuarter(qs[qs.length-2]);
       var compare=last.q && now && last.q.end<now.end ? last.q : previous;
       var label=last.q && compare===last.q?'저장한 분기 대비':'직전 자료 대비';
-      var pending=now && (Date.parse(kstToday())-Date.parse(now.end))>180;
+      var pending=now && journal.outdated(now.end,kstToday());
       box.innerHTML=(j?'':'<p>분기 자료를 받지 못했습니다. 닫았다가 다시 열어 주세요.</p>')+
         (now?'<b>'+label+' · SEC 분기 재무</b>':'')+hypothesisTable(now,compare)+
         (now?'<p class="hint">실적 발표와 분기 공시 반영 시점은 다를 수 있습니다. 결산일을 확인하세요.</p>':'')+
-        (pending?'<p>결산 후 180일이 지난 자료입니다. 최신 공시를 확인하세요.</p>':'');
-      save.disabled=false;signal();
+        (pending?'<p>결산 후 180일을 넘겼거나 기준일이 잘못됐습니다. 최신 공시를 확인하세요.</p>':'');
+      if (original.error) msg.textContent='기존 기록을 보호하기 위해 저장을 중단했습니다. 권한과 기록 형식을 확인하세요.';
+      save.disabled=!!original.error;signal();
     }
     form.addEventListener('input',function () {msg.textContent='';signal();});
     form.addEventListener('submit',function (ev) {
@@ -2176,25 +2197,22 @@
       var record={day:kstToday(),idea:f.idea.value.trim(),counter:f.counter.value.trim(),note:f.note.value.trim(),
         verdict:f.verdict.value,due:f.due.value,metric:f.metric.value,limit:condition()?f.limit.valueAsNumber:null,
         op:f.op.value,condition:condition(),report:report?report.kst:'',q:now || last.q || null};
-      var current=hypothesisLog(t), raw=JSON.stringify([record].concat(current)), id='hypothesis.v1.'+t;
-      store.set(id,raw);
-      if (store.get(id,'')!==raw) {msg.textContent='저장하지 못했습니다. 저장 권한과 여유 공간을 확인하세요.';return;}
+      var result=journal.append(t,record,original.raw);
+      if (typeof result==='string') {msg.textContent=result;return;}
+      original=result;
       msg.textContent='저장했습니다.';save.disabled=true;
       form.addEventListener('input',function () { save.disabled=false; },{once:true});
-      d.querySelector('.hyp-log').innerHTML=hypothesisHistory([record].concat(current));
-      document.querySelectorAll('[data-hyp]').forEach(function (b) {
-        if (b.dataset.hyp===t && b.classList.contains('hyp-open')) b.outerHTML=hypothesisButton(t);
-      });
-      if ($('hyp-list')) $('hyp-list').innerHTML=hypothesisAgenda();
-      if ($('week-hyp')) $('week-hyp').innerHTML=weekHypotheses();
+      d.querySelector('.hyp-log').innerHTML=hypothesisHistory(result.records);
+      refreshHypotheses();
     });
     d.showModal();
     if (AIF[key]) {showData(AIF[key]);return;}
     fetch(aiUrl(t)+'?t='+Date.now(),{cache:'no-store'}).then(function (r) {
       if (!r.ok) throw Error(); return r.json();
     }).then(function (j) {
-      if (j.ticker!==t) throw Error(); AIF[key]=j;showData(j);
-    }).catch(function () {showData(null);});
+      if (j.ticker!==t || key!==t+DATA.generated_at) throw Error();
+      AIF[key]=j;delete hypothesisFailures[key];showData(j);refreshHypotheses();
+    }).catch(function () {hypothesisFailures[key]=true;showData(null);refreshHypotheses();});
   }
   document.addEventListener('click',function (ev) {
     var b=ev.target.closest('[data-hyp]');
@@ -2258,7 +2276,7 @@
           '<td>'+signed(x.m.expected,1,'%')+'</td><td>'+signed(x.m.ret[0],1,'%')+'</td><td>'+(x.m.ratio==null?'–':fmt(x.m.ratio,2)+'배')+'</td><td>'+fmt(x.m.loss,1)+'%</td></tr>';
       }).join('')+'</tbody></table></div><p class="hint">다른 종목은 저장 당시의 기준가를 사용합니다. 기준일이 다를 수 있습니다.</p>';
   }
-  function openPayoff(t) {
+  function openPayoff(t,period) {
     if (!DATA.stocks[t]) return;
     var dialog=$('payoff-dialog');
     if (!dialog) {
@@ -2267,7 +2285,7 @@
       document.body.appendChild(dialog);
       dialog.addEventListener('close',function () {dialog.innerHTML='';});
     }
-    var years=1, drafts=Object.create(null);
+    var years=[1,3,5].includes(period)?period:1, drafts=Object.create(null);
     function draw() {
       var s=DATA.stocks[t], target=(s.fund || {}).target || {}, quotes=[target.low,target.mean,target.high];
       var hasTarget=years===1 && !s.stale && s.fund && !s.fund.stale && quotes.every(function (v) {return Number.isFinite(v) && v>0;});
@@ -2328,6 +2346,7 @@
         if (this.disabled) return;
         var key='payoff.v1.'+id, raw=JSON.stringify(a);
         store.set(key,raw);
+        refreshJournal();
         get('[data-msg]').textContent=store.get(key,'')===raw?'저장했습니다. 다른 종목을 선택해 비교하세요.':'저장 실패 · 브라우저 저장 공간을 확인하세요.';
       };
       update();
@@ -2337,7 +2356,7 @@
   }
   document.addEventListener('click',function (e) {
     var b=e.target.closest('[data-payoff]');
-    if (b) openPayoff(b.dataset.payoff || $('pick45').value);
+    if (b) openPayoff(b.dataset.payoff || $('pick45').value,Number(b.dataset.years));
   });
   function researchButton(t) {
     return '<button type="button" class="btn small" data-research="'+esc(t)+'">리서치 요약</button>';
@@ -4137,10 +4156,10 @@
       const change=!recent?'':r.verdict!==prev.verdict?prev.verdict+' → '+r.verdict:r.idea!==prev.idea?'가설 수정':'';
       return {t,day:r.day,label:[change,hypothesisDue(t,r)].filter(Boolean).join(' · ')};
     }).filter(Boolean);
-    if (!rows.length) return '이 브라우저에 저장한 가설이 없습니다. 기회 발굴에서 관심 종목의 가설을 기록해 보세요.';
+    if (!rows.length) return '이 브라우저에 저장한 가설이 없습니다. 내 기록에서 관심 종목의 가설을 기록해 보세요.';
     const updates=rows.filter(r=>r.label).sort((a,b)=>String(b.day).localeCompare(String(a.day)));
     return updates.slice(0,3).map(r=>'<button class="btn small" data-hyp="'+esc(r.t)+'">'+esc(r.t+' · '+r.label)+' ↗</button>').join('')+
-      (updates.length>3?'<a href="#opportunities">외 '+(updates.length-3)+'건 확인 →</a>':'') ||
+      (updates.length>3?'<a href="#journal">외 '+(updates.length-3)+'건 확인 →</a>':'') ||
       '저장한 '+rows.length+'개 가설에 변경이나 재점검 신호가 없습니다.';
   }
   function weekIndustry(today) {
@@ -4180,7 +4199,7 @@
         (DATA.dailyReview?.queue?.length || DATA.dailyReview?.conditional?.length?
           '<a class="rd-home" href="#opportunities/review">대기 기업의 공시·반론·가격 확인 →</a>':'')+
         researchDigest()+reviewStatus(),'week-wide')+
-      panel('관심 기업 가설 변화','<a href="#opportunities">가설 추적 →</a>','<div id="week-hyp">'+weekHypotheses()+'</div>')+
+      panel('관심 기업 가설 변화','<a href="#journal">내 기록 →</a>','<div id="week-hyp">'+weekHypotheses()+'</div>')+
       panel('산업 변화','<a href="#industry">산업 보기 →</a>',weekIndustry(today))+
       panel('주요 일정 · 오늘부터 7일','<a href="#calendar">달력 →</a>',events.slice(0,4).map(e=>
         '<div class="week-event"><b>'+md(e.date)+' '+weekday(e.date)+'</b><span>'+esc(e.title)+'</span></div>').join('') ||
@@ -4198,6 +4217,12 @@
     if (renderView.last !== state.tab + '/' + state.stock) { renderView.last = state.tab + '/' + state.stock; window.scrollTo(0, 0); }
     if (tab.id==='home' && state.stock!=='market') {
       $('view').innerHTML=weeklyHome();
+      updateHypothesisAgenda();
+      return;
+    }
+    if (tab.id==='journal') {
+      $('view').innerHTML=journal ? journal.panel(DATA,esc) : '<p>기록 화면을 불러오지 못했습니다. 새로고침해 주세요.</p>';
+      journal?.mount(DATA,journalHelpers);
       updateHypothesisAgenda();
       return;
     }
