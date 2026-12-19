@@ -4254,16 +4254,19 @@
 
 
   // ───────── 지표 차트 (카드를 누르면 열린다) ─────────
-  var HIST = null, histAt = null, chart = { id: null, range: null };
+  var HIST = null, histAt = null, chart = { id: null, range: null, request: 0 };
   var RANGES = [['3m', '3개월', 92], ['1y', '1년', 366], ['3y', '3년', 1096], ['all', '전체', 1e9]];
-  function loadHistory() {
-    if (HIST && histAt === DATA.generated_at) return Promise.resolve(HIST);
-    const snapshot = DATA;
-    return readData('data/history.json')
-      .then(function (h) {
-        if (snapshot === DATA) { HIST = h; histAt = DATA.generated_at; }
-        return h;
-      });
+  function matchingHistory(item, h) {
+    // Pages can serve the new dashboard and an earlier history file during a rollout.
+    if (!Array.isArray(h?.dates) || !Array.isArray(h.values) || h.dates.length < 2 ||
+        h.values.length !== h.dates.length || !h.values.every(Number.isFinite) ||
+        !Number.isFinite(item.value) || h.dates.at(-1) !== item.asof) return false;
+    if (!h.dates.every((d,i) => {
+      if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d) || (i && d <= h.dates[i-1])) return false;
+      const date = new Date(d+'T00:00:00Z');
+      return Number.isFinite(+date) && date.toISOString().slice(0,10) === d;
+    })) return false;
+    return Math.abs(h.values.at(-1)-item.value) <= 0.5 * 10 ** -(item.decimals ?? 4);
   }
   function fmtV(s, v) {
     var u = s.unit || '';
@@ -4273,22 +4276,35 @@
     var p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
     return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
   }
-  function openChart(id) {
+  async function openChart(id) {
     chart.id = id; chart.range = null;
-    var s = DATA.series[id];
+    const s = DATA.series[id], snapshot = DATA, request = ++chart.request;
+    const dialog = $('chart-dialog'), retry = $('chart-retry'), table = $('chart-table').closest('details');
     $('chart-title').textContent = s.name + (s.stale ? ' · 이전 값' : '');
     $('chart-sub').textContent = '불러오는 중입니다…';
     $('chart-ranges').innerHTML = ''; $('chart-plot').innerHTML = ''; $('chart-table').innerHTML = ''; $('chart-src').textContent = '';
-    $('chart-dialog').showModal();
-    const snapshot = DATA;
-    const active = () => snapshot === DATA && chart.id === id && $('chart-dialog').open;
-    loadHistory().then(() => { if (active()) drawChart(); }).catch(err => {
-      if (active()) $('chart-sub').textContent = '차트 데이터를 불러오지 못했습니다 (' + err.message + ').';
-    });
+    table.hidden = true;
+    if (!dialog.open) dialog.showModal();
+    else dialog.querySelector('[data-close]').focus();
+    retry.hidden = true;
+    const active = () => snapshot === DATA && chart.request === request && dialog.open;
+    try {
+      const history = HIST && histAt === snapshot.generated_at ? HIST : await readData('data/history.json');
+      if (!active()) return;
+      if (!matchingHistory(s, history?.[id])) throw Error('차트의 날짜나 값이 지표와 맞지 않습니다');
+      HIST = history;
+      histAt = snapshot.generated_at;
+      table.hidden = false;
+      drawChart();
+    } catch (err) {
+      if (!active()) return;
+      HIST = histAt = null;
+      $('chart-sub').textContent = '차트를 표시할 수 없습니다. ' + err.message;
+      retry.hidden = false;
+    }
   }
   function drawChart() {
     var s = DATA.series[chart.id], h = HIST[chart.id];
-    if (!h || !Array.isArray(h.dates) || h.dates.length < 2 || h.values?.length!==h.dates.length || !h.values.every(Number.isFinite)) { $('chart-sub').textContent = '이 지표는 아직 쌓인 이력이 없습니다.'; return; }
     var t = h.dates.map(function (d) { return Date.parse(d + 'T00:00:00Z'); }), DAY = 864e5;
     var spanDays = (t[t.length - 1] - t[0]) / DAY;
     // 데이터 길이에 맞는 기간만 보여 준다. 점이 3개 미만인 기간은 뺀다
@@ -4389,6 +4405,7 @@
     if (e.target === this || e.target.closest('[data-close]')) this.close();
   });
   $('chart-dialog').addEventListener('click', function (e) {
+    if (e.target.closest('#chart-retry')) { openChart(chart.id); return; }
     var r = e.target.closest('[data-range]');
     if (r) { chart.range = r.dataset.range; drawChart(); return; }
     if (e.target === this || e.target.closest('[data-close]')) this.close();

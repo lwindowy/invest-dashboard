@@ -40,9 +40,10 @@
 <dialog id="chart-dialog" aria-labelledby="chart-title">
   <div class="dlg">
     <div class="card-head">
-      <div><h2 id="chart-title"></h2><p class="sub" id="chart-sub"></p></div>
+      <div><h2 id="chart-title"></h2><p class="sub" id="chart-sub" role="status"></p></div>
       <button type="button" class="btn" data-close>닫기</button>
     </div>
+    <button type="button" class="btn" id="chart-retry" hidden>차트 다시 받기</button>
     <div class="seg wrap" id="chart-ranges"></div>
     <div class="plot" id="chart-plot"></div>
     <details class="rules"><summary>최근 값 표로 보기</summary><div id="chart-table"></div></details>

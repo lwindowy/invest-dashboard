@@ -158,8 +158,29 @@ class Snapshot:
         self.check()
         p.keyboard.press("Escape")
         self.visit("macro", "[data-chart]")
-        loc("[data-chart]").first.click()
+        card = loc("[data-chart]").first
+        key = card.get_attribute("data-chart")
+        original = json.loads((self.folder / "history.json").read_text(encoding="utf-8"))[key]
+        bad = {**original, "values": original["values"][:-1] + [original["values"][-1] + 100]}
+        retry = loc("#chart-retry")
+        self.override["history"] = {key: bad}
+        card.click()
+        retry.wait_for()
+        assert "맞지 않습니다" in loc("#chart-sub").inner_text()
+        assert loc("#chart-plot svg").count() == 0
+        self.override["history"] = {key: {**original, "dates": [original["dates"][-1]] * len(original["dates"])}}
+        retry.click()
+        retry.wait_for()
+        assert loc("#chart-plot svg").count() == 0
+        del self.override["history"]
+        self.failed.add("history")
+        retry.click()
+        retry.wait_for()
+        assert "HTTP 503" in loc("#chart-sub").inner_text()
+        self.failed.remove("history")
+        retry.click()
         loc("#chart-plot svg").wait_for()
+        assert self.count["history"] == 4 and not retry.is_visible()
         self.check()
         p.keyboard.press("Escape")
         self.visit("flows", "#view .card")
