@@ -298,6 +298,10 @@
       };
       var chip = function (m) {
         var v = m[key], inner = esc(m.name) + (m.watch ? '<span class="star" aria-label="관심 종목">★</span>' : '') + (m.etf && !/ETF/.test(m.name) ? ' <small>ETF</small>' : '') + ' ' + pc(v);
+        const chartKey = m.symbol?.toLowerCase();
+        if (m.etf && DATA.series?.[chartKey]?.chart && DATA.series[chartKey].name.includes(m.symbol)) {
+          return '<button type="button" class="cchip etf" data-chart="'+esc(chartKey)+'">'+inner+' · 차트</button>';
+        }
         return m.watch && DATA.stocks[m.symbol] ? '<a class="cchip" href="#stocks/' + encodeURIComponent(m.symbol) + '" title="' + esc(m.symbol) + '">' + inner + '</a>'
           : '<span class="cchip' + (m.etf ? ' etf' : '') + '" title="' + esc(m.symbol) + (m.from_etf ? ' · ' + esc(m.from_etf) + ' 비중 ' + fmt(m.weight, 1) + '%' : '') + (m.missing ? ' · 가격 없음' : '') + '">' + inner + '</span>';
       };
@@ -4004,7 +4008,7 @@
   }
   function drawChart() {
     var s = DATA.series[chart.id], h = HIST[chart.id];
-    if (!h || h.dates.length < 2) { $('chart-sub').textContent = '이 지표는 아직 쌓인 이력이 없습니다.'; return; }
+    if (!h || !Array.isArray(h.dates) || h.dates.length < 2 || h.values?.length!==h.dates.length || !h.values.every(Number.isFinite)) { $('chart-sub').textContent = '이 지표는 아직 쌓인 이력이 없습니다.'; return; }
     var t = h.dates.map(function (d) { return Date.parse(d + 'T00:00:00Z'); }), DAY = 864e5;
     var spanDays = (t[t.length - 1] - t[0]) / DAY;
     // 데이터 길이에 맞는 기간만 보여 준다. 점이 3개 미만인 기간은 뺀다
@@ -4025,14 +4029,16 @@
       return '<button type="button" class="btn small" data-range="' + r[0] + '" aria-pressed="' + (r[0] === chart.range) + '">' + r[1] + '</button>';
     }).join('') : '';
     var first = Y[0], last = Y[n - 1], diff = last - first;
-    var moved = s.change === 'diff' ? signed(diff, s.diff_decimals || 0, s.diff_unit) : signed(first ? (last / first - 1) * 100 : 0, 1, '%');
+    var moved = s.change === 'diff' ? signed(diff, s.diff_decimals || 0, s.diff_unit) : first ? signed((last / first - 1) * 100, 1, '%') : '기준값 0 · 등락률 미산출';
     $('chart-sub').innerHTML = '<b class="now">' + esc(fmtV(s, last)) + '</b> · ' + label(D[0], true) + ' 이후 <span class="' + dir(diff) + '">' + moved + '</span>';
 
-    var W = 720, H = 300, L = 58, R = 18, T = 14, B = 28;
+    var W=Math.min(720,Math.max(210,$('chart-plot').clientWidth)), H=W<450?220:300;
+    var L=58, R=14, T=14, B=28;
     var lo = Math.min.apply(null, Y), hi = Math.max.apply(null, Y), padv = (hi - lo) * 0.08 || Math.abs(hi) * 0.05 || 1;
     lo -= padv; hi += padv;
     var step = niceStep((hi - lo) / 5), mant = step / Math.pow(10, Math.floor(Math.log10(step)));
     var dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)) + (Math.abs(mant - 2.5) < 1e-9 ? 1 : 0);
+    L=Math.max(42,12+Math.max(fmt(lo,Math.min(dec,4)).length,fmt(hi,Math.min(dec,4)).length)*7.4);
     function x(v) { return L + (v - X[0]) / ((X[n - 1] - X[0]) || 1) * (W - L - R); }
     function y(v) { return T + (hi - v) / (hi - lo) * (H - T - B); }
     var grid = '';
@@ -4041,10 +4047,18 @@
       grid += '<line class="' + (g === 0 ? 'zero' : 'grid') + '" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(g).toFixed(1) + '" y2="' + y(g).toFixed(1) + '"></line>' +
         '<text class="axis" x="' + (L - 8) + '" y="' + (y(g) + 4).toFixed(1) + '" text-anchor="end">' + fmt(g, Math.min(dec, 4)) + '</text>';
     }
-    var ticks = [0, 1, 2, 3].map(function (k) {
-      var want = X[0] + k * (X[n - 1] - X[0]) / 3, i = 0;      // 시간 간격이 고르게 눈금을 놓는다
-      for (var j = 1; j < n; j++) if (Math.abs(X[j] - want) < Math.abs(X[i] - want)) i = j;
-      return '<text class="axis" x="' + x(X[i]).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="' + (k === 0 ? 'start' : k === 3 ? 'end' : 'middle') + '">' + label(D[i]) + '</text>';
+    // Date labels are evenly spaced in time. Sparse data may repeat a tick.
+    const steps=Math.max(1,Math.min(3,n-1,Math.floor((W-L-R)/(monthly?90:66))));
+    const indices=new Set();
+    for (let k=0;k<=steps;k++) {
+      const want=X[0]+k*(X[n-1]-X[0])/steps;
+      let i=0;
+      for (let j=1;j<n;j++) if (Math.abs(X[j]-want)<Math.abs(X[i]-want)) i=j;
+      indices.add(i);
+    }
+    var ticks=Array.from(indices).map(i=>{
+      if (i>0 && i<n-1 && Math.min(x(X[i])-L,W-R-x(X[i]))<(monthly?75:54)) return '';
+      return '<text class="axis" x="'+x(X[i]).toFixed(1)+'" y="'+(H-8)+'" text-anchor="'+(i===0?'start':i===n-1?'end':'middle')+'">'+esc(label(D[i]))+'</text>';
     }).join('');
     var pts = X.map(function (v, i) { return x(v).toFixed(1) + ',' + y(Y[i]).toFixed(1); }).join(' ');
     $('chart-plot').innerHTML = '<svg class="curve big" role="img" aria-label="' + esc(s.name) + ' 추이. 아래 표에 같은 값이 있습니다." viewBox="0 0 ' + W + ' ' + H + '">' +
@@ -4074,6 +4088,9 @@
     }).join('') + '</div>';
     $('chart-src').textContent = '출처: ' + (s.source || '') + ' · 최근 1년은 발표된 값 그대로, 그 이전은 주 단위로 줄여 그립니다. 선 위에 마우스를 올리거나 손가락으로 누르면 그 날의 값이 나옵니다.';
   }
+  window.addEventListener('resize',()=>{
+    if ($('chart-dialog').open && HIST && HIST[chart.id]) drawChart();
+  });
   function openHelp(key) {
     var g = DATA.glossary[key];
     $('help-title').textContent = g.title;

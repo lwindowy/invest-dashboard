@@ -969,3 +969,18 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 .news-more { margin:4px 0; font-size:13px; color:var(--sub); overflow-wrap:anywhere; }
 .news-more summary { cursor:pointer; }
 .news-more p { margin:4px 0; padding:6px 10px; border-radius:6px; background:var(--bg); }
+
+.num-card .row .spark { flex:0 1 84px; min-width:0; }
+.num-card .chg { flex:none; }
+@media(max-width:420px) {
+  .br-row { grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px 8px; }
+  .br-row > * { grid-column:span 2; }
+  .br-row > :nth-child(-n+2) { grid-column:span 3; }
+  .br-item .br-row > :nth-child(3)::before,
+  .br-item .br-row > :nth-child(4)::before,
+  .br-item .br-row > :nth-child(5)::before { display:block; font-size:12px; color:var(--sub); }
+  .br-item .br-row > :nth-child(3)::before { content:"1일"; }
+  .br-item .br-row > :nth-child(4)::before { content:"1주"; }
+  .br-item .br-row > :nth-child(5)::before { content:"1개월"; }
+}
+button.cchip { cursor:pointer; background:var(--bg); }
