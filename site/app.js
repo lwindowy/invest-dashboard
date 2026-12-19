@@ -413,6 +413,7 @@
         '<a href="#calendar">캘린더에서 보기 →</a></div>'+list+'</div>',
         '<a href="https://thespacedevs.com/llapi" target="_blank" rel="noopener noreferrer">The Space Devs · Launch Library 2 ↗</a> · 한국 시간으로 표시한 가장 이른 발사 예정 시점입니다. 다가오는 50건 중 30일 안에 시각이 나온 일정만 표시합니다. 연기·취소될 수 있습니다.');
     },
+    investorFlows: InvestorFlows.panel,
     etfFlows: function (sec) {
       const names={SMH:'반도체 · VanEck',SOXX:'반도체 · iShares',LIT:'리튬·배터리',ARKK:'혁신 기업'};
       const rows=DATA.etfFlows?.rows || [];
@@ -4502,6 +4503,7 @@
     flush();
     $('view').innerHTML = html;
     reviewDesk?.mount(DATA);
+    InvestorFlows.mount(kstToday,{fmt,signed,dir});
     if ($('tv')) loadTradingView($('tv'));   // 종목 요약을 열면 차트를 바로 불러온다
     loadFin();
     loadMulti();

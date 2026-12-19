@@ -1051,3 +1051,17 @@ button.cchip { cursor:pointer; background:var(--bg); }
 .etf-flows strong { font-size:19px; }
 .etf-flows small, .etf-flows p { font-size:13px; font-weight:400; color:var(--sub); line-height:1.5; }
 .etf-flows a { color:var(--blue); }
+
+#investor-flows { line-height:1.6; font-size:14px; overflow-wrap:anywhere; }
+#investor-flows summary { cursor:pointer; padding:4px 0; font-weight:600; }
+#investor-flows details p { margin-top:6px; }
+#investor-flows label, #investor-flows input { min-width:0; max-width:100%; }
+#investor-file:disabled + span { opacity:.55; }
+#investor-file:disabled { cursor:not-allowed; }
+#investor-result { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr)); gap:12px; }
+#investor-result article { min-width:0; padding:10px; border-radius:9px; border:1px solid var(--line); }
+#investor-result .src { grid-column:1/-1; }
+#investor-result small { display:block; color:var(--sub); font-weight:400; }
+#investor-result table { table-layout:fixed; border-collapse:collapse; margin:8px 0; width:100%; font-size:clamp(12px,2.9vw,14px); text-align:right; }
+#investor-result th, #investor-result td { padding:7px 2px; border-bottom:1px solid var(--line); }
+#investor-result th:first-child { text-align:left; }
