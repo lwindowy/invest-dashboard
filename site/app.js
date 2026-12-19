@@ -472,24 +472,39 @@
     },
     dart: function () { return dartPanel(DATA, null, {box,esc,fmt,csvBtn}); },
     managers: function (sec) {
-      var ms = (DATA.sec || {}).managers || [];
-      if (!ms.length) return '<section class="card"><h2>' + esc(sec.label) + '</h2><p class="empty">데이터를 받지 못했습니다.</p></section>';
+      var ms = (DATA.sec || {}).managers || [], gaps = DATA.sec?.manager_gaps || [];
+      var missing = gaps.length ? '<p class="hint">현재 신고자 자료 미확인 · ' + esc(gaps.join(', ')) + '</p>' : '';
+      if (!ms.length) return '<section class="card"><h2>' + esc(sec.label) + '</h2>' + missing + '<p class="empty">데이터를 받지 못했습니다.</p></section>';
       var cards = ms.map(function (m) {
+        var sources = m.report_sources || [], prior = sources.filter(f => f.period !== m.period);
+        var aged = Date.parse(kstToday()) - Date.parse(m.period) > 150 * 86400000;
+        var flags = [m.stale || DATA.sec.stale ? '수집 실패로 이전 자료' : '',
+          aged ? '분기 말에서 150일 초과' : '', m.comparison_missing ? '직전 분기 비교 보류' : '',
+          m.estimated_unit ? '금액 단위 추정 · 신고 금액 × 1,000' : ''].filter(Boolean);
+        var links = sources.map(f => {
+          var label = f.kind === 'RESTATEMENT' ? '전체 정정' : f.kind === 'NEW HOLDINGS' ? '보유 추가' : '원본';
+          return '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.period) + ' ' + label +
+            '</a> · ' + esc(f.filed) + ' 접수</li>';
+        }).join('');
         var top = m.top.slice(0, 6).map(function (h) {
           return '<div class="hold"><span>' + esc(h.issuer) + '</span><span>' + fmt(h.weight_pct, 1) + '%' + (h.change && h.change !== '그대로' ? ' <small>' + esc(h.change) + '</small>' : '') + '</span></div>';
         }).join('');
         var watch = m.watch.length ? m.watch.map(function (w) {
-          var tone = /매수|늘림/.test(w.change || '') ? 'good' : /매도|줄임/.test(w.change || '') ? 'warn' : 'none';
+          var tone = /매수|늘림|수량 \+/.test(w.change || '') ? 'good' : /매도|줄임|수량 −/.test(w.change || '') ? 'warn' : 'none';
           return '<div class="hold"><span><a href="#stocks/' + encodeURIComponent(w.ticker) + '">' + esc(w.name) + '</a></span><span>' + (w.value ? fmt(w.weight_pct, 1) + '% ' : '') + (w.change ? pill(w.change, tone, true) : '') + '</span></div>';
-        }).join('') : '<p class="empty">내 관심 종목은 보유하고 있지 않습니다.</p>';
-        return '<div class="mgr"><div class="head"><div><h3>' + esc(m.name) + '</h3><span class="sub">' + esc(m.who || '') + '</span></div>' +
-          '<span class="sub">' + esc(m.period.slice(0, 7).replace('-', '.')) + ' 말 기준<br>' + money(m.total, 'USD') + ' · ' + m.count + '개</span></div>' +
+        }).join('') : '<p class="empty">이름이 일치하는 관심 종목을 찾지 못했습니다.</p>';
+        return '<div class="mgr" data-cik="' + esc(m.cik) + '"><div class="head"><div><h3>' + esc(m.name) + '</h3><span class="sub">' + esc(m.who || '') + '</span></div>' +
+          '<span class="sub">' + esc(m.period.slice(0, 7).replace('-', '.')) + ' 말 기준<br>' + (m.estimated_unit ? '약 ' : '') + money(m.total, 'USD') + ' · ' + m.count + '개</span></div>' +
+          '<p class="src">' + esc(m.filed) + ' 접수' + (prior.length ? ' · ' + esc(prior[0].period) + ' 대비' : '') + '</p>' +
+          (flags.length ? '<p class="hint">' + esc(flags.join(' · ')) + '</p>' : '') +
           '<h4>내 관심 종목</h4>' + watch + '<h4>비중 상위</h4>' + top +
-          (m.sold && m.sold.length ? '<p class="src">전부 판 종목: ' + esc(m.sold.join(', ')) + '</p>' : '') +
-          '<a class="src" href="' + esc(m.url) + '" target="_blank" rel="noopener">SEC 원문 보기</a></div>';
+          (m.sold && m.sold.length ? '<p class="src">직전 분기 보고 후 이번 표에 없음 ·  ' + esc(m.sold.join(', ')) + '</p>' : '') +
+          (links ? '<details class="src"><summary>SEC 원문 ' + sources.length + '건' +
+            (sources.some(f => f.kind) ? ' · 정정 포함' : '') + '</summary><ul>' + links + '</ul></details>' :
+            '<a class="src" href="' + esc(m.url) + '" target="_blank" rel="noopener">SEC 목록 보기</a>') + '</div>';
       }).join('');
-      return '<section class="card" aria-label="' + esc(sec.label) + '"><h2>' + esc(sec.label) + q('13f') + '</h2><div class="mgrs">' + cards + '</div>' +
-        '<p class="src">분기 말 기준 미국 주식 보유 목록이고 최대 석 달 반 늦습니다. 옵션은 빼고 주식만 셉니다. 변화는 직전 분기 신고와 주식 수를 비교한 것입니다. 볼 운용사는 config/dashboard.json 의 sec.managers 에서 바꿉니다. 출처: SEC</p></section>';
+      return '<section class="card" aria-label="' + esc(sec.label) + '"><h2>' + esc(sec.label) + q('13f') + '</h2>' + missing + '<div class="mgrs">' + cards + '</div>' +
+        '<p class="src">분기 말 기준 미국 13F 신고분 중 옵션과 원금 기준 채권을 뺀 보유표입니다. 동일 발행사 신고 수량을 합산합니다. 주식분할이나 신고 범위가 바뀔 수 있으므로 수량 변화만으로 매수·매도를 확정할 수 없습니다. 관심 종목은 이름 앞부분으로 대조합니다. 금액 단위는 주당 신고액의 중앙값이 1달러 미만일 때 천 달러로 추정합니다. 출처: SEC</p></section>';
     },
     todo: function (sec) {
       return '<section class="card" aria-label="' + esc(sec.label) + '"><h2>' + esc(sec.label) + '</h2><ul class="todo">' +

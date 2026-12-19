@@ -5,7 +5,9 @@
 - 한 종목·한 운용사가 실패해도 나머지는 계속한다.
 """
 import datetime as dt
+import math
 import sys
+from statistics import median
 import time
 import xml.etree.ElementTree as ET
 
@@ -174,73 +176,139 @@ def clusters(insider, today, days=30, people=3):
     return out
 
 
+def filing_url(cik, filing):
+    acc = filing["accessionNumber"]
+    return f"{ARCHIVE}/{int(cik)}/{acc.replace('-', '')}/{acc}.txt"
+
+
 def parse_13f(cik, filing):
-    """13F 한 건의 보유 종목을 회사별로 합친다(주식만, 옵션 제외)."""
-    acc = filing["accessionNumber"].replace("-", "")
-    files = get(f"{ARCHIVE}/{int(cik)}/{acc}/index.json").json()["directory"]["item"]
-    name = next((f["name"] for f in files if f["name"].lower().endswith(".xml") and "primary_doc" not in f["name"].lower()), None)
-    if not name:
-        raise ValueError("보유 종목 표를 찾지 못했습니다")
-    root = ET.fromstring(get(f"{ARCHIVE}/{int(cik)}/{acc}/{name}").content)
-    holdings = {}
-    for row in children(root, "infoTable"):
-        if text(row, "putCall"):
+    """Read one information table. Option and principal-amount lines are outside this view."""
+    base = filing_url(cik, filing).rsplit("/", 1)[0]
+    amendment = ""
+    if filing["form"] == "13F-HR/A":
+        # SEC's submissions feed marks an amendment but does not specify how it changes the report.
+        doc = (filing.get("primaryDocument") or "primary_doc.xml").split("/")[-1]
+        cover = ET.fromstring(get(f"{base}/{doc}").content)
+        kinds = {(n.text or "").strip().upper() for n in children(cover, "amendmentType")}
+        if kinds not in ({"RESTATEMENT"}, {"NEW HOLDINGS"}):
+            raise ValueError("13F 정정 유형 확인 필요")
+        amendment = kinds.pop()
+    files = get(f"{base}/index.json").json()["directory"]["item"]
+    names = [f["name"] for f in files if f["name"].lower().endswith(".xml") and "primary_doc" not in f["name"].lower()]
+    if len(names) != 1:
+        raise ValueError("13F 보유 종목 표 확인 필요")
+    root = ET.fromstring(get(f"{base}/{names[0]}").content)
+    table = children(root, "infoTable")
+    if not table:
+        raise ValueError("13F 보유 종목 표 비어 있음")
+    rows = []
+    for row in table:
+        if text(row, "putCall") or text(row, "shrsOrPrnAmt/sshPrnamtType").upper() == "PRN":
             continue
-        issuer, value, shares = text(row, "nameOfIssuer").upper(), fnum(text(row, "value")) or 0, fnum(text(row, "shrsOrPrnAmt/sshPrnamt")) or 0
-        key = text(row, "cusip").upper()[:6] or issuer     # 이름 표기는 분기마다 달라질 수 있어 식별번호로 묶는다
-        h = holdings.setdefault(key, {"key": key, "issuer": issuer, "value": 0, "shares": 0})
-        h["value"] += value
-        h["shares"] += shares
-    # 금액은 달러로 적는 것이 규칙이지만 천 달러 단위로 적는 운용사가 있다. 주당 가격이 1달러도 안 되게 나오면 천 달러 단위로 본다
-    prices = sorted(h["value"] / h["shares"] for h in holdings.values() if h["shares"])
-    if prices and prices[len(prices) // 2] < 1:
+        issuer = text(row, "nameOfIssuer").upper()
+        value, shares = fnum(text(row, "value")), fnum(text(row, "shrsOrPrnAmt/sshPrnamt"))
+        if not issuer or value is None or shares is None or min(value, shares) < 0 or not math.isfinite(value + shares):
+            raise ValueError("13F 보유 수량 또는 금액 오류")
+        key = text(row, "cusip").upper()[:6] or issuer
+        rows.append({"key": key, "issuer": issuer, "value": value, "shares": shares})
+    return amendment, rows
+
+
+def report_13f(cik, filings):
+    """One calendar quarter, in SEC filing order. A restatement replaces all earlier rows."""
+    rows, sources = [], []
+    for filing in filings:
+        kind, additions = parse_13f(cik, filing)
+        if kind == "NEW HOLDINGS":
+            if not sources:
+                raise ValueError("13F 추가분의 기준 보고서 누락")
+            rows.extend(additions)
+        elif kind == "RESTATEMENT" or not sources:
+            rows = additions
+        else:
+            raise ValueError("13F 동일 분기 원본 중복")
+        sources.append({"acc": filing["accessionNumber"], "filed": filing["filingDate"],
+                        "period": filing["reportDate"], "kind": kind, "url": filing_url(cik, filing)})
+    holdings = {}
+    for row in rows:
+        key = row["key"]
+        h = holdings.setdefault(key, {**row, "value": 0, "shares": 0})
+        h["value"] += row["value"]
+        h["shares"] += row["shares"]
+    # Legacy estimate only. Make the possible scaling exceptional and visible.
+    prices = [h["value"] / h["shares"] for h in holdings.values() if h["shares"] > 0]
+    estimated = bool(prices and median(prices) < 1)
+    if estimated:
         for h in holdings.values():
             h["value"] *= 1000
-    return {"acc": filing["accessionNumber"], "period": filing["reportDate"], "filed": filing["filingDate"],
+    return {**sources[-1], "sources": sources, "estimated_unit": estimated,
             "total": sum(h["value"] for h in holdings.values()), "holdings": holdings}
 
 
 def manager(cfg, old, watch_names):
-    """운용사의 최신 13F와 직전 분기 대비 변화."""
-    filings = [f for f in recent(cfg["cik"]) if f["form"] == "13F-HR"][:2]
-    if not filings:
+    """Select two consecutive reporting periods, including amendments to the prior quarter."""
+    by_period = {}
+    for f in recent(cfg["cik"]):
+        if f["form"] in ("13F-HR", "13F-HR/A"):
+            end = dt.date.fromisoformat(f["reportDate"])
+            by_period.setdefault(end, {})[f["accessionNumber"]] = f
+    dates = sorted(by_period, reverse=True)[:2]
+    if not dates:
         raise ValueError("13F 공시가 없습니다")
-    # 같은 13F를 이미 읽었고 관심 종목 목록도 그대로면 다시 받지 않는다(종목을 추가·삭제하면 다시 맞춰 본다)
-    if old and old.get("acc") == filings[0]["accessionNumber"] and old.get("watch_keys") == sorted(watch_names):
-        return old
-    now = parse_13f(cfg["cik"], filings[0])
-    before = parse_13f(cfg["cik"], filings[1])["holdings"] if len(filings) > 1 else {}
+    periods = [sorted(by_period[d].values(), key=lambda r: (r["filingDate"], r["accessionNumber"])) for d in dates]
+    signature = [f["accessionNumber"] for group in periods for f in group]
+    if old and old.get("cik") == int(cfg["cik"]):
+        expected = {r["acc"] for r in old.get("report_sources", []) if r["period"] >= dates[-1].isoformat()}
+        if old["period"] > dates[0].isoformat() or not expected.issubset(signature):
+            raise ValueError("13F 이전 보고서 또는 정정 내역 누락")
+    if (old and old.get("cik") == int(cfg["cik"]) and old.get("reports") == signature
+            and old.get("watch_keys") == sorted(watch_names)
+            and not old.get("comparison_missing")):
+        return {**old, "stale": False}
+    now = report_13f(cfg["cik"], periods[0])
+    previous = None
+    if len(dates) == 2 and 80 <= (dates[0] - dates[1]).days <= 100:
+        try:
+            previous = report_13f(cfg["cik"], periods[1])
+        except Exception as exc:
+            print(f"[참고] 13F 이전 분기 {cfg['name']}: {exc}", file=sys.stderr)
+    before = previous["holdings"] if previous else {}
 
     def describe(h):
         prev = before.get(h["key"])
         if not before:
             change = None
         elif prev is None:
-            change = "새로 매수"
+            change = "새로 보고"
+        elif not prev["shares"]:
+            change = None
         elif h["shares"] > prev["shares"] * 1.01:
             grew = (h["shares"] / prev["shares"] - 1) * 100
-            change = f"늘림 +{grew:.0f}%" if grew < 1000 else "크게 늘림 (10배 이상)"
+            change = f"수량 +{grew:.0f}%" if grew < 1000 else "수량 증가 (10배 이상)"
         elif h["shares"] < prev["shares"] * 0.99:
-            change = f"줄임 −{(1 - h['shares'] / prev['shares']) * 100:.0f}%"
+            change = f"수량 −{(1 - h['shares'] / prev['shares']) * 100:.0f}%"
         else:
             change = "그대로"
         return {"issuer": h["issuer"].title(), "value": h["value"], "weight_pct": round(h["value"] / now["total"] * 100, 1) if now["total"] else None,
                 "change": change}
     ranked = sorted(now["holdings"].values(), key=lambda h: h["value"], reverse=True)
     watch = []
-    same = lambda issuer, key: issuer == key or issuer.startswith(key + " ")
+    same = lambda issuer, key: match_key(issuer) == key or issuer.startswith(key + " ")
     for ticker, (label, key) in watch_names.items():
+        if not key:
+            continue
         hit = next((h for h in ranked if same(h["issuer"], key)), None)
         gone = hit is None and any(same(h["issuer"], key) for h in before.values())
         if hit:
             watch.append({"ticker": ticker, "name": label, **describe(hit)})
         elif gone:
-            watch.append({"ticker": ticker, "name": label, "value": 0, "weight_pct": 0, "change": "전부 매도"})
+            watch.append({"ticker": ticker, "name": label, "value": 0, "weight_pct": 0, "change": "이번 분기 미확인"})
     sold = [h["issuer"].title() for k, h in sorted(before.items(), key=lambda kv: kv[1]["value"], reverse=True) if k not in now["holdings"]][:5]
     return {"name": cfg["name"], "who": cfg.get("who"), "cik": int(cfg["cik"]), "acc": now["acc"], "period": now["period"], "filed": now["filed"],
             "total": now["total"], "count": len(ranked), "top": [describe(h) for h in ranked[:10]], "watch": watch, "sold": sold,
-            "watch_keys": sorted(watch_names),
-            "url": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={int(cfg['cik'])}&type=13F-HR"}
+            "watch_keys": sorted(watch_names), "url": now["url"], "reports": signature,
+            "estimated_unit": now["estimated_unit"], "comparison_missing": not previous,
+            "report_sources": now["sources"] + (previous["sources"] if previous else [])}
 
 
 GENERIC = {"CORP", "CORPORATION", "INC", "LTD", "LIMITED", "GROUP", "TECHNOLOGIES", "CO", "PLC", "NV", "HOLDINGS", "COM"}
@@ -248,7 +316,9 @@ GENERIC = {"CORP", "CORPORATION", "INC", "LTD", "LIMITED", "GROUP", "TECHNOLOGIE
 
 def match_key(title):
     """13F의 회사 이름과 맞춰 볼 앞부분. 둘째 단어가 흔한 말(Corp, Inc 등)이면 첫 단어만 쓴다."""
-    words = "".join(ch for ch in title.upper() if ch.isalnum() or ch == " ").split()
+    words = "".join(ch for ch in (title or "").upper() if ch.isalnum() or ch.isspace()).split()
+    if not words:
+        return ""
     return " ".join(words[:2]) if len(words) > 1 and words[1] not in GENERIC else words[0]
 
 
@@ -256,10 +326,16 @@ def with_clusters(companies, config, today):
     """종목마다 내부자 클러스터를 붙인다(받아 둔 거래로 매번 다시 계산, 기준값은 설정 sec.cluster)."""
     rule = (config.get("sec") or {}).get("cluster") or {}
     days, people = int(rule.get("days", 30)), int(rule.get("people", 3))
+    companies = {t: dict(c) for t, c in companies.items()}
     for c in companies.values():
         c["clusters"] = clusters(c.get("insider") or [], today, days, people)
         c["cluster_rule"] = {"days": days, "people": people}
     return companies
+
+
+def previous_manager(manager, tickers):
+    return {**manager, "stale": True,
+            "watch": [entry for entry in manager.get("watch", []) if entry["ticker"] in tickers]}
 
 
 def build(config, prev, today, warn):
@@ -268,7 +344,10 @@ def build(config, prev, today, warn):
     us = [e["ticker"] for e in config["watchlist"].get("us", [])]
     known = set(prev.get("companies") or {}) | set(prev.get("not_on_sec") or [])
     on_sec = sorted(t for t in us if t not in set(prev.get("not_on_sec") or []))
-    managers_ok = all(m.get("watch_keys") == on_sec for m in prev.get("managers", []))   # 13F에서 맞춰 본 종목 목록도 그대로인지
+    configured = {int(m["cik"]): m for m in config.get("sec", {}).get("managers", [])}
+    old_managers = {m["cik"]: m for m in prev.get("managers", []) if m["cik"] in configured}
+    managers_ok = (old_managers.keys() == configured.keys() and len(old_managers) == len(prev.get("managers", []))
+                   and all(m.get("reports") and m.get("watch_keys") == on_sec for m in old_managers.values()))
     if prev.get("fetched") == today.isoformat() and all(t in known for t in us) and managers_ok:
         # 오늘 이미 받았고 새로 추가된 종목이 없다. 목록에서 뺀 종목만 지운다
         return {**prev, "companies": with_clusters({t: c for t, c in (prev.get("companies") or {}).items() if t in us}, config, today)}
@@ -277,7 +356,10 @@ def build(config, prev, today, warn):
         ciks = {row["ticker"]: (row["cik_str"], row["title"]) for row in listing}
     except Exception as exc:
         warn("SEC 종목 목록", exc)
-        return prev
+        return {**prev, "stale": True,
+                "companies": {t: c for t, c in (prev.get("companies") or {}).items() if t in us},
+                "managers": [previous_manager(m, us) for m in old_managers.values()],
+                "manager_gaps": [cfg["name"] for cik, cfg in configured.items() if cik not in old_managers]}
     companies, watch_names, not_on_sec = {}, {}, []
     for entry in config["watchlist"].get("us", []):
         ticker = entry["ticker"]
@@ -286,19 +368,27 @@ def build(config, prev, today, warn):
             continue
         cik, title = ciks[ticker]
         watch_names[ticker] = (entry["name"], match_key(title))
+        prior = (prev.get("companies") or {}).get(ticker) or {}
+        if prior.get("cik") != int(cik):
+            prior = {}
         try:
-            companies[ticker] = company(ticker, cik, (prev.get("companies") or {}).get(ticker), today)
+            if prior and prev.get("fetched") == today.isoformat() and not prior.get("stale"):
+                companies[ticker] = prior
+            else:
+                companies[ticker] = company(ticker, cik, prior, today)
         except Exception as exc:
             warn(f"SEC 공시 {ticker}", exc)
-            if ticker in (prev.get("companies") or {}):
-                companies[ticker] = prev["companies"][ticker]
+            if prior:
+                companies[ticker] = {**prior, "stale": True}
     managers = []
-    old_managers = {m["cik"]: m for m in prev.get("managers", [])}
-    for cfg in config.get("sec", {}).get("managers", []):
+    gaps = []
+    for cfg in configured.values():
         try:
             managers.append(manager(cfg, old_managers.get(int(cfg["cik"])), watch_names))
         except Exception as exc:
             warn(f"13F {cfg['name']}", exc)
             if int(cfg["cik"]) in old_managers:
-                managers.append(old_managers[int(cfg["cik"])])
-    return {"fetched": today.isoformat(), "source": "SEC EDGAR", "companies": with_clusters(companies, config, today), "managers": managers, "not_on_sec": not_on_sec}
+                managers.append(previous_manager(old_managers[int(cfg["cik"])], us))
+            else:
+                gaps.append(cfg["name"])
+    return {"fetched": today.isoformat(), "source": "SEC EDGAR", "companies": with_clusters(companies, config, today), "managers": managers, "manager_gaps": gaps, "not_on_sec": not_on_sec}
