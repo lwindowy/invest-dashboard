@@ -153,7 +153,13 @@ details.rules b { color: var(--ink); font-weight: 500; }
 .lead { font-size: 15px; } .lead b { font-weight: 700; }
 .pick { font-size: 13px; color: var(--sub); display: inline-flex; align-items: center; gap: 6px; }
 .pick select { min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; padding: 0 8px; }
-.tv-on { height: 480px; } .tv-on > div, .tv-on .tradingview-widget-container__widget { height: 100%; }
+.tv-screen iframe { width:100%; height:480px; border:0; }
+.tv-controls { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; font-size:13px; }
+.tv-on [role=status] { color:var(--sub); font-size:13px; }
+.stored-close { padding:14px; background:var(--bg); margin-top:8px; border-radius:10px; }
+.stored-close h3 { margin:0; font-size:15px; }
+.stored-close small { font-size:13px; color:var(--sub); }
+.stored-close svg { width:100%; max-height:250px; display:block; margin:12px 0; }
 .tr.edit { grid-template-columns: 1fr auto; }
 .tr.dim .stock-name { opacity: 0.5; }
 .tools { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }

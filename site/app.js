@@ -578,23 +578,20 @@
       '<line class="grid" x1="0" x2="' + W + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '"></line>' + bars + '</svg></div>';
   }
   function strengthChart(s) {
-    var b = DATA.benchmark, dates = s.chart.dates;
-    if (!b || dates.length < 2) return '<p class="empty">차트 데이터를 받지 못했습니다.</p>';
-    function aligned(src) {      // 날짜가 다른 시장끼리는 직전 값으로 맞춘다
-      var out = [], j = 0, last = null;
-      dates.forEach(function (d) {
-        while (j < src.dates.length && src.dates[j] <= d) { last = src.close[j]; j++; }
-        out.push(last);
-      });
-      return out;
-    }
-    function norm(v) { var base = v.filter(function (x) { return x != null; })[0]; return v.map(function (x) { return x == null ? null : x / base * 100; }); }
-    var other = state.compare && DATA.stocks[state.compare] && state.compare !== s.ticker ? DATA.stocks[state.compare] : null;
-    var lines = [{ cls: 'now', name: s.name, v: norm(s.chart.close) }, { cls: 'month', name: b.name, v: norm(aligned(b)) }];
-    if (other) lines.push({ cls: 'year', name: other.name, v: norm(aligned(other.chart)) });
+    const b=DATA.benchmark, other=state.compare!==s.ticker ? DATA.stocks[state.compare] : null;
+    var options = '<option value="">비교 종목 없음</option>' + Object.keys(DATA.stocks).filter(function (t) { return t !== s.ticker; }).map(function (t) {
+      return '<option value="' + esc(t) + '"' + (t === state.compare ? ' selected' : '') + '>' + esc(DATA.stocks[t].name) + '</option>';
+    }).join('');
+    const pick='<label class="pick">비교 <select data-compare>' + options + '</select></label>';
+    const aligned=StockCharts.align([s.chart,b,...(other?[other.chart]:[])]);
+    if (!aligned) return pick+'<p class="empty">공통 날짜의 유효한 종가가 부족해 비교를 보류합니다.</p>';
+    const {dates,values}=aligned;
+    const lines=[{cls:'now',name:s.name,v:values[0]}, {cls:'month',name:b.name,v:values[1]}];
+    if (other) lines.push({cls:'year',name:other.name,v:values[2]});
     var W = 720, H = 260, L = 44, R = 16, T = 14, B = 30, n = dates.length;
     var all = [].concat.apply([], lines.map(function (l) { return l.v; })).filter(function (x) { return x != null; });
     var lo = Math.floor(Math.min.apply(null, all) / 10) * 10, hi = Math.ceil(Math.max.apply(null, all) / 10) * 10;
+    if (hi===lo) {lo-=10;hi+=10;}
     function x(i) { return L + i * (W - L - R) / (n - 1); }
     function y(v) { return T + (hi - v) / (hi - lo) * (H - T - B); }
     var grid = '', step = Math.max(10, Math.ceil((hi - lo) / 5 / 10) * 10);
@@ -614,11 +611,8 @@
       return '<span class="legend-item"><svg aria-hidden="true" width="28" height="10"><line class="curve-' + l.cls + '" x1="1" x2="27" y1="5" y2="5"></line></svg>' + esc(l.name) + ' ' + signed(end - 100, 1, '%') + '</span>';
     }).join('');
     var gap = lines[0].v[n - 1] - lines[1].v[n - 1];
-    var options = '<option value="">비교 종목 없음</option>' + Object.keys(DATA.stocks).filter(function (t) { return t !== s.ticker; }).map(function (t) {
-      return '<option value="' + esc(t) + '"' + (t === state.compare ? ' selected' : '') + '>' + esc(DATA.stocks[t].name) + '</option>';
-    }).join('');
-    return '<div class="card-head"><p class="lead">' + md(dates[0]) + ' 이후 ' + esc(b.name) + ' 대비 <b class="' + dir(gap) + '">' + signed(gap, 1, '%p') + '</b></p>' +
-      '<label class="pick">비교 <select data-compare>' + options + '</select></label></div>' +
+    return '<div class="card-head"><p class="lead">' + md(dates[0]) + ' ~ ' + md(dates[n-1]) + ' · ' + esc(b.name) + ' 대비 <b class="' + dir(gap) + '">' + signed(gap, 1, '%p') + '</b></p>' +
+      pick + '</div>' + (s.stale || b.stale || other?.stale?'<small>이전 자료가 포함된 비교입니다.</small>':'') +
       '<div class="legend">' + legend + '</div>' +
       '<svg class="curve" role="img" aria-label="' + esc(s.name) + '과 ' + esc(b.name) + '의 기간 수익률 비교. 시작일을 100으로 맞춘 값." viewBox="0 0 ' + W + ' ' + H + '">' + grid + ticks + paths + '</svg>';
   }
@@ -729,9 +723,9 @@
       }).join('') + '</div>';
     }).join(''), '노션 「차트 분석」의 기준을 자동 점검한 참고용 알림입니다. 기준 숫자는 config/dashboard.json 의 chart_rules 에서 바꿉니다.');
 
-    var charts = box('나스닥 대비 상대 강도와 종목 비교', '<div id="strength" class="stack">' + strengthChart(s) + '</div>', '시작일을 100으로 맞춘 값입니다. 비교 종목을 고르면 선이 하나 더 그려집니다.') +
+    var charts = box('나스닥 대비 상대 강도와 종목 비교', '<div id="strength" class="stack">' + strengthChart(s) + '</div>', '모든 종목과 지수에 종가가 있는 공통 날짜만 남기고 시작일을 100으로 맞췄습니다. 시장마다 마감 시각이 다릅니다.') +
       box('트레이딩뷰 차트', '<div id="tv" data-symbol="' + esc(s.market === 'kr' ? 'KRX:' + s.ticker.replace(/\.K[SQ]$/, '') : s.ticker) + '"></div>',
-        '트레이딩뷰 무료 위젯입니다. 한국 종목은 무료 위젯에서 표시되지 않을 수 있습니다. 차트가 비어 있으면 위의 트레이딩뷰 바로가기를 누르세요.');
+        'TradingView 위젯에서 표시되지 않는 종목은 저장 종가를 선택하세요. 표시 수익률은 저장 기간의 첫 종가 대비입니다.');
 
     var multiBox = box('여러 종목 비교 차트', '<div id="multi" data-t="' + esc(s.ticker) + '"><p class="empty">불러오는 중입니다…</p></div>',
       '관심 종목 중 SEC 재무가 있는 미국 종목을 최대 5개까지 골라 같은 지표로 겹쳐 봅니다(고른 종목은 브라우저에 저장). 주가는 고른 종목 모두에 값이 있는 첫 주를 100으로 맞춘 주간 종가(Yahoo), 재무 지표는 SEC 분기 값(외국 기업은 연간), P/E·P/S·EV/EBITDA는 밸류에이션 5년 위치와 같은 주간 값입니다. 재무 지표는 상장 전 분기가 없을 수 있습니다. 선 위에 마우스를 올리거나 누르면 그 날짜의 값이 나옵니다.');
@@ -1561,12 +1555,7 @@
     return stockList();
   };
   function loadTradingView(holder) {
-    var w = document.createElement('div'), inner = document.createElement('div'), sc = document.createElement('script');
-    w.className = 'tradingview-widget-container'; inner.className = 'tradingview-widget-container__widget';
-    sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'; sc.async = true;
-    sc.text = JSON.stringify({ autosize: true, symbol: holder.dataset.symbol, interval: 'D', timezone: 'Asia/Seoul', theme: root.dataset.theme === 'dark' ? 'dark' : 'light',
-      style: '1', locale: 'kr', allow_symbol_change: false, hide_side_toolbar: true, support_host: 'https://www.tradingview.com' });
-    holder.innerHTML = ''; holder.className = 'tv-on'; w.appendChild(inner); w.appendChild(sc); holder.appendChild(w);
+    StockCharts.show(holder,DATA.stocks[state.stock],root.dataset.theme==='dark',{esc,price,signed,fmt});
   }
 
   // ───────── 스크리너 (나스닥 100 + 관심 종목, AI 아님) ─────────

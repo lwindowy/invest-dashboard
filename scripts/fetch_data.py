@@ -1555,6 +1555,9 @@ def main():
         bench = {"name": config["benchmark"]["name"], "dates": [day(d) for d in b.index], "close": [num(v) for v in b]}
     except Exception as exc:
         warn("비교 지수", exc)
+        old_benchmark = (prev or {}).get("benchmark") or {}
+        if old_benchmark.get("name") == config["benchmark"]["name"]:
+            bench = dict(old_benchmark, stale=True)
     try:
         curve = build_curve(ctx)
     except Exception as exc:
