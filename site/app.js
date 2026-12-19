@@ -388,6 +388,24 @@
         '<p class="src">연방기금금리 선물 가격으로 회의마다 시장이 기대하는 금리를 구하고, 그 금리가 ' + fw.step_bp + 'bp 단위의 이웃한 두 결과 사이 어디쯤인지로 확률을 나눴습니다(CME FedWatch와 같은 원리, 자체 계산). ' +
         '먼 회의일수록 거래가 적어 값이 거칩니다. "전망"은 경제전망을 함께 내는 회의입니다. 출처: ' + esc(fw.source) + ' · ' + md(fw.asof) + ' 종가 기준</p></section>';
     },
+    launches: function (sec) {
+      const info=DATA.launches, rows=CalendarData.launchRows(info);
+      const age=Date.now()-Date.parse(info?.checked);
+      const known=Array.isArray(info?.rows) && age>=0 && age<86400000;
+      const status=known ? (info.stale?'이전 자료 · ':'')+esc(info.checked.slice(0,16).replace('T',' '))+' 기준' : '갱신 대기';
+      function render(r) {
+        return '<li><time>'+md(r.date)+' '+weekday(r.date)+' · '+esc(r.local)+'</time>'+
+          '<b lang="en">'+esc(r.title)+'</b><span>'+esc(r.timing)+' · '+
+          '<a target="_blank" rel="noopener noreferrer" href="https://ll.thespacedevs.com/2.3.0/launches/'+
+          encodeURIComponent(r.id)+'/">원자료 ↗</a></span></li>';
+      }
+      const list=rows.length ? '<ol>'+rows.slice(0,6).map(render).join('')+'</ol>'+
+        (rows.length>6?'<details><summary>다음 발사 '+(rows.length-6)+'건</summary><ol>'+rows.slice(6).map(render).join('')+'</ol></details>':'')
+        : '<p class="empty">'+(known?'30일 안에 시각까지 확인된 발사가 없습니다.':'최근 24시간 이내에 받은 발사 일정이 없습니다.')+'</p>';
+      return box(sec.label,'<div class="rocket-dates"><div class="card-head"><small>'+status+'</small>'+
+        '<a href="#calendar">캘린더에서 보기 →</a></div>'+list+'</div>',
+        '<a href="https://thespacedevs.com/llapi" target="_blank" rel="noopener noreferrer">The Space Devs · Launch Library 2 ↗</a> · 한국 시간으로 표시한 가장 이른 발사 예정 시점입니다. 다가오는 50건 중 30일 안에 시각이 나온 일정만 표시합니다. 연기·취소될 수 있습니다.');
+    },
     capex: function (sec) {
       var cx = DATA.capex;
       if (!cx || !cx.companies || !cx.companies.length) return '<section class="card"><h2>' + esc(sec.label) + '</h2><p class="empty">데이터를 받지 못했습니다.</p></section>';
@@ -459,10 +477,10 @@
       var ev = DATA.events || [];
       var body = ev.length ? ev.map(function (e) {
         return '<div class="event"><div class="date"><b>' + md(e.date) + '</b><span>' + weekday(e.date) + '</span></div>' +
-          '<div class="what"><b>' + esc(e.title) + (e.timing ? ' <small>' + esc(e.timing) + '</small>' : '') + '</b><span>' + esc(e.kind) + (e.local ? ' · ' + esc(e.local) : '') + ' · ' + esc(e.source || '') + '</span></div></div>';
+          '<div class="what"><b>' + esc(e.title) + (e.timing ? ' <small>' + esc(e.timing) + '</small>' : '') + '</b><span>' + esc(e.kind) + (e.local ? ' · ' + esc(e.local) : '') + ' · ' + esc(e.source || '') + (e.stale?' · 이전 자료':'') + '</span></div></div>';
       }).join('') : '<p class="empty">앞으로 30일 안에 잡힌 일정이 없습니다.</p>';
       return '<section class="card" aria-label="' + esc(sec.label) + '"><h2>' + esc(sec.label) + '</h2>' + body +
-        '<p class="src">전체 일정은 <a href="#calendar">캘린더 탭</a>에서 봅니다. 실적일은 회사 확정 전에는 바뀔 수 있습니다.</p></section>';
+        '<p class="src">전체 일정은 <a href="#calendar">캘린더 탭</a>에서 봅니다. 실적일과 발사 예정 시각은 바뀔 수 있습니다.</p></section>';
     },
     rows: function (sec) {
       var rows = sec.items.map(function (id) {
@@ -3796,7 +3814,7 @@
   });
 
   // ───────── 캘린더 탭 ─────────
-  var KINDS = ['실적', '경제지표', 'FOMC', '만기', '내 이벤트'];
+  var KINDS = ['실적', '경제지표', 'FOMC', '만기', '내 이벤트', '발사'];
   function kstToday() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   // 이번 주·다음 주 실적 발표 (월~일, 한국 날짜)
@@ -3969,8 +3987,9 @@
     refreshCatalysts('[data-ct-field="'+k+'"]');
   });
   function calendarMonth(ym) {
-    return (DATA.events_all || []).filter(e=>e.date.slice(0,7)===ym &&
-      !state.kinds[KINDS.includes(e.kind) ? e.kind : '내 이벤트']);
+    return (DATA.events_all || []).concat(CalendarData.launchRows(DATA.launches)).filter(e=>e.date.slice(0,7)===ym &&
+      !state.kinds[KINDS.includes(e.kind) ? e.kind : '내 이벤트'])
+      .sort((a,b)=>(a.net || a.date).localeCompare(b.net || b.date));
   }
   document.addEventListener('click',e=>{
     const button=e.target.closest('[data-ical]');
@@ -4009,12 +4028,12 @@
     var grid = '<div class="cal" aria-hidden="true"><div class="dow">' + '일월화수목금토'.split('').map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div><div class="days">' + cells + '</div></div>';
     var list = inMonth.length ? inMonth.map(function (e) {
       return '<div class="event' + (e.date < today ? ' past' : '') + '"><div class="date' + (e.date === today ? ' today' : '') + '"><b>' + md(e.date) + '</b><span>' + weekday(e.date) + '</span></div>' +
-        '<div class="what"><b>' + esc(e.title) + (e.timing ? ' <small>' + esc(e.timing) + '</small>' : '') + '</b><span>' + esc(e.kind) + (e.local ? ' · ' + esc(e.local) : '') + ' · ' + esc(e.source || '') + '</span></div></div>';
+        '<div class="what"><b>' + esc(e.title) + (e.timing ? ' <small>' + esc(e.timing) + '</small>' : '') + '</b><span>' + esc(e.kind) + (e.local ? ' · ' + esc(e.local) : '') + ' · ' + esc(e.source || '') + (e.stale?' · 이전 자료':'') + '</span></div></div>';
     }).join('') : '<p class="empty">이 달에 잡힌 일정이 없습니다. 실적일과 경제지표 발표일은 다음 한 건씩만 미리 알 수 있어, 먼 달은 FOMC와 만기일만 보입니다.</p>';
     return '<section class="card" id="catalysts">'+catalystPanel()+'</section>' + earnWeeks(today) + '<section class="card" aria-label="캘린더"><div class="card-head"><h2>' + y + '년 ' + m + '월</h2>' + nav + '</div>' + filters + grid + '</section>' +
       '<section class="card" aria-label="' + m + '월 일정 목록"><div class="card-head"><h2>' + m + '월 일정 ' + inMonth.length + '건</h2>' + download + '</div>' +
       (download ? '<p class="src">이번 달 필터에 남은 일정을 종일 일정으로 저장합니다. 변경 사항은 자동으로 반영되지 않습니다.</p>' : '') + list +
-      '<p class="src">실적일은 한국 시간, 경제지표와 FOMC는 미국 날짜 기준입니다(FOMC 결과는 한국 시간으로 다음 날 새벽). 실적일은 회사 확정 전에는 바뀔 수 있습니다. ' +
+      '<p class="src">실적 발표와 발사는 한국 시간, 미국 경제지표와 FOMC는 미국 날짜 기준입니다(FOMC 결과는 한국 시간으로 다음 날 새벽). 실적일과 발사 예정 시각은 바뀔 수 있습니다. ' +
       '직접 적는 일정은 config/manual.json 의 events 에 넣습니다. 출처: Yahoo Finance, FRED, 연준' + (DATA.fomc && DATA.fomc.fetched ? ' (FOMC ' + md(DATA.fomc.fetched) + ' 확인)' : '') + '</p></section>';
   };
 

@@ -50,6 +50,12 @@ const CalendarData = (() => {
     lines.push('END:VCALENDAR');
     return lines.map(fold).join('\r\n')+'\r\n';
   }
-  return {release,file};
+  function launchRows(info, now=Date.now()) {
+    if (!info || !Array.isArray(info.rows)) return [];
+    const age=now-Date.parse(info.checked);
+    if (!(age>=0 && age<86400000)) return [];
+    return info.rows.filter(r=>Date.parse(r.net)>now).map(r=>({...r,stale:!!info.stale}));
+  }
+  return {release,file,launchRows};
 })();
 if (typeof module!=='undefined') module.exports=CalendarData;

@@ -1012,3 +1012,13 @@ button.cchip { cursor:pointer; background:var(--bg); }
   .dart-grid table { font-size:clamp(11px,3.4vw,14px); }
   .dart-grid th,.dart-grid td { padding:6px 2px; }
 }
+
+.rocket-dates { font-size:14px; }
+.rocket-dates ol { list-style:none; padding:0; display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr)); }
+.rocket-dates li { display:flex; flex-direction:column; gap:6px; border:1px solid var(--line); border-radius:9px; padding:12px; min-width:0; }
+.rocket-dates time { font-weight:600; color:var(--blue); }
+.rocket-dates b { overflow-wrap:anywhere; }
+.rocket-dates span,.rocket-dates small { font-size:13px; color:var(--sub); }
+.rocket-dates span { margin-top:auto; }
+.rocket-dates summary { cursor:pointer; }
+.chip.k5 { background:var(--good-bg); color:var(--good-ink); }

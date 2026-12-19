@@ -28,3 +28,15 @@ test('ICS folds UTF-8 octets, escapes text, deduplicates and preserves year end'
   const uid=value=>file([value],stamp).match(/UID:([^\r]+)/)[1];
   assert.equal(uid(e),uid({...e,title:'이름 변경'}));
 });
+
+test('launch times expire in the UI even if the data file stays unchanged',()=>{
+  const {launchRows}=require('../site/calendar.js');
+  const stamp=Date.parse('2026-12-20T01:00:00+09:00');
+  const rows=[{title:'A',net:'2026-12-20T01:01:00+09:00'},{title:'B',net:'2026-12-25T01:01:00+09:00'}];
+  const info={checked:new Date(stamp).toISOString(),rows,stale:true};
+  assert.equal(launchRows(info,stamp).length,2);
+  assert.equal(launchRows(info,stamp+60000)[0].title,'B');
+  assert.ok(launchRows(info,stamp+60000)[0].stale);
+  assert.equal(launchRows(info,stamp+86400000).length,0);
+  assert.equal(launchRows(null,stamp).length,0);
+});
