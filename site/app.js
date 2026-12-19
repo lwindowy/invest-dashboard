@@ -820,7 +820,7 @@
     if ($('quality')) $('quality').innerHTML = qualityBody(j);
     if ($('qwarn')) $('qwarn').innerHTML = qualityWarn(j);
     if ($('valhist')) $('valhist').innerHTML = valHistBody(j);
-    if ($('calc') && DATA.stocks[j.ticker]) $('calc').innerHTML = calcBody(DATA.stocks[j.ticker], j);
+    if ($('calc') && !$('calcout') && DATA.stocks[j.ticker]) $('calc').innerHTML = calcBody(DATA.stocks[j.ticker], j);
   }
   function loadFin() {
     var holder = $('fin');
@@ -1069,106 +1069,81 @@
   // 기본값은 대시보드가 정한 값: 할인율 10%, 영구 성장률 3%, 1~5년 성장률 = 매출 3년 CAGR(0~30%로 자름), 6~10년 = 그 절반,
   // 매도 시 P/E = 지금 P/E와 5년 P/E 중앙값(없으면 20배) 중 작은 값, 최대 40배(배수가 더 오른다고 가정하지 않음).
   var CALC = null;
-  function calcCtx(s, j) {
-    var f = s.fund || {}, fin = j.financials && typeof j.financials === 'object' ? j.financials : null;
-    var cur = f.currency || s.currency, vc = j.valuation_calc || {};
-    var cap = vc.market_cap || f.market_cap, price = s.price;
-    if (!cap || !price) return null;
-    var c = { cur: cur, price: price, cap: cap, shares: cap / price, src: [] };
-    var q = fin && (fin.quarterly || []).length ? fin.quarterly[fin.quarterly.length - 1] : null;
-    if (fin && fin.ttm) {
-      c.fcf = fin.ttm.fcf; c.ni = fin.ttm.net_income; c.sbc = fin.ttm.sbc; c.end = fin.ttm.end;
-      c.netCash = q && q.net_cash != null ? q.net_cash : f.net_cash;
-      c.src.push('현금흐름·순이익·주식보상비용: SEC 최근 4개 분기 합계(' + md(fin.ttm.end) + ' 끝)');
-      var g3 = ((fin.cagr_pct || {}).revenue || {})['3'];
-      c.g3 = g3;
-    } else {
-      var qs = (f.quarters || []).slice(-4);
-      if (qs.length === 4 && qs.every(function (x) { return x.fcf != null; })) c.fcf = qs.reduce(function (a, x) { return a + x.fcf; }, 0);
-      c.netCash = f.net_cash; c.end = qs.length ? qs[qs.length - 1].date : null;
-      if (qs.length === 4 && qs[0].revenue && qs[3].revenue) c.g3 = null;
-      c.src.push('현금흐름: Yahoo 최근 4개 분기 합계(SEC 재무가 없는 종목)');
-    }
-    c.src.push('시가총액·주가: Yahoo, 순현금: ' + (q ? 'SEC 최근 분기 말' : 'Yahoo'));
-    var vh = (j.valuation_history || {}).metrics || [], pe = vh.filter(function (m) { return m.key === 'pe'; })[0];
-    c.medPe = pe && pe.median ? pe.median : null;
-    var g = c.g3 == null ? 10 : Math.max(0, Math.min(30, Math.round(c.g3)));
-    c.def = { basis: c.fcf != null ? 'fcf' : 'ni', sbc: false, g1: g, g2: Math.round(g / 2), tg: 3, r: 10, years: 5, ge: g, exitPe: Math.round(Math.min(40, c.medPe || 20, c.ni > 0 ? c.cap / c.ni : 40)) };
-    c.inp = Object.assign({}, c.def);
-    return c;
-  }
-  function dcfValue(base, g1, g2, tg, r) {
-    var pv = 0, cf = base;
-    for (var t = 1; t <= 10; t++) { cf *= 1 + (t <= 5 ? g1 : g2); pv += cf / Math.pow(1 + r, t); }
-    return pv + cf * (1 + tg) / (r - tg) / Math.pow(1 + r, 10);
-  }
-  function calcBase(c) {
-    var i = c.inp, b = i.basis === 'ni' ? c.ni : c.fcf;
-    if (b == null) return null;
-    return i.sbc && c.sbc ? b - c.sbc : b;
-  }
   function calcResults(c) {
-    var i = c.inp, base = calcBase(c), cur = c.cur, out = '';
+    var i = c.inp, base = Valuation.baseFlow(c), fair = Valuation.fairPrice(c), cur = c.cur, out = '';
     var pc = function (v) { return '<span class="' + dir(v) + '">' + signed(v, 1, '%') + '</span>'; };
     if (base == null) out += '<p class="empty">기준 현금흐름 값이 없어 계산할 수 없습니다(데이터 없음).</p>';
     else if (base <= 0) out += '<p class="empty">기준 값이 ' + money(base, cur) + '(0 이하)라 DCF가 뜻이 없습니다. 흑자 전환 전 회사는 매출 배수나 IRR로 보는 편이 낫습니다.</p>';
-    else if (i.r / 100 <= i.tg / 100) out += '<p class="empty">할인율이 영구 성장률보다 커야 계산됩니다.</p>';
+    else if (c.netCash === null) out += '<p class="empty">순현금을 확인할 수 없어 DCF와 역DCF를 계산하지 않습니다.</p>';
+    else if (![i.g1,i.g2,i.tg,i.r].every(Number.isFinite)) out += '<p class="empty">성장률과 할인율을 모두 입력하세요.</p>';
+    else if (Math.min(i.g1,i.g2,i.tg) <= -100) out += '<p class="empty">각 성장률은 −100%보다 커야 합니다.</p>';
+    else if (i.r <= i.tg) out += '<p class="empty">할인율이 영구 성장률보다 커야 계산됩니다.</p>';
+    else if (fair === null) out += '<p class="empty">계산 가능한 숫자 범위를 벗어났습니다. 입력값을 확인하세요.</p>';
     else {
-      var nc = c.netCash || 0, val = function (g1, g2, tg, r) { return (dcfValue(base, g1, g2, tg, r) + nc) / c.shares; };
-      var fair = val(i.g1 / 100, i.g2 / 100, i.tg / 100, i.r / 100);
-      var lo = -0.5, hi = 1.5, target = c.cap - nc;
-      for (var k = 0; k < 80; k++) { var mid = (lo + hi) / 2; if (dcfValue(base, mid, mid, i.tg / 100, i.r / 100) < target) lo = mid; else hi = mid; }
-      var implied = (lo + hi) / 2 * 100;
-      out += '<div class="facts">' + fact('DCF 적정 주가', price(fair, cur), '현재가 ' + price(c.price, cur) + ' 대비 ' + pc((fair / c.price - 1) * 100)) +
-        fact('역DCF: 지금 주가에 담긴 성장률', implied >= 149 ? '연 150% 이상' : implied <= -49 ? '연 −50% 이하' : '연 ' + fmt(implied, 1) + '%',
+      var implied = Valuation.reverse(base,c.cap-c.netCash,i.tg,i.r);
+      var reverse = implied.bound || (Number.isFinite(implied.growth) ? '연 ' + fmt(implied.growth, 1) + '%' : '–');
+      out += '<div class="facts">' + fact('DCF 적정 주가', fair > 0 ? price(fair, cur) : '–', fair > 0 ?
+        '현재가 ' + price(c.price, cur) + ' 대비 ' + pc((fair / c.price - 1) * 100) : '순부채 차감 후 지분 가치가 0 이하입니다.') +
+        fact('역DCF: 지금 주가에 담긴 성장률', reverse, reverse === '–' ? '시가총액에서 순현금을 뺀 기업가치가 0 이하이거나 계산 범위를 벗어납니다.' :
           '앞으로 10년 동안 기준 값이 매년 이만큼 늘어야 지금 주가가 맞습니다(할인율 ' + i.r + '%, 영구 ' + i.tg + '%)') + '</div>';
       var rs = [i.r - 1, i.r, i.r + 1], ts = [i.tg - 1, i.tg, i.tg + 1];
       out += '<h3 class="sub">할인율·영구 성장률을 바꾸면 (적정 주가)</h3><div class="scroll-x"><div class="ctable"><div class="ctr th"><span>할인율 \\ 영구</span>' +
         ts.map(function (t) { return '<span>' + t + '%</span>'; }).join('') + '</div>' + rs.map(function (r) {
           return '<div class="ctr"><span>' + r + '%</span>' + ts.map(function (t) {
-            if (r <= t) return '<span class="flat">–</span>';
-            var v = val(i.g1 / 100, i.g2 / 100, t / 100, r / 100);
+            var v = Valuation.fairPrice(c,t,r);
+            if (!(v > 0)) return '<span class="flat">–</span>';
             return '<span class="' + (r === i.r && t === i.tg ? 'calc-me ' : '') + dir(v - c.price) + '">' + price(v, cur) + '</span>';
           }).join('') + '</div>';
         }).join('') + '</div></div>';
     }
     // IRR: 지금 사서 N년 뒤 '그때 EPS × 매도 P/E'에 판다고 할 때 연 수익률 (배당은 뺌)
-    var eps = c.ni != null ? c.ni / c.shares : null;
-    if (eps != null && eps > 0) {
-      var exitPrice = eps * Math.pow(1 + i.ge / 100, i.years) * i.exitPe, irr = (Math.pow(exitPrice / c.price, 1 / i.years) - 1) * 100;
-      out += '<h3 class="sub">IRR: ' + i.years + '년 보유하면</h3><div class="facts">' + fact('연 수익률', pc(irr), '배당 제외') +
-        fact(i.years + '년 뒤 예상 주가', price(exitPrice, cur), '주당순이익 ' + price(eps * Math.pow(1 + i.ge / 100, i.years), cur) + ' × P/E ' + i.exitPe + '배') +
-        fact('지금 주당순이익', price(eps, cur), '최근 4개 분기 순이익 ÷ 주식 수') + '</div>';
-    } else out += '<h3 class="sub">IRR</h3><p class="empty">' + (eps == null ? '최근 4개 분기 순이익 값이 없어(데이터 없음)' : '최근 4개 분기 순이익이 0 이하(적자)라') + ' IRR을 계산하지 않습니다.</p>';
+    var ret = Valuation.returns(c);
+    if (ret) {
+      out += '<h3 class="sub">IRR: ' + i.years + '년 보유하면</h3><div class="facts">' + fact('연 수익률', pc(ret.irr), '배당 제외') +
+        fact(i.years + '년 뒤 예상 주가', price(ret.price, cur), '주당순이익 ' + price(ret.future, cur) + ' × P/E ' + i.exitPe + '배') +
+        fact('지금 주당순이익', price(ret.eps, cur), '최근 4개 분기 순이익 ÷ 주식 수') + '</div>';
+    } else {
+      var reason = c.ni === null ? '최근 4개 분기 순이익이 없습니다.' : c.ni <= 0 ? '최근 4개 분기 순이익이 0 이하입니다.' :
+        '보유 기간은 1년 이상의 정수, EPS 성장률은 −100% 초과, 매도 P/E는 양수로 입력하세요. 계산 범위를 벗어난 값도 표시하지 않습니다.';
+      out += '<h3 class="sub">IRR</h3><p class="empty">' + reason + '</p>';
+    }
     return out;
   }
   function calcBody(s, j) {
-    var c = CALC = calcCtx(s, j);
-    if (!c) return '<p class="empty">시가총액이나 주가가 없어 계산할 수 없습니다(데이터 없음).</p>';
+    var c = CALC = Valuation.context(s, j);
+    if (!c) return '<p class="empty">주가와 시가총액이 양수이고 재무와 통화가 일치할 때 계산할 수 있습니다.</p>';
     c.ticker = s.ticker;
+    if (c.fcf === null && c.ni === null) return '<p class="empty">연속 4개 분기의 FCF나 순이익이 있어야 계산할 수 있습니다.</p>';
     var i = c.inp, cur = c.cur;
+    var source = (c.sec ? 'SEC' : 'Yahoo') + ' 최근 4개 분기 합계(' + esc(c.end) + ' 종료). 시가총액·주가는 Yahoo, 순현금은 ' + c.cashSource + '.';
+    if (c.stale) source += ' 수집 실패로 이전 자료가 포함됐습니다.';
     var num = function (key, label, unit, step) {
       return '<label class="cin"><span>' + label + '</span><span><input type="number" inputmode="decimal" step="' + (step || 1) + '" data-calc="' + key + '" value="' + i[key] + '">' + unit + '</span></label>';
     };
     var basis = '<label class="cin"><span>기준 값</span><span><select data-calc="basis">' +
       (c.fcf != null ? '<option value="fcf"' + (i.basis === 'fcf' ? ' selected' : '') + '>잉여현금흐름(FCF) ' + money(c.fcf, cur) + '</option>' : '') +
       (c.ni != null ? '<option value="ni"' + (i.basis === 'ni' ? ' selected' : '') + '>순이익 ' + money(c.ni, cur) + '</option>' : '') + '</select></span></label>' +
-      (c.sbc ? '<label class="chk"><input type="checkbox" data-calc="sbc"' + (i.sbc ? ' checked' : '') + '> 주식보상비용(' + money(c.sbc, cur) + ') 빼기</label>' : '');
-    return '<div class="calc-in">' + basis + num('g1', '1~5년 성장률', '%') + num('g2', '6~10년 성장률', '%') + num('tg', '영구 성장률', '%', 0.5) + num('r', '할인율', '%', 0.5) + '</div>' +
+      (c.sbc > 0 && c.fcf !== null ? '<label class="chk"><input type="checkbox" data-calc="sbc"' + (i.sbc ? ' checked' : '') + '> 주식보상비용(' + money(c.sbc, cur) + ') 빼기 · FCF만</label>' : '');
+    return '<p class="src">' + source + '</p><div class="calc-in">' + basis + num('g1', '1~5년 성장률', '%') + num('g2', '6~10년 성장률', '%') + num('tg', '영구 성장률', '%', 0.5) + num('r', '할인율', '%', 0.5) + '</div>' +
       '<div class="calc-in">' + num('years', 'IRR 보유 기간', '년') + num('ge', '주당순이익 성장률', '%') + num('exitPe', '매도 시 P/E', '배') +
       '<button type="button" class="btn small" data-calc-reset>기본값으로</button></div>' +
-      '<div id="calcout">' + calcResults(c) + '</div>' +
+      '<div id="calcout" aria-live="polite">' + calcResults(c) + '</div>' +
       '<p class="src">기본값은 대시보드가 정한 값입니다: 할인율 10%, 영구 성장률 3%, 1~5년 성장률 = 매출 3년 연평균 성장률' +
       (c.g3 != null ? '(' + fmt(c.g3, 1) + '%)' : '(값 없음 → 10%)') + '을 0~30%로 자른 값, 6~10년 = 그 절반, 매도 시 P/E = 지금 P/E와 5년 P/E 중앙값' + (c.medPe ? '(' + fmt(c.medPe, 1) + '배)' : '(값 없음 → 20배)') + ' 중 작은 값을 40배 이하로(배수가 더 오른다고 가정하지 않음). ' +
       '적정 주가 = (10년 현금흐름 현재가치 + 10년 뒤 영구가치 + 순현금 ' + money(c.netCash, cur) + ') ÷ 주식 수(시가총액 ÷ 주가). 역DCF는 1~10년 성장률을 하나로 두고 지금 시가총액과 맞는 값을 찾습니다. ' +
-      c.src.join('. ') + '. 결과는 가정에 따라 크게 바뀌는 참고용 계산이며 투자 권유가 아닙니다.</p>';
+      '순이익 기준은 현금흐름을 순이익으로 대신한 근삿값입니다. 순이익에 이미 반영된 주식보상비용은 다시 빼지 않습니다. 결과는 가정에 따라 크게 바뀌는 참고용 계산이며 투자 권유가 아닙니다.</p>';
   }
   document.addEventListener('input', function (ev) {
     var el = ev.target, key = el.dataset && el.dataset.calc;
     if (!key || !CALC || !$('calcout')) return;
-    CALC.inp[key] = el.type === 'checkbox' ? el.checked : key === 'basis' ? el.value : Number(el.value);
-    if (key !== 'basis' && key !== 'sbc' && !isFinite(CALC.inp[key])) return;
-    if (key === 'years' && CALC.inp.years < 1) return;
+    CALC.inp[key] = el.type === 'checkbox' ? el.checked : key === 'basis' ? el.value : el.valueAsNumber;
+    if (key === 'basis') {
+      var sbc = $('calc').querySelector('[data-calc="sbc"]');
+      if (sbc) {
+        sbc.disabled = el.value === 'ni';
+        sbc.checked = !sbc.disabled && CALC.inp.sbc;
+      }
+    }
     $('calcout').innerHTML = calcResults(CALC);
   });
   document.addEventListener('click', function (ev) {
@@ -1990,7 +1965,7 @@
       return {error:'성장률 범위는 −100% 초과~200% 이하, 간격은 양수, 할인율은 4% 초과~50% 이하, PSR은 양수로 입력하세요.'};
     function values(rate) {
       return [g-w,g,g+w].map(function (v) {
-        var value = cash ? dcfValue(c.fcf,v/100,v/200,0.03,rate/100) + c.netCash :
+        var value = cash ? Valuation.discounted(c.fcf,v,v/2,3,rate) + c.netCash :
           c.sales * Math.pow((1+v/100)/(1+rate/100),5) * m;
         return value / c.shares;
       });
@@ -1999,16 +1974,11 @@
     var all = [values(r-1),values(r),values(r+1)];
     if (all.some(function (v) { return !(v[2] > v[0] && v[0] > 0 && v.every(Number.isFinite)); }))
       return {error:'유효한 양수 주당가치 범위를 구할 수 없습니다. 부채와 성장 가정을 확인하세요.'};
-    var implied = null;
-    if (cash) {
-      var lo = -0.5, hi = 1.5, target = c.cap - c.netCash;
-      function ev(x) { return dcfValue(c.fcf,x,x,0.03,r/100); }
-      if (target >= ev(lo) && target <= ev(hi)) {
-        for (var z=0; z<60; z++) { var mid=(lo+hi)/2; if (ev(mid)<target) lo=mid; else hi=mid; }
-        implied=50*(lo+hi);
-      }
-    } else implied=100*(Math.pow(c.cap/(c.sales*m),1/5)*(1+r/100)-1);
-    return {cash:cash, values:all[1], implied:implied, positions:all.map(position), growth:[g-w,g,g+w]};
+    var implied = cash ? Valuation.reverse(c.fcf,c.cap-c.netCash,3,r).growth :
+      100*(Math.pow(c.cap/(c.sales*m),1/5)*(1+r/100)-1);
+    var positions = all.map(position);
+    if (!positions.every(Number.isFinite)) return {error:'가격 범위가 너무 좁습니다. 간격과 할인율을 확인하세요.'};
+    return {cash:cash, values:all[1], implied:Number.isFinite(implied)?implied:null, positions:positions, growth:[g-w,g,g+w]};
   }
   function estimateReview(s) {
     var log=s.eps_log || [], er=(s.fund || {}).earnings || {}, nd=er.next_detail || {};
@@ -2041,7 +2011,7 @@
     if (!ready) reason.push('과거 배수 비교 부족');
     if (!Number.isFinite(c.g3)) reason.push('매출 성장 이력 부족');
     if (s.stale || (s.fund || {}).stale || !c.end || Date.parse(DATA.generated_at)-Date.parse(c.end)>180*86400000) reason.push('재무 기준일 확인 필요');
-    if (s.stale) limited=true;
+    if (c.stale) { limited=true; reason.push('이전 자료 포함'); }
     if (high-low>30) {limited=true;reason.push('할인율에 민감');}
     return '<div class="range45"><b>현재가 '+price(c.price,c.cur)+'</b><span>가정 내 위치 '+fmt(pos[1],1)+'% · 범위 '+fmt(low,1)+'~'+fmt(high,1)+'%</span></div>'+
       '<div class="cases45">'+result.values.map(function (v,i) { return '<div>'+['보수','기준','낙관'][i]+' · '+signed(result.growth[i],1,'%')+'<strong>'+price(v,c.cur)+'</strong>현재가 대비 '+signed(100*(v/c.price-1),1,'%')+'</div>'; }).join('')+'</div>'+
@@ -2051,10 +2021,9 @@
       '<p>최대 5년 '+(result.cash?'PER':'PSR')+' 위치 · '+(ready?fmt(hist.current,1)+'배 / 중앙값 '+fmt(hist.median,1)+'배 · '+fmt(hist.percentile,0)+'백분위 ('+esc(hist.from)+' ~ '+esc(hist.asof)+')':'비교 이력 부족')+'</p>';
   }
   function scenarioContext(s,j) {
-    var c=calcCtx(s,j);
+    var c=Valuation.context(s,j);
     if (!c || c.cur!==s.currency) return null;
     c.periods=(j.financials || {}).quarterly || [];
-    c.sales=((j.financials || {}).ttm || {}).revenue;
     c.cash=c.fcf>0 && Number.isFinite(c.netCash);
     c.hist=((j.valuation_history || {}).metrics || []).find(function (m) { return m.key===(c.cash?'pe':'ps'); });
     return c;
@@ -2071,7 +2040,7 @@
       var key=v.kind==='FCF'?'fcf':'revenue';
       var quarters=c.periods.filter(function (q) { return q.end>v.end; }).slice(0,4);
       var days=quarters.length===4 ? (Date.parse(quarters[3].end)-Date.parse(v.end))/86400000 : 0;
-      var actual=days>=350 && days<=380 && quarters.every(function (q) { return Number.isFinite(q[key]); }) ?
+      var actual=days>=350 && days<=380 && Valuation.continuous(quarters,'end') && quarters.every(function (q) { return Number.isFinite(q[key]); }) ?
         quarters.reduce(function (sum,q) { return sum+q[key]; },0) : elapsed>=350 && elapsed<=380 ? (v.kind==='FCF'?c.fcf:c.sales) : null;
       var error=Number.isFinite(actual) ? '실제 '+money(actual,c.cur)+' · 오차 '+signed((actual/v.value-1)*100,1,'%') :
         elapsed>380 ? '해당 결산 자료 부족' : '1년 뒤 같은 분기 자료 대기';
@@ -2099,7 +2068,7 @@
       var ps=c.hist && c.hist.median>0 ? c.hist.median : null;
       function input(k,label,value) { return '<label>'+label+'<input type="number" step="any" inputmode="decimal" name="'+k+'" value="'+value+'"></label>'; }
       main.innerHTML='<p><b>'+(c.cash?'FCF 기준 10년 DCF':'매출 기준 5년 PSR')+'</b> · '+esc(c.end)+' 종료 4분기 '+money(c.cash?c.fcf:c.sales,c.cur)+'</p>'+
-        '<div class="sc-fields">'+input('g','기준 연성장률 (%)',c.def.g1)+input('width','상하 간격 (%p)',5)+input('rate','할인율 (%)',10)+
+        '<div class="sc-fields">'+input('g','기준 연성장률 (%)',c.inp.g1)+input('width','상하 간격 (%p)',5)+input('rate','할인율 (%)',10)+
         (c.cash?'':input('mult','5년 뒤 PSR (배)',ps || ''))+'</div><div class="sc-output" aria-live="polite"></div>'+
         '<details><summary>가정과 자료 출처</summary><p>기준 성장률은 과거 3년 매출 성장률을 반올림해 0~30%로 제한한 예시입니다. 자료가 없으면 10%입니다. 간격 5%p와 할인율 10%는 변경할 수 있습니다.</p>'+
         '<p>'+(c.cash?'1~5년 FCF 성장률에 입력값을 적용하고 6~10년에는 절반으로 낮춥니다. 영구 성장률은 3%입니다. 순현금을 더한 뒤 추정 주식 수로 나눕니다. 역DCF는 10년간 동일한 성장률을 가정합니다.':
@@ -2115,7 +2084,7 @@
       }
       main.addEventListener('input',update);
       main.querySelector('[data-record45]').onclick=function () {
-        var a=update(), day=DATA.generated_at.slice(0,10), base=c.cash?c.fcf:c.sales;
+        var a=update(), day=kstToday(), base=c.cash?c.fcf:c.sales;
         if (scenarioModel(c,a).error || !c.end) return;
         var log=priorReview(c).filter(function (x) { return x.day!==day; });
         log.push({day:day,currency:c.cur,end:c.end,kind:c.cash?'FCF':'매출',g:a.g,base:base,value:base*(1+a.g/100)});
@@ -2129,7 +2098,7 @@
     }
     if (AIF[key]) {draw(AIF[key]);return;}
     fetch(aiUrl(t)+'?t='+Date.now(),{cache:'no-store'}).then(function (r) {if (!r.ok) throw Error();return r.json();})
-      .then(function (j) { if (j.ticker!==t) throw Error(); AIF[key]=j; draw(j); })
+      .then(function (j) { if (j.ticker!==t || key!==t+DATA.generated_at) throw Error(); AIF[key]=j; draw(j); })
       .catch(function () {main.textContent='재무 자료를 불러오지 못했습니다. 닫고 다시 열어 주세요.';});
   }
   document.addEventListener('click',function (ev) {
