@@ -170,14 +170,33 @@ class Snapshot:
         assert months.first.get_attribute("data-month") != start
         months.first.click()
         assert months.first.get_attribute("data-month") == start
-        self.visit("industry", ".sm-map")
-        rows = json.loads((self.folder / "map.json").read_text())["rows"]
-        assert loc("[data-sm]").count() == len(rows)
+        loc('#tabs a[data-tab="industry"]').focus()
+        p.keyboard.press("Enter")
+        loc('#tabs [data-tab="industry"][aria-current="page"]').wait_for()
+        loc(".sm-map").wait_for()
+        assert p.evaluate("document.activeElement.dataset.tab") == "industry"
+        snapshot = json.loads((self.folder / "map.json").read_text())
+        rows = snapshot["rows"]
+        assert loc("[data-sm][aria-label]").count() == loc("#map-symbol option").count() == len(rows)
+        symbol = rows[-1][snapshot["fields"].index("t")]
+        loc("#map-symbol").select_option(symbol)
+        loc("#map-symbol").focus()
+        p.keyboard.press("Tab")
+        p.keyboard.press("Enter")
+        loc(".sm-tip").wait_for()
+        assert p.evaluate("document.activeElement.dataset.sm") == symbol
+        assert symbol in loc(".sm-tip").inner_text()
+        p.keyboard.press("Escape")
+        assert not loc(".sm-tip").is_visible()
+        p.keyboard.press("Tab")
+        assert not p.evaluate("document.activeElement.hasAttribute('data-sm')")
+        self.check()
         for key in ("data-map-p", "data-heat", "data-chain-p"):
             for period in loc(f"[{key}]").evaluate_all("(a,k)=>a.map(e=>e.getAttribute(k))", key):
                 button = loc(f'[{key}="{period}"]').first
                 button.click()
                 assert button.get_attribute("aria-pressed") == "true", (key,period)
+                assert loc("#map-symbol").input_value() == symbol
                 self.check()
 
     def search(self):

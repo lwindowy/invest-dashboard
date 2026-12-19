@@ -27,6 +27,7 @@
 |---|---|---|
 | [main](https://github.com/lwindowy/invest-dashboard/tree/8c5d7c8ec6de09f1b9cae171b70865823dfa3d89) | 8c5d7c8 · #60 병합, 18-7차 1~2단계 | 최신 HEAD와 Pages 배포 결과를 따로 확인 |
 | [문서 PR #61](https://github.com/lwindowy/invest-dashboard/pull/61) | d24b07c · 확장본 병합 | 인수인계 갱신 유지 |
+| [통합 PR #62](https://github.com/lwindowy/invest-dashboard/pull/62) | 작성 시점에 열린 상태. 18-7차 후속 검증·수집·재무·개인 기록 통합 | 병합 여부와 배포를 따로 확인. 운영 점검 순서는 12절 참고 |
 | [ai-results](https://github.com/lwindowy/invest-dashboard/tree/ai-results) | `e6d1284` · 뉴스 분류 결과 커밋 | 결과 전용 브랜치. 코드 개발 기준으로 쓰거나 main과 일괄 병합하지 않기 |
 
 **읽는 순서** · CODEX_HANDOFF.md와 AGENTS.md → README.md의 ‘새 대화에서 이어가기’, ‘나중에 할 일’ → CHANGELOG.md → docs/opportunities.md와 관련 코드·테스트. 과거 feature/weekly-discovery-history의 discoveryWeeks를 별도로 병합하지 않는다. 실제 관측은 #60의 weeklyAudit를 이어 쓴다.
@@ -317,6 +318,7 @@ PC 1280px·휴대폰 390px에서 변경 화면과 기존 기능을 확인하고 
 
 - Python 3.12·3.13에서 각 166개, Node.js 43개, 투자 논리 3개, JS 문법과 워크플로의 YAML·셸·화면 파일 버전을 검사했다. 같은 테스트를 두 버전에서 실행한 횟수를 합산하지 않는다.
 - 이전 배포본의 지표 55개, 차트 36개, 종목 15개, 미국 재무 13개, 지도 500곳, 심사 20곳으로 수집 중단과 두 차례 갱신을 재현했다. 320·390·768·1280px에서 9개 탭과 15개 종목, 옛 데이터·장애·새 화면을 검사했다. 승인 자료는 실제로 비어 있어 승인이 있는 사례는 시험 자료다.
+- 키보드로 메뉴 이동과 지도 종목 찾기, 기간을 바꾼 뒤의 선택 유지를 검사했다. 13개 경로·8개 상세 창과 지도 색상·기간 조합의 자동 검사는 [접근성 검사](tests/accessibility.py)로 반복한다. 화면 낭독기와 iPhone 실기기는 미검증이다.
 - 미국 두 목록의 발행사 누락 916/6,028과 10-Q 집계를 별도 SQL로 대조했다. 43개 재무 파일의 판정 170,954건은 저장된 요약에서 확인했다. 원본 ZIP 재처리, 실제 승인 공백 521주 복원, 전체 시장 상장폐지율·과거 적중률은 검증 범위 밖이다.
 - 국내 두 기업은 두 시세표 120일씩과 공시 18건을 대조했다. Yahoo와 비교하면 13건 일치, 2건 차이, 3건 차트 범위 밖이다. 공시 시각과 거래 이력을 원문에서 확인하기 전에는 국내 비교에 수익률을 붙이지 않는다.
 - **병합 뒤 첫 점검** · Actions의 실제 수집 소요 시간과 오류, 갱신 검사, Pages 성공, 사이트의 날짜와 값, 외부 위젯, 첫 주 경계를 확인한다. 장애 시 `fresh`를 켜지 말고 마지막 정상 배포를 보존한다. 온라인 접근이 막히면 확인할 수 있었던 보관본의 기준일을 적는다.
@@ -386,3 +388,4 @@ PC 1280px·휴대폰 390px에서 변경 화면과 기존 기능을 확인하고 
 - [#59](https://github.com/lwindowy/invest-dashboard/pull/59) 18-6차 · 병목별 공급사와 생산·계약·특허 근거 확인
 - [#60](https://github.com/lwindowy/invest-dashboard/pull/60) 18-7차 1~2단계 · 미국 중심 심사와 국내 실적 비교, 과거 공시 검증
 - [#61](https://github.com/lwindowy/invest-dashboard/pull/61) 인수인계 및 작업 지침 문서 5개 · 병합
+- [#62](https://github.com/lwindowy/invest-dashboard/pull/62) 대시보드 갱신 중단과 재무 계산 오류 수정, 기업 심사·가설 기록·공시 검증 통합

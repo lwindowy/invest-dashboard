@@ -114,7 +114,7 @@
   function numCard(s, id) {
     if (!s) return '';
     // 차트 이력이 있는 카드는 누르면 큰 차트가 열린다
-    var open = '<div class="num-wrap">' + (s.chart ? '<button type="button" class="num-card" data-chart="' + esc(id) + '" aria-label="' + esc(s.name) + ' 차트 보기">' : '<div class="num-card">');
+    var open = '<div class="num-wrap">' + (s.chart ? '<button type="button" class="num-card" data-chart="' + esc(id) + '" aria-haspopup="dialog" aria-description="차트 보기">' : '<div class="num-card">');
     var close = (s.chart ? '</button>' : '</div>') + q(s.help) + '</div>';
     if (s.error || s.value == null) {
       return '<div class="num-wrap"><div class="num-card"><span class="name">' + esc(s.name) + '</span><span class="value flat">–</span><span class="note">' + esc(s.error_note || '데이터를 받지 못했습니다') + '</span></div>' + q(s.help) + '</div>';
@@ -390,8 +390,8 @@
           '<span>' + rng(t) + ' <small>' + fmt(t.prob, 0) + '%</small></span><span>' + split(m) + '</span></div>';
       }).join('');
       return '<section class="card" aria-label="' + esc(sec.label) + '"><h2>' + esc(sec.label) + q('fedwatch') + (fw.stale ? ' <small class="src">(이전 값)</small>' : '') + '</h2>' + lead + bars +
-        '<h3 class="sub">기대가 어떻게 바뀌었나</h3><div class="scroll-x"><div class="ctable wide fwc-table">' + cmpHead + cmpRows + '</div></div>' +
-        '<h3 class="sub">회의별</h3><div class="scroll-x"><div class="ctable wide fw-table">' + head + rows + '</div></div>' +
+        '<h3 class="sub">기대가 어떻게 바뀌었나</h3><div class="scroll-x" tabindex="0" role="group" aria-label="회의별 금리 기대 변화 표"><div class="ctable wide fwc-table">' + cmpHead + cmpRows + '</div></div>' +
+        '<h3 class="sub">회의별</h3><div class="scroll-x" tabindex="0" role="group" aria-label="회의별 금리 전망 표"><div class="ctable wide fw-table">' + head + rows + '</div></div>' +
         '<p class="src">연방기금금리 선물 가격으로 회의마다 시장이 기대하는 금리를 구하고, 그 금리가 ' + fw.step_bp + 'bp 단위의 이웃한 두 결과 사이 어디쯤인지로 확률을 나눴습니다(CME FedWatch와 같은 원리, 자체 계산). ' +
         '먼 회의일수록 거래가 적어 값이 거칩니다. "전망"은 경제전망을 함께 내는 회의입니다. 출처: ' + esc(fw.source) + ' · ' + md(fw.asof) + ' 종가 기준</p></section>';
     },
@@ -452,7 +452,7 @@
           return '<span>' + (c.quarters[p] == null ? '–' : money(c.quarters[p], 'USD', true)) + '</span>'; }).join('') + '</div>';
       }).join('');
       return '<section class="card" aria-label="' + esc(sec.label) + '"><h2>' + esc(sec.label) + q('bigtech_capex') + '</h2>' + lead + chart +
-        '<div class="scroll-x"><div class="ctable wide cx-table">' + head + rows + '</div></div>' +
+        '<div class="scroll-x" tabindex="0" role="group" aria-label="빅테크 설비투자 표"><div class="ctable wide cx-table">' + head + rows + '</div></div>' +
         '<p class="src">단위: 달러. 분기는 끝난 달 기준이고, 회계 분기가 다른 오라클은 가까운 달로 맞췄습니다(8월 말 → 9월). 값이 없는 분기(–)는 무료 데이터에 빠져 있는 것입니다. 출처: ' + esc(cx.source) + ' · ' + md(cx.fetched) + ' 수집</p></section>';
     },
     insider: function (sec) {
@@ -537,7 +537,7 @@
         if (!s) return '';
         if (s.error || s.value == null) return '<div class="kv"><span class="k">' + esc(s.name) + '</span><span class="src">수집 실패</span></div>';
         var c = change(s);
-        var tag = s.chart ? 'button type="button" data-chart="' + esc(id) + '" aria-label="' + esc(s.name) + ' 차트 보기"' : 'div';
+        var tag = s.chart ? 'button type="button" data-chart="' + esc(id) + '" aria-haspopup="dialog" aria-description="차트 보기"' : 'div';
         return '<' + tag + ' class="kv" title="' + stamp(s) + '"><span class="k">' + esc(s.name) + (s.stale ? ' (이전 값)' : '') + '</span>' +
           '<span class="v"><b>' + fmt(s.value, s.decimals) + esc(s.unit || '') + '</b><span class="' + c.d + '">' + c.text + '</span></span></' + tag.split(' ')[0] + '>';
       }).join('');
@@ -794,7 +794,7 @@
         fact('매수(P) (90일)', sc.summary.buy_count ? sc.summary.buy_count + '건 ' + pill('매수 있음', 'good', true) : '없음', sc.summary.buy_count ? (sc.summary.buy_value == null ? '금액 미확인' : money(sc.summary.buy_value, 'USD')) : '') +
         fact('매도(S) (90일)', sc.summary.sell_count ? sc.summary.sell_count + '건' : '없음', sc.summary.sell_count ? (sc.summary.sell_value == null ? '금액 미확인' : money(sc.summary.sell_value, 'USD')) + ' · 계획 표시 ' + sc.summary.sell_planned + '건' : '') + '</div>' +
         '<h3 class="sub">내부자 클러스터 <small>(' + clusterRule(sc) + ', 180일)</small></h3>' + clusterList(sc) +
-        (trades.length ? '<div class="scroll-x"><div class="ctable wide"><div class="ctr tr5 th"><span>날짜</span><span>누가</span><span>거래</span><span>주식 수</span><span>금액</span></div>' + trades.map(function (r) {
+        (trades.length ? '<div class="scroll-x" tabindex="0" role="group" aria-label="내부자 매매 표"><div class="ctable wide"><div class="ctr tr5 th"><span>날짜</span><span>누가</span><span>거래</span><span>주식 수</span><span>금액</span></div>' + trades.map(function (r) {
           return '<div class="ctr tr5"><span>' + md(r.date) + '</span><span>' + esc(r.owner) + '<br><small>' + esc(r.role) + '</small></span>' +
             '<span>' + pill(r.code === 'P' ? '매수' : r.planned ? '매도 · 계획 표시' : '매도', r.code === 'P' ? 'good' : 'none', true) + '</span>' +
             '<span>' + fmt(r.shares, 0) + '</span><span>' + (r.value ? money(r.value, 'USD') : '–') + '</span></div>';
@@ -1325,7 +1325,7 @@
       return '<span class="' + dir(g) + '">' + (Math.abs(g) >= 1000 ? (g > 0 ? '+' : '−') + '999%↑' : signed(g, 1, '%')) + '</span>';
     }
     var n = rows.length, style = ' style="--cols:' + n + ';min-width:' + (130 + n * 74) + 'px"';
-    var table = n ? '<div class="scroll-x"><div class="ctable wide"><div class="ctr fin th"' + style + '><span>항목</span>' + rows.map(function (r) { return '<span>' + esc(r.period) + '</span>'; }).join('') + '</div>' +
+    var table = n ? '<div class="scroll-x" tabindex="0" role="group" aria-label="장기 재무 표"><div class="ctable wide"><div class="ctr fin th"' + style + '><span>항목</span>' + rows.map(function (r) { return '<span>' + esc(r.period) + '</span>'; }).join('') + '</div>' +
       FIN_ROWS.map(function (m) {
         var label = common && mode === 'value' && m[2] === 'money' && MONEY_OF_REV[m[1]] ? m[0] + ' ÷ 매출' : m[0];
         return '<div class="ctr fin"' + style + '><span>' + esc(label) + '</span>' + rows.map(function (r, i) { return '<span>' + cell(m, r, i) + '</span>'; }).join('') + '</div>';
@@ -1767,7 +1767,7 @@
     if (v == null) return '#6b7280';
     if (v === 0) return '#4b5563';
     var p = Math.round(25 + Math.min(1, Math.abs(v) / SMAP_CAP[key]) * 75);
-    return 'color-mix(in srgb, ' + (v >= 0 ? 'var(--up)' : 'var(--down)') + ' ' + p + '%, #4b5563)';
+    return 'color-mix(in srgb, ' + (v >= 0 ? 'var(--map-up)' : 'var(--map-down)') + ' ' + p + '%, #4b5563)';
   }
   function smapBody() {
     var key = state.mapP || 'd1', F = SMAP.fields, ix = {};
@@ -1795,20 +1795,29 @@
         squarify(g.st.sort(byV), ib.x, ib.y + ihead, ib.w, ib.h - ihead).forEach(function (tb) {
           var r = tb.it.r, v = r[ix[key]], t = r[ix.t];
           var fs = Math.max(9, Math.min(34, Math.min(tb.w / (t.length * 0.66 + 0.6), tb.h / 2.3)));
-          var lab = tb.w > 22 && tb.h > 14 ? '<b style="font-size:' + fs.toFixed(0) + 'px">' + esc(t) + '</b>' + (tb.h > fs * 2.1 && tb.w > 30 ? '<small style="font-size:' + Math.max(9, fs * 0.55).toFixed(0) + 'px">' + (v == null ? '–' : signed(v, 1, '%')) + '</small>' : '') : '';
-          html += '<a class="sm-t' + (DATA.stocks[t] ? ' watch' : '') + '" data-sm="' + esc(t) + '" href="' + (DATA.stocks[t] ? '#stocks/' + encodeURIComponent(t) : 'https://finance.yahoo.com/quote/' + encodeURIComponent(t)) + '"' + (DATA.stocks[t] ? '' : ' target="_blank" rel="noopener"') +
+          var lab = tb.w > 22 && tb.h > 14 ? '<b style="font-size:' + fs.toFixed(0) + 'px">' + esc(t) + '</b>' + (tb.h > fs * 2.1 && tb.w > 30 ? ' <small style="font-size:' + Math.max(9, fs * 0.55).toFixed(0) + 'px">' + (v == null ? '–' : signed(v, 1, '%')) + '</small>' : '') : '';
+          const label = [t, v == null ? '–' : signed(v, 1, '%'), r[ix.n],
+            DATA.stocks[t] ? '관심 종목' : 'Yahoo Finance 새 창'].join(' ');
+          html += '<a class="sm-t' + (DATA.stocks[t] ? ' watch' : '') + '" data-sm="' + esc(t) + '" tabindex="-1" aria-label="' + esc(label) + '" href="' + (DATA.stocks[t] ? '#stocks/' + encodeURIComponent(t) : 'https://finance.yahoo.com/quote/' + encodeURIComponent(t)) + '"' + (DATA.stocks[t] ? '' : ' target="_blank" rel="noopener"') +
             ' style="left:' + tb.x.toFixed(1) + 'px;top:' + tb.y.toFixed(1) + 'px;width:' + tb.w.toFixed(1) + 'px;height:' + tb.h.toFixed(1) + 'px;background:' + smapColor(v, key) + '">' + lab + '</a>';
         });
       });
     });
     var PERIODS = [['d1', '1일'], ['w1', '1주'], ['m1', '1개월'], ['ytd', '연초 이후']];
+    // One native keyboard picker, instead of up to 500 links in the tab order.
+    const options = SMAP.rows.slice().sort((a,b) => a[ix.t].localeCompare(b[ix.t])).map(row => {
+      const t = row[ix.t], label = [t, row[ix.n], signed(row[ix[key]],1,'%')].join(' · ');
+      return '<option value="'+esc(t)+'"'+(t === state.mapSymbol ? ' selected' : '')+'>'+esc(label)+'</option>';
+    }).join('');
     var buttons = PERIODS.map(function (p) { return '<button type="button" class="btn small" data-map-p="' + p[0] + '" aria-pressed="' + (p[0] === key) + '">' + p[1] + '</button>'; }).join('');
     var c = SMAP_CAP[key], steps = [-c, -c * 2 / 3, -c / 3, 0, c / 3, c * 2 / 3, c];
     var legend = '<div class="sm-legend">' + steps.map(function (v) { return '<span style="background:' + smapColor(v, key) + '">' + (v > 0 ? '+' : '') + fmt(v, 0) + '%</span>'; }).join('') + '</div>';
     var up = SMAP.rows.filter(function (r) { return r[ix[key]] > 0; }).length, dn = SMAP.rows.filter(function (r) { return r[ix[key]] < 0; }).length;
     return '<div class="card-head"><h2>S&amp;P 500 지도' + (SMAP.stale ? ' · 이전 값' : '') + '</h2><div class="seg wrap">' + buttons + '</div></div>' +
       '<p class="lead">' + PERIODS.filter(function (p) { return p[0] === key; })[0][1] + ' 기준 오른 종목 <b class="' + dir(1) + '">' + up + '개</b> · 내린 종목 <b class="' + dir(-1) + '">' + dn + '개</b></p>' +
-      '<div class="scroll-x"><div class="sm-map" style="width:' + W + 'px;height:' + H + 'px">' + html + '</div></div><div class="sm-tip" hidden></div>' + legend +
+      '<div class="sm-find"><label>종목<select id="map-symbol">'+options+'</select></label>' +
+      '<button type="button" class="btn small" data-map-find>지도에서 찾기</button></div>' +
+      '<div class="scroll-x" tabindex="0" role="group" aria-label="S&amp;P 500 종목 지도"><div class="sm-map" style="width:' + W + 'px;height:' + H + 'px">' + html + '</div></div><div class="sm-tip" hidden></div>' + legend +
       '<p class="src">칸 넓이는 시가총액, 색은 등락률입니다(±' + c + '% 이상이면 가장 진함, 대시보드가 정한 값). 업종 → 세부 업종(GICS) → 종목 순으로 묶었습니다. 테두리 굵은 칸은 관심 종목이고 누르면 종목 화면, 나머지는 Yahoo가 열립니다. ' +
       '시가총액은 발행 주식 수(Yahoo 시가총액 또는 SEC 공시, 7일에 한 번 갱신) × 최근 종가이고, 주식 종류가 여러 개인 회사는 하나만 넣었습니다. 종목·업종: ' + esc((SMAP.universe || {}).source || '') + ' · 가격: Yahoo Finance · ' + md(SMAP.asof) + ' 종가 기준' +
       (narrow ? '. 휴대폰에서는 옆으로 밀어서 봅니다.' : '') + '</p>';
@@ -1847,12 +1856,22 @@
     }, () => { smapLoading = false; drawScan(); });
   }
   document.addEventListener('click', function (ev) {
-    var b = ev.target.closest && ev.target.closest('[data-map-p]');
-    if (!b || !SMAP) return;
-    state.mapP = b.dataset.mapP; if ($('smap')) $('smap').innerHTML = smapBody();
+    if (!$('smap') || !SMAP) return;
+    if (ev.target.closest('[data-map-find]')) {
+      const symbol = $('map-symbol').value;
+      const cell = [...$('smap').querySelectorAll('[data-sm]')].find(a => a.dataset.sm === symbol);
+      cell?.scrollIntoView({block:'center', inline:'center'});
+      cell?.focus({preventScroll:true});
+      return;
+    }
+    const b = ev.target.closest('[data-map-p]');
+    if (!b) return;
+    state.mapP = b.dataset.mapP;
+    $('smap').innerHTML = smapBody();
+    $('smap').querySelector('[data-map-p][aria-pressed="true"]').focus({preventScroll:true});
   });
-  document.addEventListener('mousemove', function (ev) {
-    var a = ev.target.closest && ev.target.closest('[data-sm]'), tip = document.querySelector('.sm-tip');
+  function mapTip(a, pointer) {
+    const tip = $('smap')?.querySelector('.sm-tip');
     if (!tip) return;
     if (!a || !SMAP) { tip.hidden = true; return; }
     var F = SMAP.fields, r = SMAP.rows.filter(function (x) { return x[0] === a.dataset.sm; })[0];
@@ -1861,11 +1880,29 @@
     tip.innerHTML = '<b>' + esc(r[0]) + '</b> ' + esc(r[1]) + (DATA.stocks[r[0]] ? ' ★' : '') + '<br><small>' + esc(SECTOR_KO[r[2]] || r[2]) + ' · ' + esc(r[3]) + '</small><br>시가총액 ' + money(r[4], 'USD') +
       '<br>1일 ' + g('d1') + ' · 1주 ' + g('w1') + ' · 1개월 ' + g('m1') + ' · 연초 이후 ' + g('ytd');
     tip.hidden = false;
-    var x = ev.clientX + 14, y = ev.clientY + 14, tw = tip.offsetWidth, th = tip.offsetHeight;
-    if (x + tw > window.innerWidth - 8) x = ev.clientX - tw - 14;
-    if (y + th > window.innerHeight - 8) y = ev.clientY - th - 14;
-    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+    const rect = pointer ? null : a.getBoundingClientRect();
+    const x = pointer ? pointer.clientX : (rect.left + rect.right) / 2;
+    const y = pointer ? pointer.clientY : (rect.top + rect.bottom) / 2;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    const left = x + 14 + tw <= innerWidth - 8 ? x + 14 : x - tw - 14;
+    const below = (rect?.bottom ?? y) + 14;
+    const top = below + th <= innerHeight - 8 ? below : (rect?.top ?? y) - th - 14;
+    tip.style.left = Math.max(8, Math.min(left, innerWidth - tw - 8)) + 'px';
+    tip.style.top = Math.max(8, Math.min(top, innerHeight - th - 8)) + 'px';
+  }
+  document.addEventListener('mousemove', e => mapTip(e.target.closest?.('[data-sm]'), e));
+  document.addEventListener('focusin', e => mapTip(e.target.closest?.('[data-sm]')));
+  document.addEventListener('focusout', e => { if (e.target.matches?.('[data-sm]')) mapTip(null); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.querySelector('.sm-tip:not([hidden])')) mapTip(null);
   });
+  document.addEventListener('scroll', () => {
+    if (!document.querySelector('.sm-tip:not([hidden])')) return;
+    const active = document.activeElement;
+    if (!active?.matches('[data-sm]')) return mapTip(null);
+    const rect = active.getBoundingClientRect();
+    mapTip(rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth ? active : null);
+  }, true);
   // 산업별 검토 질문. 기업의 실적이나 계약 사실을 단정하지 않는다.
   var research = {
     ai_chain: ['AI 서비스 이용 증가가 인프라 공급사의 이익으로 이어질까?', '클라우드 사업자의 투자 예산과 전력회사의 공급 일정이 맞아야 합니다.', '전력 연결과 장비 납기가 늦어지면 어느 업체가 먼저 공급할 수 있을까요?', '설비투자가 늘어도 가동률이 낮거나 단가가 떨어지면 수익성이 악화될 수 있습니다.', '다음 실적에서 고객사 투자액과 공급사 매출·영업이익률이 함께 오르는지 비교하세요.'],
@@ -4354,9 +4391,13 @@
 
   // ───────── 화면 조립 ─────────
   function renderTabs() {
-    $('tabs').innerHTML = DATA.tabs.map(function (t) {
-      return '<button type="button" class="tab" role="tab" data-tab="' + esc(t.id) + '" aria-selected="' + (t.id === state.tab) + '">' + esc(t.label) + '</button>';
+    const nav = $('tabs');
+    const focused = nav.contains(document.activeElement) && document.activeElement.dataset.tab;
+    nav.innerHTML = DATA.tabs.map(function (t) {
+      return '<a class="tab" href="#' + encodeURIComponent(t.id) + '" data-tab="' + esc(t.id) + '"' +
+        (t.id === state.tab ? ' aria-current="page"' : '') + '>' + esc(t.label) + '</a>';
     }).join('');
+    if (focused) [...nav.children].find(a => a.dataset.tab === focused)?.focus({preventScroll:true});
   }
   // 한국 날짜를 기준으로 월요일부터 일요일까지 한 주로 묶는다.
   function weekRange(today=kstToday()) {
@@ -4577,11 +4618,6 @@
     root.dataset.color = root.dataset.color === 'us' ? 'kr' : 'us';
     store.set('colorStyle', root.dataset.color); renderButtons();
   });
-  $('tabs').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-tab]');
-    if (!b || !DATA) return;
-    location.hash = b.dataset.tab;
-  });
   window.addEventListener('hashchange', function () {
     route();
     if (pendingData && !document.querySelector('dialog[open]')) applyDashboard(pendingData);
@@ -4635,9 +4671,14 @@
       renderView(); return;
     }
     var ht = e.target.closest('[data-heat]');
-    if (ht) { state.heat = ht.dataset.heat; renderView(); return; }
     var cp = e.target.closest('[data-chain-p]');
-    if (cp) { state.chainP = cp.dataset.chainP; renderView(); return; }
+    if (ht || cp) {
+      if (ht) state.heat = ht.dataset.heat;
+      else state.chainP = cp.dataset.chainP;
+      renderView();
+      $('view').querySelector(ht ? '[data-heat][aria-pressed="true"]' : '[data-chain-p][aria-pressed="true"]')?.focus({preventScroll:true});
+      return;
+    }
     var mo = e.target.closest('[data-month]'), ki = e.target.closest('[data-kind]');
     if (mo) { state.month = mo.dataset.month; renderView(); return; }
     if (ki) { state.kinds[ki.dataset.kind] = !state.kinds[ki.dataset.kind]; renderView(); return; }
@@ -4658,6 +4699,7 @@
     if (ticker) window.open(issueUrl('추가', ticker, form.elements.namedItem('name').value.trim()), '_blank', 'noopener');
   });
   $('view').addEventListener('change', function (e) {
+    if (e.target.id === 'map-symbol') { state.mapSymbol = e.target.value; return; }
     if (e.target.matches('[data-ntype]')) { state.newsType = e.target.value; renderView(); return; }
     if (!e.target.matches('[data-compare]') || !DATA) return;
     state.compare = e.target.value;
