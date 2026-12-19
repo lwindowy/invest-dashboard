@@ -13,8 +13,10 @@ import xml.etree.ElementTree as ET
 
 import requests
 
-HEADERS = {"User-Agent": "personal-dashboard-bot/1.0"}
+HEADERS = {"User-Agent": "invest-dashboard/1.0 (https://github.com/lwindowy/invest-dashboard)"}
 ARCHIVE = "https://www.sec.gov/Archives/edgar/data"
+TICKERS = "https://www.sec.gov/files/company_tickers.json"
+SUBMISSIONS = "https://data.sec.gov/submissions/"
 PAUSE = 0.15
 
 # 보여 줄 공시 종류와 한글 이름
@@ -34,11 +36,52 @@ CODES = {"P": "매수(P)", "S": "매도(S)", "A": "회사로부터 받음", "M":
          "G": "증여", "C": "전환", "X": "옵션 행사", "D": "회사에 반납", "J": "기타"}
 
 
-def get(url, **kw):
-    time.sleep(PAUSE)
-    r = requests.get(url, headers=HEADERS, timeout=40, **kw)
-    r.raise_for_status()
-    return r
+class EdgarRequests:
+    """One fetch_data run. Keep the small shared indexes, never hundreds of reports."""
+
+    def __init__(self, seconds=300):
+        self.remaining = seconds
+        self.failures = 0
+        self.stopped = None
+        self.indexes = {}
+
+    def get(self, url, timeout):
+        if url in self.indexes:
+            return self.indexes[url]
+        if self.remaining < PAUSE + 1 and not self.stopped:
+            self.stopped = "요청 시간 소진"
+        if self.stopped:
+            raise RuntimeError(f"이번 수집의 SEC 요청 중단 · {self.stopped}")
+        start = time.monotonic()
+        try:
+            time.sleep(PAUSE)
+            response = requests.get(url, headers=HEADERS, timeout=min(timeout, self.remaining - PAUSE))
+            self.failures = 0
+            if response.status_code in (403, 429):
+                self.stopped = f"HTTP {response.status_code}"
+            response.raise_for_status()
+            if url == TICKERS or url.startswith(SUBMISSIONS):
+                self.indexes[url] = response
+            return response
+        except (requests.Timeout, requests.ConnectionError, TimeoutError):
+            self.failures += 1
+            if self.failures >= 3:
+                self.stopped = "연결 실패 3회 연속"
+            raise
+        finally:
+            self.remaining -= time.monotonic() - start
+
+
+_client = EdgarRequests()
+
+
+def begin_collection():
+    global _client
+    _client = EdgarRequests()
+
+
+def get(url, timeout=40):
+    return _client.get(url, timeout)
 
 
 def local(tag):
@@ -65,7 +108,7 @@ def fnum(s):
 
 def recent(cik):
     """회사(또는 운용사)의 최근 공시를 줄 단위로."""
-    rec = get(f"https://data.sec.gov/submissions/CIK{int(cik):010d}.json").json()["filings"]["recent"]
+    rec = get(f"{SUBMISSIONS}CIK{int(cik):010d}.json").json()["filings"]["recent"]
     keys = ("form", "filingDate", "reportDate", "accessionNumber", "primaryDocument", "items")
     return [dict(zip(keys, row)) for row in zip(*(rec.get(k) or [""] * len(rec["form"]) for k in keys))]
 
@@ -367,7 +410,7 @@ def build(config, prev, today, warn):
         # 오늘 이미 받았고 새로 추가된 종목이 없다. 목록에서 뺀 종목만 지운다
         return {**prev, "companies": with_clusters({t: c for t, c in (prev.get("companies") or {}).items() if t in us}, config, today)}
     try:
-        listing = get("https://www.sec.gov/files/company_tickers.json").json().values()
+        listing = get(TICKERS).json().values()
         ciks = {row["ticker"]: (row["cik_str"], row["title"]) for row in listing}
     except Exception as exc:
         warn("SEC 종목 목록", exc)

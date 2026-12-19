@@ -143,3 +143,72 @@ class InsiderTests(unittest.TestCase):
             result=sec.build({"watchlist":{"us":[{"ticker":"TEST","name":"Test"}]}},prev,
                              dt.date(2026,12,19),lambda *args:None)
         self.assertNotIn("TEST", result["companies"])
+
+
+@patch("sec.time.sleep", lambda *_: None)
+class EdgarRequestsTests(unittest.TestCase):
+    def setUp(self):
+        sec.begin_collection()
+        self.addCleanup(sec.begin_collection)
+
+    @staticmethod
+    def response(code=200):
+        response = sec.requests.Response()
+        response.status_code = code
+        response._content = b"{}"
+        return response
+
+    @patch("sec.requests.get")
+    def test_limit_crosses_modules_but_not_refreshes(self, request):
+        import hidden
+        for code in (403, 429):
+            with self.subTest(code=code):
+                sec.begin_collection()
+                request.reset_mock()
+                request.side_effect = [self.response(code), self.response()]
+                with self.assertRaises(sec.requests.HTTPError):
+                    sec.get(sec.TICKERS)
+                with self.assertRaisesRegex(RuntimeError, str(code)):
+                    hidden.read(hidden.LIST)
+                request.assert_called_once()
+                sec.begin_collection()
+                self.assertEqual(hidden.read(hidden.LIST), {})
+                self.assertEqual(request.call_args.kwargs["timeout"], 10)
+
+    @patch("sec.requests.get")
+    def test_only_indexes_cached_during_this_run(self, request):
+        request.return_value = self.response()
+        for _ in range(2):
+            for url in [sec.TICKERS, sec.SUBMISSIONS + "CIK0000000001.json", sec.ARCHIVE + "/1/file.xml"]:
+                sec.get(url)
+        self.assertEqual(request.call_count, 4)
+        sec.begin_collection()
+        sec.get(sec.TICKERS)
+        self.assertEqual(request.call_count, 5)
+
+    @patch("sec.requests.get")
+    def test_consecutive_transport_failures_and_recovery(self, request):
+        request.side_effect = [TimeoutError, sec.requests.Timeout, self.response(404),
+                               TimeoutError, self.response(), sec.requests.ConnectionError,
+                               TimeoutError, sec.requests.Timeout]
+        for _ in range(8):
+            try:
+                sec.get(sec.ARCHIVE)
+            except (TimeoutError, sec.requests.RequestException):
+                pass
+        with self.assertRaisesRegex(RuntimeError, "3회"):
+            sec.get(sec.ARCHIVE)
+        self.assertEqual(request.call_count, 8)
+
+    @patch("sec.time.monotonic", side_effect=[5, 9])
+    @patch("sec.requests.get")
+    def test_shared_wait_budget(self, request, _clock):
+        client = sec.EdgarRequests(seconds=5)
+        request.return_value = self.response()
+        client.get(sec.TICKERS, 40)
+        self.assertLess(request.call_args.kwargs["timeout"], 5)
+        self.assertEqual(client.remaining, 1)
+        self.assertIs(client.get(sec.TICKERS, 40), request.return_value)
+        with self.assertRaisesRegex(RuntimeError, "시간 소진"):
+            client.get(sec.ARCHIVE, 40)
+        request.assert_called_once()

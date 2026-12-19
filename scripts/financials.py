@@ -459,7 +459,7 @@ def build(config, prev, today, warn):
     if not todo:
         return result
     try:
-        listing = sec.get("https://www.sec.gov/files/company_tickers.json").json().values()
+        listing = sec.get(sec.TICKERS).json().values()
         ciks = {row["ticker"]: row["cik_str"] for row in listing}
     except Exception as exc:
         warn("SEC 종목 목록 (재무)", exc)

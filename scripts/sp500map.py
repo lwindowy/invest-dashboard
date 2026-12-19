@@ -15,11 +15,11 @@ import time
 import pandas as pd
 import requests
 import yfinance as yf
+import sec as edgar
 
 VERSION = 1
 LIST_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
 WIKI_UA = {"User-Agent": "invest-dashboard (personal use)"}
-SEC_UA = {"User-Agent": "personal-dashboard-bot/1.0"}
 REFRESH_DAYS = 7
 MAX_INFO = 80
 PREFER = ("GOOGL", "FOXA", "NWSA", "BRK-B")
@@ -76,15 +76,13 @@ def sec_shares(today):
         periods.append(f"CY{y}Q{q}I")
     for p in reversed(periods):              # 오래된 분기부터 덮어써서 가장 최근 값이 남게
         try:
-            r = requests.get(f"https://data.sec.gov/api/xbrl/frames/dei/EntityCommonStockSharesOutstanding/shares/{p}.json", headers=SEC_UA, timeout=60)
-            if r.status_code == 404:
-                continue
-            r.raise_for_status()
+            r = edgar.get(f"https://data.sec.gov/api/xbrl/frames/dei/EntityCommonStockSharesOutstanding/shares/{p}.json", timeout=15)
             for d in r.json().get("data", []):
                 if d.get("val"):
                     out[d["cik"]] = (float(d["val"]), d.get("end"))
-            time.sleep(0.2)
         except Exception as exc:
+            if getattr(getattr(exc, "response", None), "status_code", None) == 404:
+                continue
             print(f"[참고] SEC frames {p}: {exc}", file=sys.stderr)
     return out
 

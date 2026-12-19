@@ -1469,6 +1469,7 @@ def main():
     ap.add_argument("--prev-financials", help="이전 장기 재무 JSON. 없으면 --prev 와 같은 폴더의 financials.json 을 찾는다.")
     args = ap.parse_args()
 
+    sec.begin_collection()
     config = json.loads((ROOT / "config/dashboard.json").read_text(encoding="utf-8"))
     manual = json.loads((ROOT / "config/manual.json").read_text(encoding="utf-8"))
     prev = load_dashboard(Path(args.prev)) if args.prev else None
