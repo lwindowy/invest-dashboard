@@ -685,7 +685,8 @@
       cur === 'KRW' ? '' : '원화 환산 수익률은 같은 기간의 원/달러 환율 변화를 반영한 값입니다.');
 
     var base = box('기본 체력', s.fund ? '<div class="facts">' + fact('시가총액', money(f.market_cap, cur)) + fact('보유 현금', money(f.cash, fc)) + fact('부채', money(f.debt, fc)) +
-      fact(f.net_cash < 0 ? '순부채' : '순현금', money(Math.abs(f.net_cash), fc), f.net_cash < 0 ? '부채가 현금보다 많음' : '현금이 부채보다 많음') + '</div>' : none, fsrc);
+      (f.net_cash == null ? fact('순현금','–','현금 또는 차입금 미확인') :
+        fact(f.net_cash < 0 ? '순부채' : '순현금', money(Math.abs(f.net_cash), fc), f.net_cash < 0 ? '부채가 현금보다 많음' : f.net_cash===0?'현금과 부채가 같음':'현금이 부채보다 많음')) + '</div>' : none, fsrc);
 
     var dm = f.debt_metrics || {}, R = DATA.debt_rules || {};
     function grade(v, bad, warn, lowIsBad) {
@@ -705,9 +706,9 @@
       rtFact = fact('신용등급', '확인된 등급 없음', 'S&P·무디스·피치의 회사 등급을 찾지 못했습니다. 등급을 받지 않은 회사일 수 있습니다');
     }
     var debtBox = box('부채와 신용 위험', s.fund && f.debt_metrics && Object.keys(dm).length ? '<div class="facts wide">' + rtFact + '</div><div class="facts">' +
-      fact('이자보상배율', dm.ebit_ttm != null && dm.ebit_ttm <= 0 ? pill('영업적자', 'bad', true) : dm.interest_coverage == null ? (dm.interest_ttm ? '–' : '이자비용 없음') : fmt(dm.interest_coverage, dm.interest_coverage < 1 ? 2 : 1) + '배' + grade(dm.interest_coverage, R.coverage_bad, R.coverage_warn, true),
+      fact('이자보상배율', dm.ebit_ttm != null && dm.ebit_ttm <= 0 ? pill('영업적자', 'bad', true) : dm.interest_coverage == null ? (dm.interest_ttm===0 ? '이자비용 0' : '–') : fmt(dm.interest_coverage, dm.interest_coverage < 1 ? 2 : 1) + '배' + grade(dm.interest_coverage, R.coverage_bad, R.coverage_warn, true),
         '최근 4분기 EBIT ' + money(dm.ebit_ttm, fc) + ' ÷ 이자비용 ' + money(dm.interest_ttm, fc)) +
-      fact('순부채 ÷ EBITDA', f.net_cash >= 0 ? '순현금 ' + pill('양호', 'good', true) : dm.net_debt_to_ebitda == null ? (dm.ebitda != null && dm.ebitda <= 0 ? pill('EBITDA 적자', 'bad', true) : '–') : fmt(dm.net_debt_to_ebitda, 1) + '배' + grade(dm.net_debt_to_ebitda, R.leverage_bad, R.leverage_warn, false),
+      fact('순부채 ÷ EBITDA', f.net_cash == null ? '–' : f.net_cash === 0 ? '순부채 0' : f.net_cash > 0 ? '순현금 ' + pill('양호', 'good', true) : dm.net_debt_to_ebitda == null ? (dm.ebitda != null && dm.ebitda <= 0 ? pill('EBITDA 적자', 'bad', true) : '–') : fmt(dm.net_debt_to_ebitda, 1) + '배' + grade(dm.net_debt_to_ebitda, R.leverage_bad, R.leverage_warn, false),
         '번 돈으로 빚을 갚는 데 걸리는 햇수. EBITDA ' + money(dm.ebitda, fc)) +
       fact('부채비율', ratio(dm.debt_to_equity_pct, 0, '%'), '총부채 ÷ 자기자본') +
       fact('유동비율', dm.current_ratio == null ? '–' : fmt(dm.current_ratio, 2) + '배' + (dm.current_ratio < R.current_ratio_warn ? ' ' + pill('주의', 'warn', true) : ''), '1년 안에 현금화할 자산 ÷ 1년 안에 갚을 부채') +
@@ -796,14 +797,20 @@
   }
   // ───────── 장기 재무 (SEC) — 종목별 AI용 파일(data/ai/티커.json)을 읽어 그린다 ─────────
   var AIF = {};
-  var FINP = (function () { try { return JSON.parse(store.get('finPrefs', '{}')); } catch (e) { return {}; } })();   // 연간·분기·LTM, 증감, 매출 대비 — 종목을 바꿔도 유지
+  const FINP = {};
+  try {
+    const saved=JSON.parse(store.get('finPrefs','{}'));
+    if (['annual','quarterly','ltm'].includes(saved?.view)) FINP.view=saved.view;
+    if (['value','yoy','qoq'].includes(saved?.mode)) FINP.mode=saved.mode;
+    FINP.common=saved?.common===true;
+  } catch {}   // 연간·분기·LTM, 증감, 매출 대비 — 종목을 바꿔도 유지
   function saveFinP() { store.set('finPrefs', JSON.stringify(FINP)); }
   var FIN_ROWS = [
     ['매출', 'revenue', 'money'], ['매출 성장률', 'revenue_growth_pct', 'growth'], ['매출총이익률', 'gross_margin_pct', 'pct'],
     ['영업이익', 'op_income', 'money'], ['영업이익률', 'op_margin_pct', 'pct'], ['순이익률', 'net_margin_pct', 'pct'],
     ['EPS (희석)', 'eps_diluted', 'eps'], ['EPS 성장률', 'eps_growth_pct', 'growth'],
     ['FCF', 'fcf', 'money'], ['FCF 마진', 'fcf_margin_pct', 'pct'], ['설비투자 ÷ 매출', 'capex_pct', 'pct'], ['주식보상 ÷ 매출', 'sbc_pct', 'pct'],
-    ['ROIC', 'roic_pct', 'pct'], ['ROE', 'roe_pct', 'pct'], ['희석 주식 수 증감', 'share_change_pct', 'growth'], ['순현금 (음수면 순부채)', 'net_cash', 'money']
+    ['ROIC', 'roic_pct', 'pct'], ['ROE', 'roe_pct', 'pct'], ['희석 주식 수 증감', 'share_change_pct', 'growth'], ['차입금', 'debt', 'money'], ['순현금 (음수면 순부채)', 'net_cash', 'money']
   ];
   function aiUrl(t) { return 'data/ai/' + t.replace(/[^A-Za-z0-9.-]/g, '_') + '.json'; }
   function aiAbsUrl(t) { return 'https://' + DATA.site.repo.split('/')[0] + '.github.io/' + DATA.site.repo.split('/')[1] + '/' + aiUrl(t); }
@@ -1189,7 +1196,7 @@
       '분기 재무 자료가 없어 계산하지 않습니다(외국 기업 서식 20-F는 연간만 있거나, 상장 직후일 수 있음).') + '</p>';
     var unit = function (m, x) { return x == null ? '–' : m.key === 'fcf_yield' ? fmt(x, 2) + '%' : fmt(x, 1) + '배'; };
     var cards = v.metrics.map(function (m) {
-      var head = '<div class="vh-head"><b title="' + esc(m.formula) + '">' + esc(m.name) + '</b><b class="qval">' + unit(m, m.current) + '</b></div>';
+      var head = '<div class="vh-head"><b title="' + esc(m.formula) + '">' + esc(m.name) + (m.asof?' <small>'+esc(m.asof)+'</small>':'') + '</b><b class="qval">' + unit(m, m.current) + '</b></div>';
       if (m.percentile == null) return '<div class="vh">' + head + '<p class="empty">' + esc(m.why_missing || '') + '</p></div>';
       var tone = m.reading === '5년 중 싼 편' ? 'good' : m.reading === '5년 중 비싼 편' ? 'warn' : 'none';
       return '<div class="vh">' + head +
@@ -1197,8 +1204,9 @@
         '<div class="ends"><span>' + unit(m, m.min) + '</span><span>' + m.percentile + '퍼센타일 · 중앙값 ' + unit(m, m.median) + '</span><span>' + unit(m, m.max) + '</span></div></div>' +
         pill(m.reading, tone, true) + (m.high_is_expensive ? '' : ' <small class="sub">높을수록 싼 지표</small>') + valChart(m) + '</div>';
     }).join('');
-    return '<div class="vh-grid">' + cards + '</div><p class="src">지난 ' + v.years + '년 주간 값 중 지금보다 낮거나 같은 값의 비율(퍼센타일)입니다. P/E·EV/EBITDA·P/S는 20 이하면 싼 편·80 이상이면 비싼 편, FCF 수익률은 반대로 봅니다(구간은 대시보드가 정한 값). ' +
-      '이익은 SEC 분기 값의 최근 4개 분기 합계이고, 분기가 끝나고 ' + v.lag_days + '일 뒤부터 그 분기 숫자를 씁니다(공시 시점 근사). 적자 기간은 건너뜁니다. 차트의 가로선은 중앙값입니다. 이름에 마우스를 올리면 계산식이 보입니다. 출처: Yahoo 주간 종가, SEC 분기 재무.</p>';
+    return ((j.financials || {}).stale ? '<p class="src">이전 재무 자료를 포함합니다. 지표별 기준일을 확인하세요.</p>' : '') +
+      '<div class="vh-grid">' + cards + '</div><p class="src">지난 ' + v.years + '년 주간 값 중 기준일 값보다 낮거나 같은 값의 비율(퍼센타일)입니다. P/E·EV/EBITDA·P/S는 20 이하면 싼 편·80 이상이면 비싼 편, FCF 수익률은 반대로 봅니다(구간은 대시보드가 정한 값). ' +
+      '이익은 SEC 분기 값의 최근 4개 분기 합계이고, 분기가 끝나고 ' + v.lag_days + '일 뒤부터 그 분기 숫자를 씁니다(공시 시점 근사). 배수의 분모가 0 이하인 기간은 건너뜁니다. 차트의 가로선은 중앙값입니다. ' + esc((j.price_weekly || {}).note || '출처: Yahoo 주간 종가') + '.</p>';
   }
   // ───────── 퀄리티 점수 (재무제표로 직접 계산, AI 아님) ─────────
   var ZONE = { '안전': 'good', '주의': 'warn', '위험': 'bad', '데이터 부족': 'none', '해당 없음': 'none' };
@@ -1272,7 +1280,11 @@
       '<div class="seg">' + [['value', '값'], ['yoy', '전년 대비'], ['qoq', '전 분기 대비']].filter(function (v) { return v[0] !== 'qoq' || view === 'quarterly'; })
         .map(function (v) { return btn('finmode', v[0], v[1], v[0] === mode); }).join('') + '</div>' +
       '<div class="seg">' + btn('fincommon', '1', '매출 대비 %', common) + '</div></div>';
-    var facts = '<div class="facts">' +
+    const lastBalance = F.quarterly?.at(-1) || F.annual?.at(-1);
+    const balanceFacts=lastBalance ? fact('차입금',money(lastBalance.debt,cur),esc(lastBalance.end)+' 기준')+
+      fact(lastBalance.net_cash<0?'순부채':'순현금',lastBalance.net_cash==null?'–':money(Math.abs(lastBalance.net_cash),cur),
+        lastBalance.net_cash==null?'현금 또는 차입금 미확인':'SEC 재무상태표') : '';
+    var facts = '<div class="facts">' + balanceFacts +
       fact('매출 (' + tl + ')', money(tt.revenue, cur), tt.end ? md(tt.end) + (F.ttm ? ' 분기까지' : ' 끝난 회계연도') : '') +
       fact('영업이익률 (' + tl + ')', tt.op_margin_pct == null ? '–' : finCell(tt.op_margin_pct, 'pct')) +
       fact('FCF 마진 (' + tl + ')', tt.fcf_margin_pct == null ? '–' : finCell(tt.fcf_margin_pct, 'pct'), tt.fcf == null ? '' : 'FCF ' + money(tt.fcf, cur)) +
@@ -1281,7 +1293,7 @@
       fact('EV ÷ 매출', vc.ev_sales == null ? '–' : fmt(vc.ev_sales, 1) + '배', vc.ev == null ? '' : 'EV ' + money(vc.ev, cur)) + '</div>';
     var charts = rows.length ? '<div class="minis">' + barChart(rows, 'revenue', cur, '매출', true) + barChart(rows, 'fcf', cur, 'FCF', true) +
       barChart(rows, 'op_margin_pct', cur, '영업이익률', false, '%') + '</div>' : '';
-    var MONEY_OF_REV = { revenue: 1, op_income: 1, fcf: 1, net_cash: 1 };
+    var MONEY_OF_REV = { revenue: 1, op_income: 1, fcf: 1, net_cash: 1, debt: 1 };
     function cell(m, r, i) {
       var v = r[m[1]], kind = m[2];
       if (mode === 'value') {
@@ -1317,7 +1329,7 @@
     return '<div class="card-head sub-head">' + seg + finCsv + '</div>' + (note ? '<p class="notice">' + esc(note) + '</p>' : '') + facts + charts + table + cagrHtml + relHtml + link +
       '<p class="src">단위: ' + esc(unitName) + '. 회사가 SEC에 낸 10-K·10-Q 숫자로 계산합니다. 연도는 회계연도(FY, 끝난 해)이고 분기는 끝난 달입니다. ' +
       '현금흐름 분기 값은 누적값의 차이로, 4분기는 연간에서 9개월 누적을 빼서 만듭니다. 4분기 EPS는 계산하지 않습니다. 최근 12개월(LTM)은 4개 분기 합계이고, 4분기 EPS가 없으면 순이익 ÷ 최근 희석 주식 수로 근사해 ≈를 붙입니다. 증감 보기에서 비율 항목은 %p(퍼센트포인트) 차이입니다. ' +
-      'ROIC는 세후 영업이익 ÷ (자기자본 + 차입금 − 현금·단기 투자)의 기초·기말 평균으로, 대시보드가 정한 방식입니다. 현금이 많아 투하자본이 총자산의 10%도 안 되면 값이 수백 %로 튀어 비워 둡니다. ' +
+      '차입금은 공시 합계 또는 유동·비유동 내역을 확인할 수 있을 때만 표시합니다. 리스 포함 여부에 따라 Yahoo 값과 다를 수 있습니다. ROIC는 세후 영업이익 ÷ (자기자본 + 차입금 − 현금·단기 투자)의 기초·기말 평균으로, 대시보드가 정한 방식입니다. 현금이 많아 투하자본이 총자산의 10%도 안 되면 값이 수백 %로 튀어 비워 둡니다. ' +
       'P/FCF·EV는 Yahoo 시가총액과 SEC 값을 함께 씁니다. 출처: SEC XBRL · ' + md(F.fetched) + ' 수집</p>';
   }
   // ───────── AI 뉴스 분류 (중요도·유형 표시, 필터, 같은 사건 묶기) ─────────

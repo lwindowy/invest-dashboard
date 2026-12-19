@@ -12,6 +12,7 @@
 """
 import datetime as dt
 import html
+import math
 import re
 import sys
 
@@ -63,13 +64,12 @@ STOCK = {  # 시점 값 (재무상태표)
     "total_liabilities": ["us-gaap:Liabilities", "ifrs-full:Liabilities"],
     "equity": ["us-gaap:StockholdersEquity", "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
                "ifrs-full:EquityAttributableToOwnersOfParent", "ifrs-full:Equity"],
-    "debt_total": ["us-gaap:DebtLongtermAndShorttermCombinedAmount", "us-gaap:LongTermDebt", "ifrs-full:Borrowings",
-                   "us-gaap:DebtInstrumentCarryingAmount"],
-    "debt_long": ["us-gaap:LongTermDebtNoncurrent", "us-gaap:LongTermNotesAndLoans", "us-gaap:LongTermNotesPayable",
-                  "us-gaap:ConvertibleNotesPayableNoncurrent", "us-gaap:LongTermDebtAndCapitalLeaseObligations",
-                  "ifrs-full:NoncurrentPortionOfNoncurrentBorrowings", "ifrs-full:NoncurrentBorrowings"],
-    "debt_current": ["us-gaap:LongTermDebtCurrent", "us-gaap:DebtCurrent", "us-gaap:NotesPayableCurrent", "us-gaap:ShortTermBorrowings",
-                     "ifrs-full:CurrentPortionOfNoncurrentBorrowings", "ifrs-full:CurrentBorrowings"],
+    # DebtInstrumentCarryingAmount may be one bond. Never use it as the issuer's entire debt.
+    "debt_total": ["us-gaap:DebtLongtermAndShorttermCombinedAmount", "ifrs-full:Borrowings"],
+    "debt_long": ["us-gaap:LongTermDebtNoncurrent", "ifrs-full:NoncurrentBorrowings",
+                  "ifrs-full:NoncurrentPortionOfNoncurrentBorrowings"],
+    "debt_current": ["us-gaap:DebtCurrent", "ifrs-full:CurrentBorrowings",
+                     "ifrs-full:CurrentPortionOfNoncurrentBorrowings"],
     "inventory": ["us-gaap:InventoryNet", "ifrs-full:Inventories"],
     "receivables": ["us-gaap:AccountsReceivableNetCurrent", "us-gaap:ReceivablesNetCurrent", "ifrs-full:TradeAndOtherCurrentReceivables"],
     "ppe": ["us-gaap:PropertyPlantAndEquipmentNet", "us-gaap:PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization",
@@ -87,9 +87,9 @@ LABELS = {
     "fcf": "잉여현금흐름 = 영업현금흐름 − 설비투자", "sbc": "주식보상비용", "sga": "판매관리비", "dna": "감가상각비 (상각 포함)",
     "receivables": "매출채권", "selling": "판매비", "admin": "관리비", "liab_and_equity": "부채와 자본 합계", "equity_total": "자본 합계 (비지배지분 포함)", "ppe": "유형자산 (순액)", "retained_earnings": "이익잉여금 (결손금이면 음수)", "shares_out": "기말 발행주식 수", "buyback": "자사주 매입", "dividends": "배당 지급",
     "cash": "현금성 자산", "short_investments": "단기 투자자산", "total_assets": "총자산", "current_assets": "유동자산",
-    "current_liabilities": "유동부채", "total_liabilities": "총부채", "equity": "자기자본", "debt_long": "장기 차입금",
-    "debt_current": "1년 내 만기 차입금", "debt_total": "차입금 합계 (회사가 적은 값)",
-    "debt": "차입금 합계. 회사가 합계를 적었으면 그 값, 아니면 장기 + 1년 내 만기. 장기 차입금 값이 없으면 비워 둔다", "inventory": "재고자산",
+    "current_liabilities": "유동부채", "total_liabilities": "총부채", "equity": "자기자본", "debt_long": "비유동 차입금",
+    "debt_current": "유동 차입금", "debt_total": "공시 차입금 합계 또는 장기 차입금과 별도 단기 차입금 합산",
+    "debt": "확인된 차입금. 합계가 없으면 비유동과 유동 항목 모두 있을 때만 합산",
     "net_cash": "순현금 = 현금성 자산 + 단기 투자자산 − 차입금 합계 (음수면 순부채)",
     "gross_margin_pct": "매출총이익률 %", "op_margin_pct": "영업이익률 %", "net_margin_pct": "순이익률 %", "fcf_margin_pct": "FCF 마진 %",
     "rnd_pct": "매출 대비 연구개발비 %", "sbc_pct": "매출 대비 주식보상비용 %", "capex_pct": "매출 대비 설비투자 %",
@@ -103,7 +103,7 @@ METHOD = [
     "현금흐름표 분기 값은 누적값(3·6·9개월)의 차이로, 4분기 값은 '연간 − 9개월 누적'으로 만든다.",
     "ROIC: 세후 영업이익 = 영업이익 × (1 − 실효 법인세율). 실효 세율이 0~50% 밖이거나 없으면 21%(미국 법인세율)를 쓴다. "
     "투하자본 = 자기자본 + 차입금 합계 − 현금성 자산 − 단기 투자자산. 기초와 기말의 평균을 쓰고, 0 이하이거나 총자산의 10% 미만이면(현금이 많아 값이 수백 %로 튀는 경우) 계산하지 않는다(null). 대시보드가 정한 방식이다.",
-    "분기 ROE·ROIC는 최근 4개 분기 합계로 계산한다. 차입금에는 리스 부채가 들어가지 않는다. 차입금 값이 없으면 ROIC 계산에서 0으로 본다.",
+    "분기 ROE·ROIC는 최근 4개 분기 합계로 계산한다. 개별 채권과 리스는 따로 더하지 않는다. 차입금 미확인 시 순현금·ROIC·EV를 비운다.",
     "주식 분할: 옛 공시의 EPS와 주식 수는 그 공시를 낸 뒤에 있었던 분할(Yahoo 분할 이력)만큼 나누거나 곱해 지금 주식 기준으로 맞춘다. splits 가 null 이면 보정하지 못한 것이다.",
     "EPS와 주식 수는 더할 수 없는 값이라 4분기 값을 만들지 않는다(4분기 EPS는 비어 있다).",
     "총부채를 따로 적지 않은 회사는 '부채와 자본 합계 − 자본 합계(비지배지분 포함)'로, 판관비를 나눠 적은 회사는 '판매비 + 관리비'로 채운다.",
@@ -200,6 +200,41 @@ def r(x):
     return round(x, 4) if abs(x) < 10 else round(x, 2) if abs(x) < 1000 else round(x)
 
 
+def four_quarters(window):
+    """Require adjacent fiscal periods, including companies with 52 or 53 fiscal weeks."""
+    return (len(window) == 4 and abs(days(window[0]["start"], window[-1]["end"]) - 365) <= 20
+            and all(80 <= days(q["start"], q["end"]) <= 100 for q in window)
+            and all(days(a["end"], b["start"]) == 1 for a, b in zip(window, window[1:])))
+
+
+def debt_components(stocks, gaap, currency):
+    """Use disjoint maturities only. LongTermDebt already includes its current portion."""
+    def reported(name):
+        return merged(gaap, ["us-gaap:" + name], True, True, currency)[0]
+
+    short = reported("ShortTermBorrowings")
+    for date, current in reported("LongTermDebtCurrent").items():
+        stocks["debt_current"].setdefault(date, current + short.get(date, 0))
+    for date, long_total in reported("LongTermDebt").items():
+        stocks["debt_total"].setdefault(date, long_total + short.get(date, 0))
+
+
+def balance(row):
+    """Reconcile a reported amount with the separate maturities before computing net cash."""
+    total, long, current = (row.get(key) for key in ("debt_total", "debt_long", "debt_current"))
+    ceiling = row.get("total_liabilities")
+    known = [n for n in (long, current) if n is not None]
+    if total is not None and (total < sum(known) or (ceiling is not None and total > ceiling)):
+        row["debt_total"] = total = None
+    if total is None and len(known) == 2:
+        total = sum(known)
+    if any(n < 0 for n in known) or (total is not None and ceiling is not None and total > ceiling):
+        total = None
+    row["debt"] = total
+    row["net_cash"] = (row["cash"] + (row.get("short_investments") or 0) - total
+                       if total is not None and row.get("cash") is not None else None)
+
+
 def build_rows(periods, flows, stocks, quarterly):
     """기간 목록마다 원본 값과 계산 값을 한 줄로 만든다."""
     rows = []
@@ -219,12 +254,7 @@ def build_rows(periods, flows, stocks, quarterly):
         if row["gross_profit"] is None and row["revenue"] is not None and row["cost_of_revenue"] is not None:
             row["gross_profit"] = row["revenue"] - row["cost_of_revenue"]
         row["fcf"] = row["ocf"] - row["capex"] if row["ocf"] is not None and row["capex"] is not None else None
-        row["debt"] = row["debt_total"] if row["debt_total"] is not None else \
-            row["debt_long"] + (row["debt_current"] or 0) if row["debt_long"] is not None else None
-        if row["cash"] is not None:
-            row["net_cash"] = row["cash"] + (row["short_investments"] or 0) - (row["debt"] or 0)
-        else:
-            row["net_cash"] = None
+        balance(row)
         rev = row["revenue"]
         for k, src in (("gross_margin_pct", "gross_profit"), ("op_margin_pct", "op_income"), ("net_margin_pct", "net_income"), ("fcf_margin_pct", "fcf"),
                        ("rnd_pct", "rnd"), ("sbc_pct", "sbc"), ("capex_pct", "capex")):
@@ -240,10 +270,10 @@ def build_rows(periods, flows, stocks, quarterly):
         row["share_change_pct"] = growth(row["shares_diluted"], prev["shares_diluted"]) if prev else None
     # ROE·ROIC: 기초·기말 평균 자본으로. 분기는 최근 4개 분기 합계 이익을 쓴다
     for i, row in enumerate(rows):
-        before = rows[i - lag] if i >= lag else None
+        before = rows[i - lag] if i >= lag and abs(days(rows[i - lag]["end"], row["end"]) - 365) <= 20 else None
         if quarterly:
             window = rows[i - 3:i + 1] if i >= 3 else []
-            if len(window) != 4 or abs(days(window[0]["start"], row["end"]) - 365) > 20:
+            if not four_quarters(window):
                 window = []
             ni = sum(w["net_income"] for w in window) if window and all(w["net_income"] is not None for w in window) else None
             oi = sum(w["op_income"] for w in window) if window and all(w["op_income"] is not None for w in window) else None
@@ -261,8 +291,10 @@ def build_rows(periods, flows, stocks, quarterly):
             return (a + b) / 2 if a is not None and b is not None else a
         eq = avg(lambda x: x["equity"])
         row["roe_pct"] = pct(ni, eq) if eq and eq > 0 else None
-        ic_of = lambda x: x["equity"] + (x["debt"] or 0) - (x["cash"] or 0) - (x["short_investments"] or 0) if x["equity"] is not None else None
-        ic = avg(ic_of)
+        def ic_of(x):
+            return x["equity"] - x["net_cash"] if x["equity"] is not None and x["net_cash"] is not None else None
+
+        ic = avg(ic_of) if before and ic_of(before) is not None else None
         assets = avg(lambda x: x["total_assets"])
         # 현금이 많아 투하자본이 아주 작으면 ROIC가 수백 %로 튀어 의미가 없다. 총자산의 10% 미만이면 비워 둔다
         tiny = ic is not None and assets and ic < assets * 0.1
@@ -284,6 +316,7 @@ def statements(cik, since=None, splits=None):
         flows[k], _ = merged(gaap, names, money, False, currency if money else None, None if money else splits)
     for k, names in STOCK.items():
         stocks[k], _ = merged(gaap, names, True, True, currency)
+    debt_components(stocks, gaap, currency)
     stocks["shares_out"], _ = merged(gaap, SHARES_OUT, False, True, None, splits)
     split = {k: split_periods(v) for k, v in flows.items()}
     # EPS와 주식 수는 누적값의 차이로 분기를 만들 수 없다(합산이 안 되는 값). 분기 값이 직접 있는 것만 쓴다
@@ -311,7 +344,7 @@ def statements(cik, since=None, splits=None):
     annual = build_rows(annual_periods, annual_flows, stocks, False)
     quarterly = build_rows(quarter_periods, quarter_flows, stocks, True)
     ttm = None
-    if len(quarterly) >= 4 and abs(days(quarterly[-4]["start"], quarterly[-1]["end"]) - 365) <= 20:
+    if four_quarters(quarterly[-4:]):
         last4 = quarterly[-4:]
         ttm = {"end": quarterly[-1]["end"]}
         for k in ("revenue", "gross_profit", "op_income", "net_income", "ocf", "capex", "fcf", "sbc", "rnd"):
@@ -321,11 +354,8 @@ def statements(cik, since=None, splits=None):
             ttm[k] = pct(ttm[src], ttm["revenue"]) if ttm["revenue"] and ttm["revenue"] > 0 else None
         ttm["roe_pct"], ttm["roic_pct"] = quarterly[-1]["roe_pct"], quarterly[-1]["roic_pct"]
     # 분기 기본 가중평균 주식 수. 희석(주식 수 증가) 추이를 보는 데 쓴다. 같은 분기에 값이 여럿이면 가장 늦게 낸 공시를 쓴다
-    basic = {}
-    for row in sorted(gaap.get("us-gaap", {}).get("WeightedAverageNumberOfSharesOutstandingBasic", {}).get("units", {}).get("shares") or [],
-                      key=lambda x: x.get("filed") or ""):
-        if row.get("start") and row.get("end") and row.get("val") and 80 <= days(row["start"], row["end"]) <= 100:
-            basic[row["end"]] = row["val"]
+    periods, _ = merged(gaap, ["us-gaap:WeightedAverageNumberOfSharesOutstandingBasic"], False, False, None, splits)
+    basic = {end: n for (start, end), n in periods.items() if n > 0 and 80 <= days(start, end) <= 100}
     shares_q = [{"end": d, "shares": basic[d]} for d in sorted(basic)][-12:]
     return {"entity": data.get("entityName"), "currency": currency, "annual": annual[-YEARS:], "quarterly": quarterly[-QUARTERS:], "ttm": ttm,
             "shares_basic_q": shares_q}
@@ -381,21 +411,43 @@ def weekly_prices(tickers):
     out = {}
     for t in tickers:
         try:
-            close = (df[t] if len(tickers) > 1 else df)["Close"].dropna()
-            out[t] = [[d.date().isoformat(), round(float(v), 4)] for d, v in close.items()]
+            close = (df[t] if t in df else df)["Close"].dropna()
+            if close.ndim == 2 and close.shape[1] == 1:
+                close = close.iloc[:, 0]
+            out[t] = [[d.date().isoformat(), round(float(v), 4)] for d, v in close.items()
+                      if math.isfinite(v) and v > 0]
         except Exception:
             continue
     return out
 
 
-VERSION = 3   # 저장 형식이 바뀌면 올린다. 다르면 같은 날이라도 전부 다시 받는다
+VERSION = 4
+
+
+def prior_company(company, version):
+    """v3 omitted the debt source tag. Compute a fallback without mutating historical rows."""
+    if version == VERSION:
+        return company
+    result = {**company, "stale": True}
+    for kind in ("annual", "quarterly"):
+        rows = []
+        for old in company.get(kind) or []:
+            # Recover only both maturities together. A cached lump sum might be one instrument.
+            row = {**old, "debt_total": None, "roic_pct": None}
+            balance(row)
+            rows.append(row)
+        result[kind] = rows
+    if company.get("ttm"):
+        result["ttm"] = ({**company["ttm"], "roic_pct": None}
+                         if four_quarters(result["quarterly"][-4:]) else None)
+    return result
 
 
 def build(config, prev, today, warn):
     """하루 한 번 관심 종목(미국)의 장기 재무와 실적 보도자료를 모은다. prev 는 이전 결과(financials.json).
     같은 날 다시 돌면 이미 받은 종목은 그대로 두고, 새로 추가된 종목만 받는다."""
     prev = prev or {}
-    old = prev.get("companies") or {}
+    old = {t: prior_company(c, prev.get("v")) for t, c in (prev.get("companies") or {}).items()}
     entries = config["watchlist"].get("us", [])
     same_day = prev.get("fetched") == today.isoformat() and prev.get("v") == VERSION
     not_on_sec = set(prev.get("not_on_sec") or []) if same_day else set()
@@ -411,7 +463,10 @@ def build(config, prev, today, warn):
         ciks = {row["ticker"]: row["cik_str"] for row in listing}
     except Exception as exc:
         warn("SEC 종목 목록 (재무)", exc)
-        return {**prev, "companies": {t: c for t, c in old.items() if t in keep}} if not same_day else result
+        if not same_day:
+            result["fetched"] = prev.get("fetched")
+            result["companies"] = {t: {**c, "stale": True} for t, c in old.items() if t in keep}
+        return result
     weekly = weekly_prices([e["ticker"] for e in todo if e["ticker"] in ciks])
     for entry in todo:
         t = entry["ticker"]
@@ -419,6 +474,9 @@ def build(config, prev, today, warn):
             not_on_sec.add(t)
             continue
         cik = ciks[t]
+        prior = old.get(t) or {}
+        if str(prior.get("cik")) != str(cik) or prior.get("since") != entry.get("sec_since"):
+            prior = {}
         try:
             try:   # 주식 분할 이력 (Yahoo). 못 받으면 보정 없이 만들고 표시한다
                 sp = yf.Ticker(t).splits
@@ -429,18 +487,23 @@ def build(config, prev, today, warn):
             st = statements(cik, entry.get("sec_since"), splits)
             st["splits"] = [{"date": d, "ratio": v} for d, v in splits] if splits is not None else None
             st["price_weekly"] = weekly.get(t)
+            if not st["price_weekly"] and splits is not None and prior.get("splits") == st["splits"]:
+                # Never mix a different issuer's history or a different stock-split basis.
+                st["price_weekly"] = prior.get("price_weekly")
+                if st["price_weekly"]:
+                    st["weekly_stale"] = True
             companies[t] = {"cik": int(cik), "name": entry["name"], **st, "since": entry.get("sec_since"), "since_note": entry.get("sec_since_note"),
                             "source_url": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={int(cik)}&type=10-"}
         except Exception as exc:
             warn(f"SEC 재무 {t}", exc)
-            if t in old:
-                companies[t] = {**old[t], "stale": True}
+            if prior:
+                companies[t] = {**prior, "stale": True}
             continue
         try:
-            companies[t]["release"] = earnings_release(cik, (old.get(t) or {}).get("release"))
+            companies[t]["release"] = earnings_release(cik, prior.get("release"))
         except Exception as exc:
             print(f"[참고] 실적 보도자료 {t}: {exc}", file=sys.stderr)
-            companies[t]["release"] = (old.get(t) or {}).get("release")
+            companies[t]["release"] = prior.get("release")
     result["fetched"] = today.isoformat()
     result["not_on_sec"] = sorted(not_on_sec & keep)
     return result
@@ -453,7 +516,7 @@ def ltm_rows(quarterly, keep=16):
     out = []
     for i in range(3, len(quarterly)):
         w = quarterly[i - 3:i + 1]
-        if abs(days(w[0]["start"], w[-1]["end"]) - 365) > 20:
+        if not four_quarters(w):
             continue
         q = w[-1]
         row = {"start": w[0]["start"], "end": q["end"]}
