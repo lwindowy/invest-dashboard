@@ -60,6 +60,7 @@
 [data-board] .mgr h3 { font-size:16px; }
 [data-board] .mgr h4 { margin-top:8px; font-size:13px; }
 [data-board] .hold { font-size:14px; }
+[data-board] .hold span:first-child { white-space:normal; overflow:visible; }
 [data-board] .scroll-x { scrollbar-width:thin; scrollbar-color:var(--sub) var(--soft); }
 [data-board] .ctr.th { border:0; color:var(--sub); background:var(--soft); padding-block:10px; }
 [data-board] :is(.fw-table,.fwc-table,.ins-table) .ctr { padding:10px; border-color:var(--rule); }

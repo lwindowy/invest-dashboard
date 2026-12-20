@@ -582,6 +582,52 @@ class Snapshot:
         loc("#opportunities").wait_for()
         self.check()
 
+    def peers(self):
+        p, loc = self.page, self.page.locator
+        self.visit("opportunities/explore/old", "#opportunities")
+        groups = (self.data.get("industry") or {}).get("groups", {})
+        keys = loc("[data-sector-key]").evaluate_all("bs=>bs.map(b=>b.dataset.sectorKey)")
+        if not keys:
+            assert not groups
+            return
+        loc("#peer-sectors>summary").click()
+        loc("#peer-options>summary").click()
+        for key in keys:
+            loc(f'[data-sector-key="{key}"]').click()
+            rows = groups[key]["rows"]
+            for i in range(-1, len(rows)):
+                button = loc(f'[data-flow="{i}"]')
+                button.click()
+                assert button.get_attribute("aria-pressed") == "true"
+                assert button.evaluate("b=>b===document.activeElement")
+                expected = [m["symbol"] for j, row in enumerate(rows) if i in (-1, j)
+                            for m in row["members"]]
+                assert loc(".peer-row").evaluate_all("ds=>ds.map(d=>d.dataset.peer)") == expected
+                self.check()
+        loc(f'[data-sector-key="{keys[0]}"]').click()
+        loc("[data-flow='-1']").click()
+        first = loc(".peer-row").first
+        if not first.count():
+            return
+        ticker = first.get_attribute("data-peer")
+        first.locator(":scope>summary").focus()
+        p.keyboard.press("Enter")
+        first.locator(".op-review>summary").click()
+        loc("[data-explore=exit]").select_option("2")
+        assert loc(".peer-row[open] .op-review[open]").is_visible()
+        assert first.get_attribute("data-peer") == ticker
+        assert loc("[data-explore=exit]").evaluate("el=>el===document.activeElement")
+        first.locator("[data-business]").click()
+        loc(".business-body").wait_for()
+        p.keyboard.press("Escape")
+        loc("[data-lag]").click()
+        assert loc("[data-lag]").get_attribute("aria-pressed") == "true"
+        loc("[data-op-reset]").click()
+        assert loc("[data-lag]").get_attribute("aria-pressed") == "false"
+        assert loc("[data-explore=exit]").input_value() == "0"
+        assert loc("#peer-options>summary").evaluate("el=>el===document.activeElement")
+        self.check()
+
     def search(self):
         loc = self.page.locator
         self.visit("opportunities/explore", "[data-scan-view=new]")
@@ -763,6 +809,7 @@ def main():
             smoke.stocks()
             smoke.dialogs(args.ticker)
             smoke.review()
+            smoke.peers()
             smoke.search()
             smoke.page.context.close()
             recovery = Snapshot(browser, args.data, width)

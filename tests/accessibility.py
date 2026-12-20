@@ -130,6 +130,14 @@ def audit(snapshot, axe, ticker, theme):
                 dialog("evidence", "[data-rd=evidence]", "#rd-body")
                 if loc(".od-bar").count():
                     dialog("sales", ".od-bar")
+        elif route == "opportunities/explore/old":
+            for summary in loc(".peer-fold>summary").all():
+                summary.click()
+            if loc(".peer-row").count():
+                loc(".peer-row>summary").first.click()
+                for summary in loc(".peer-row[open] .op-item summary").all():
+                    summary.click()
+            check("peer analysis")
         elif route in ("opportunities/explore/new", "opportunities/explore/hidden"):
             loc("[data-od-filters]").click()
             check(route + " filters", "#scan-panel")

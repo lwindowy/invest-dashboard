@@ -184,6 +184,37 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
       <td><button type="button" class="icon-btn" data-${kind}-save="${t}" aria-label="${t} 후보 보관" title="보관함" aria-pressed="${kept}">${icon('book',17,kept)}</button></td>
       </tr><tr id="${id}" class="od-stock-more" hidden><td colspan="${columnsFor(kind)}">${details}${link}</td></tr>`;
   }
+  const peerColumns=['기업','세부 업종','위험 등급','매출 성장','3개월','업종 대비','선행 PER','필요 EPS 성장률'];
+  function peerRow(company,values,detail) {
+    const {symbol,name,stale}=company;
+    return `<details class="peer-row" data-peer="${esc(symbol)}">
+      <summary class="peer-cols">
+        <span><b>${esc(symbol)}</b>${stale?'<em>이전 값</em>':''}<small>${esc(name || symbol)}</small></span>
+        ${values.map((v,i)=>`<span><span class="sr-only">${peerColumns[i+1]} </span>${v}</span>`).join('')}
+        ${icon('down',16)}
+      </summary>
+      ${detail}
+    </details>`;
+  }
+  function peerTable(rows) {
+    if (!rows) return '<p class="empty">해당 후보가 없습니다. <button class="btn small" type="button" data-op-reset>조건 초기화</button></p>';
+    return `<div class="peer-table">
+      <div class="peer-cols peer-head" aria-hidden="true">${peerColumns.map(label=>`<span>${label}</span>`).join('')}</div>
+      ${rows}</div>`;
+  }
+  // Keep the user's open comparisons as the financial rows arrive or filters change.
+  function refreshPeers(box,draw) {
+    if (!box) return;
+    const key=d=>d.id || d.closest('[data-peer]')?.dataset.peer+':'+(d.dataset.peerPart || 'row');
+    const open=new Set([...box.querySelectorAll('details[open]')].map(key));
+    const active=document.activeElement;
+    const summary=box.contains(active) && active.matches('summary')?key(active.parentElement):null;
+    box.innerHTML=draw();
+    for (const d of box.querySelectorAll('details')) {
+      if (open.has(key(d))) d.open=true;
+      if (summary===key(d)) d.querySelector('summary').focus({preventScroll:true});
+    }
+  }
   function pager(kind,total,start,limit,size) {
     if (total<=size) return '';
     const end=Math.min(total,start+limit);
@@ -209,5 +240,5 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
     row.nextElementSibling.hidden=!open;
     button.setAttribute('aria-expanded',String(open));
   }
-  return {intro,nav,mount,fold,sectors,sector,days,history,marketTop,marketRow,marketTable,marketConditions,toggleRow,pager};
+  return {intro,nav,mount,fold,sectors,sector,days,history,marketTop,marketRow,marketTable,marketConditions,toggleRow,pager,peerRow,peerTable,refreshPeers};
 }

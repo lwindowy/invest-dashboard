@@ -99,13 +99,13 @@
     column-gap:14px; border-top:1px solid var(--rule); padding:10px 0; }
   .scr-grid thead+tbody tr th,.scr-grid tbody tr td { position:static; border:none; padding:0; }
   .scr-company { width:100%; white-space:normal; }
-  .scr-company small { white-space:nowrap; }
+  .scr-company small { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; }
   .scr-grid .scr-risk { grid-column:2; grid-row:1; }
   .scr-grid .scr-key { grid-column:3; grid-row:1; min-width:70px; }
   .scr-grid .scr-more { grid-column:4; grid-row:1; }
   .scr-grid .scr-more button { width:100%; }
   .scr-grid .scr-more [aria-expanded=true] svg { transform:rotate(180deg); }
-  .scr-grid tr.expanded .scr-company small { white-space:normal; }
+  .scr-grid tr.expanded .scr-company small { display:block; }
   .scr-grid tr:not(.expanded) .scr-metric { display:none; }
   .scr-grid tbody tr .scr-metric { grid-column:1/-1; display:flex; justify-content:space-between; padding:5px 10px; background:var(--soft); }
   .scr-metric .scr-caption { display:block; color:var(--sub); font-size:13px; }

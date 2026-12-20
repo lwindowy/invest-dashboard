@@ -110,6 +110,7 @@ const DashboardUI = (() => {
     if (!focus.hasAttribute('tabindex')) focus.tabIndex=-1;
     focus.focus({preventScroll:true});
     section.scrollIntoView({block:'start'});
+    document.querySelector('.page-outline')?.sync(section);
   }
   function outline(label, options) {
     const view=document.getElementById('view');
@@ -123,7 +124,7 @@ const DashboardUI = (() => {
       const button=document.createElement('button');
       button.type='button';
       button.textContent=name;
-      button.onclick=()=>{jump(section);menu.sync(section);};
+      button.onclick=()=>jump(section);
       menu.appendChild(button);
       return {button,section};
     });
