@@ -161,4 +161,6 @@ def build(prev, scr, today, warn, quotes=None):
     return {"v": VERSION, "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "asof": asof,
             "universe": uni, "shares": shares, "fields": ["t", "n", "s", "i", "cap", "d1", "w1", "m1", "ytd"], "rows": out,
             "missing": missing, "share_sources": src_count,
+            "closes": {r["t"]: {"price": _r(px[r["t"]]["price"], 4), "asof": px[r["t"]]["asof"], "cik": r["cik"]}
+                       for r in rows if r.get("cik") and r["t"] in px},
             "note": "시가총액 = 발행 주식 수 × 최근 종가(주식 수는 7일에 한 번 갱신: Yahoo 시가총액 또는 SEC 공시). 주식 종류가 여러 개인 회사는 하나만."}

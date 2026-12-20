@@ -66,3 +66,26 @@ test('legacy queue requires a unique SEC listing, filing, issuer and period befo
   assert.equal(resolve([listing],{scale:{}}).cik,undefined);
   assert.deepEqual(legacy,{ticker:item.ticker,acc:item.acc});
 });
+
+test('research quotes survive a missing screener, peers need distinct verified issuers and the same date',()=>{
+  const quotes=Object.fromEntries(['A','B','C','D','E'].map((ticker,i)=>[ticker,
+    {ticker,cik:i+1,price:10,ps:i+1,fpe:12+i,asof:'2026-12-18'}]));
+  const target={...item,peers:['B','C','D','E'],peerIds:{B:2,C:3,D:4,E:5}};
+  const snapshot={...data,reviewPrices:{day:data.reviewDay,quotes,targets:{A:target}}};
+  const desk=make([]);
+  assert.equal(desk.prices(snapshot,item).psMedian,3.5);
+  assert.match(desk.priceCard(snapshot,item),/\$10/);
+  quotes.E.cik=3;
+  target.peerIds.E=3;
+  quotes.D.stale=true;
+  quotes.B.asof='2026-12-19';
+  const p=desk.prices(snapshot,item);
+  assert.deepEqual(p.peers,['C']);
+  assert.equal(p.psMedian,null);
+  for(const delta of [{cik:10},{acc:'wrong'},{end:'2025-12-31'}]){
+    assert.equal(desk.prices(snapshot,{...item,...delta}),null);
+  }
+  quotes.A.stale=true;
+  assert.equal(desk.priceState(snapshot,item),'missing');
+  assert.match(desk.priceCard(snapshot,item),/이전 주가/);
+});

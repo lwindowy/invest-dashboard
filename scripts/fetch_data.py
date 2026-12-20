@@ -40,6 +40,7 @@ import sp500map
 import os
 import hidden
 import daily_review
+import review_prices
 import kr_peers
 from refresh_check import load_dashboard, reuse_charts
 import sec
@@ -1777,6 +1778,7 @@ def main():
         warn("스크리너", exc)
         if prev_scr:
             (out.parent / "screener.json").write_text(json.dumps(prev_scr, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    smap = None
     try:   # S&P 500 지도: 스크리너가 받은 시가총액을 함께 쓴다
         smap = sp500map.build(prev_map, scr, today, warn, ctx["quotes"])
         if smap:
@@ -1786,6 +1788,11 @@ def main():
         warn("S&P 500 지도", exc)
         if prev_map and prev_map.get("rows"):
             (out.parent / "map.json").write_text(json.dumps({**prev_map, "stale": True}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    try:
+        data["reviewPrices"] = review_prices.build(data, universe, smap or {}, scr or {}, prev or {},
+                                                   review_day, ctx["quotes"])
+    except Exception as exc:
+        warn("검토 기업 가격", type(exc).__name__)
     data["sourceHealth"] = source_health(ctx, data, fin, universe, fred_ids)
     try:
         n_ai = ai_export.write(data, fin, out.parent / "ai")

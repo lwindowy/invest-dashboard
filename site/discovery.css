@@ -321,6 +321,10 @@ margin:0; padding:0; background:none; }
 #od-picker #hyp-list:empty { display:none; }
 #rd-plot { min-width:0; }
 #rd-body .rd-discussion { margin-top:20px; }
+.rd-sample { margin-top:12px; padding-top:10px; border-top:1px solid var(--rule); }
+.rd-sample table { margin:8px 0; width:100%; min-width:0; font-size:13px; }
+.rd-sample th,.rd-sample td { padding:6px; text-align:right; }
+.rd-sample th:first-child { text-align:left; }
 #rd-body small { color:var(--sub); }
 #rd-body :is(summary, .rd-evidence b) { font-weight:650; }
 #rd-body .rd-evidence details { border-top:1px solid var(--rule); padding:10px 0; }

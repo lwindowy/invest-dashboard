@@ -3925,7 +3925,7 @@
       '<details><summary>자료와 한계</summary><p>SEC 분기 자료 '+r.files.length+'개에서 보고일 이후 첫 일요일마다 당시 확인 가능한 동일 업종을 비교했습니다. 10-K에서 계산해야 하는 4분기와 이전 분기 공백, 해외 발행사, 거래소별 상장·폐지 이력은 불완전합니다. 한국 전 종목의 공시 재현은 아직 포함되지 않았습니다.</p>'+
       '<a href="https://www.sec.gov/dera/data/financial-statement-data-sets.html" target="_blank" rel="noopener noreferrer">SEC 원자료 ↗</a> · 가격은 Yahoo Finance, 2026년 12월 14일 이전 자료입니다.</details></details>';
   }
-  const reviewDesk=createReviewDesk({esc,fmt,money,signed,peerPrice,impliedGrowth,getScreen:()=>SCR,
+  const reviewDesk=createReviewDesk({esc,fmt,money,signed,peerPrice,impliedGrowth,today:kstToday,getScreen:()=>SCR,
     hypothesisButton:t=>canRecord(t)?hypothesisButton(t):'<small>가설 기록 전 발행사 확인 필요</small>'});
   const reviewList=createReviewList({$,esc,fmt,signed,desk:reviewDesk,entries:reviewEntries,stockFile,
     bookmarks:scanSaved,changeBookmark,recorded:t=>!!hypothesisLog(t).length,canRecord,

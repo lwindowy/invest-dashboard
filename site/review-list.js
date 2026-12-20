@@ -6,7 +6,8 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
   const {icon,dialog}=DashboardUI;
   const model=ReviewModel;
   const narrow=matchMedia('(max-width:820px)');
-  const defaults={stage:'',sector:'',query:'',sort:'default',only:false};
+  const defaults={stage:'',sector:'',price:'',query:'',sort:'default',only:false};
+  const pricing={ready:'선행 PER 비교 가능',partial:'주가 확인·PER 비교 대기',missing:'주가 미확인'};
   const filters={...defaults};
   const sorts={default:'기본 순서',growth:'매출 증가율순',date:'최근 검토순',name:'이름순'};
   const stages={'':'전체',queue:'정성 검토',conditional:'조건부'};
@@ -51,12 +52,17 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
     const modal=dialog('rd-options','산업과 정렬',`
       <label class="ui-field">산업<select id="rd-industry"><option value="">전체 산업</option>
         ${names.map(n=>option(n,n,filters.sector)).join('')}</select></label>
+      ${data.reviewPrices?`<label class="ui-field">가격 비교<select id="rd-pricing">
+        ${option('','전체',filters.price)}
+        ${Object.entries(pricing).map(([v,n])=>option(v,n+' · '+items.filter(x=>desk.priceState(data,x)===v).length+'곳',filters.price)).join('')}
+        </select></label>`:''}
       <label class="ui-field">정렬<select id="rd-sort">
         ${Object.entries(sorts).map(([k,v])=>option(k,v,filters.sort)).join('')}</select></label>
       <div class="ui-actions"><button class="btn" id="rd-reset">조건 초기화</button><button class="btn primary" id="rd-apply">적용</button></div>`);
     by('apply').onclick=()=>{
       filters.sector=by('industry').value;
       filters.sort=by('sort').value;
+      filters.price=by('pricing')?.value || '';
       sector='';
       modal.close();
       renderList();
@@ -90,8 +96,11 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
     if (b.offsetTop+b.offsetHeight>list.scrollTop+list.clientHeight)
       list.scrollTop=b.offsetTop+b.offsetHeight-list.clientHeight;
   }
+  function pricePool() {
+    return filters.price?items.filter(x=>desk.priceState(data,x)===filters.price):items;
+  }
   function renderList(keep=false) {
-    const saved=bookmarks(), {all,list}=model.filter(items,filters,saved);
+    const saved=bookmarks(), {all,list}=model.filter(pricePool(),filters,saved);
     const wanted=nextFocus || active?.ticker;
     active=list.find(x=>x.ticker===wanted) || list[0];
     if (active?.ticker!==wanted) sector='';
@@ -104,8 +113,8 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
     }
     by('kept').setAttribute('aria-pressed',String(filters.only));
     by('kept').innerHTML=icon('book',18,filters.only);
-    by('filter').setAttribute('aria-pressed',String(!!filters.sector || filters.sort!=='default'));
-    const markers=[filters.sector,filters.only?'북마크':'',filters.sort!=='default'?sorts[filters.sort]:''].filter(Boolean);
+    by('filter').setAttribute('aria-pressed',String(!!filters.sector || !!filters.price || filters.sort!=='default'));
+    const markers=[filters.sector,pricing[filters.price],filters.only?'북마크':'',filters.sort!=='default'?sorts[filters.sort]:''].filter(Boolean);
     by('applied').innerHTML=markers.length?`<div class="od-between od-active-filters"><span>${esc(markers.join(' · '))}</span>
       <button class="ui-link" data-rd="reset">초기화</button></div>`:'';
     const blank=items.length?'조건에 맞는 기업이 없습니다.':paused()?'심사 자료를 기다리고 있습니다.':'현재 대기 기업이 없습니다.';
@@ -236,8 +245,8 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
 
   function refreshPrice() {
     const target=document.querySelector('#rd-body [data-rd-price]');
-    if (!target || !active) return;
-    const status=priceStatus();
+    if (!target || !active || !data) return;
+    const status=data.reviewPrices?'ready':priceStatus();
     target.innerHTML=status==='error'?
       '<p>스크리너 가격을 받지 못했습니다. <button class="btn small" data-retry-scr>다시 받기</button></p>':
       status==='loading'?'<p role="status">가격을 확인하고 있습니다…</p>':desk.priceCard(data,active);
@@ -337,6 +346,7 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
       const head=document.createElement('div');
       head.innerHTML=desk.card(data,active,selected());
       by('body').querySelector('.rd-title').replaceWith(head.querySelector('.rd-title'));
+      refreshPrice();
     }
   }
   function leave() {
@@ -351,6 +361,7 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
     const previous=opened;
     opened=ticker || '';
     data=snapshot;
+    if (!data.reviewPrices) filters.price='';
     readItems();
     if (opened && !items.some(x=>x.ticker===opened)) {
       opened='';
@@ -359,14 +370,14 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
     }
     if (opened) {
       nextFocus=opened;
-      if (!model.filter(items,filters,bookmarks()).list.some(x=>x.ticker===opened)) {
+      if (!model.filter(pricePool(),filters,bookmarks()).list.some(x=>x.ticker===opened)) {
         Object.assign(filters,defaults);
         sector='';
         by('query').value='';
       }
     }
     const reading=()=>{root.dataset.reading='';};
-    if (opened || filters.sector || filters.only || filters.stage || scrollTop) reading();
+    if (opened || filters.sector || filters.price || filters.only || filters.stage || scrollTop) reading();
     root.addEventListener('focusin',reading);
     root.onclick=e=>{reading();click(e);};
     root.onkeydown=keydown;
