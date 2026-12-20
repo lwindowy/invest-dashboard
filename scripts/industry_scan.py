@@ -11,14 +11,20 @@ from pathlib import Path
 from statistics import median
 
 import daily_review
+import company_research as research
+import emerging
 import hidden
 import industry_track
+import sec
+import research_filings
+import trailing_value
 import review_prices as prices
 from review_prices import finite, positive, recent
 
 VERSION = 1
 MIN_PEERS = 3
 DISCOUNT = 20
+EVENTS = {k: sec.ITEMS[k] for k in research_filings.ITEMS}
 MIN_BASE = 10_000_000
 MAX_AGE = 150
 ACC = re.compile(r"\d{10}-\d{2}-\d{6}")
@@ -95,6 +101,17 @@ def valuation(t, group, pool):
              and positive(pool[p].get("fpe"))]
     out = dict(group=group["group"], basis=group["basis"], possible=len(group["peers"]),
                peers=[p["ticker"] for p in peers])
+    # Money-losing companies can still have observable sales multiples and negative
+    # cash yields. Compare each against its own same-day sample, never P/E voters.
+    dated = [pool[p] for p in group["peers"] if p in pool and q and pool[p]["asof"] == q["asof"]]
+    if dated:
+        out["dated"] = [p["ticker"] for p in dated]
+    for key, field, valid in (("ps", "sales", positive), ("fcf_yield", "cash", finite)):
+        values = [p[key] for p in dated if valid(p.get(key))]
+        if len(values) >= MIN_PEERS and valid(q.get(key)):
+            mid = median(values)
+            out[field + "Basis"] = dict(count=len(values), median=mid,
+                                        gap=round(100 * (1 - q[key] / mid) if key == "ps" else q[key] - mid, 3))
     if len(peers) < MIN_PEERS or not positive(q.get("fpe")):
         return out
     typical = median(p["fpe"] for p in peers)
@@ -141,11 +158,11 @@ def capitalizations(mapping, ids, today):
 def quarterly_comparison(t, rows, group, caps, asof):
     """Exploration only. No annualization, no validation of forward P/E from one quarter."""
     r = rows[t]
-    if t not in caps or not positive(r["sales"]):
+    if t not in caps or not positive(r["sales"]) or r.get("scopeConflict"):
         return None
     end = dt.date.fromisoformat(r["end"])
     peers = {x: caps[x] / rows[x]["sales"] for x in group["peers"] if x in caps and x in rows
-             and positive(rows[x]["sales"]) and abs((end - dt.date.fromisoformat(rows[x]["end"])).days) <= 31}
+             and not rows[x].get("scopeConflict") and positive(rows[x]["sales"]) and abs((end - dt.date.fromisoformat(rows[x]["end"])).days) <= 31}
     if len(peers) < MIN_PEERS:
         return None
     typical = median(peers.values())
@@ -214,13 +231,15 @@ def management(data, t, cik, today):
         if recent(edgar.get("fetched"), today, 90):
             events = []
             for doc in co.get("filings", []):
-                items = [s for s in doc.get("items", []) if s in ("임원·이사 변동", "재무제표 정정")]
+                items = [s for s in doc.get("items", []) if s in EVENTS.values() or s == "재무제표 정정"]
                 if items and recent(doc.get("date"), today, 90):
-                    events.append(dict(date=doc["date"], url=doc.get("url"), items=items))
+                    codes = [k for k, label in EVENTS.items() if label in items]
+                    events.append(dict(date=doc["date"], url=doc.get("url"), items=items, codes=codes,
+                                       acc=doc.get("acc"), form=doc.get("form")))
             out.update(events=events, eventDate=edgar["fetched"], partial=True)
             records = [x for x in co.get("insider", []) if recent(x.get("date"), today, 90)
                        and recent(x.get("filed"), today, 90) and x.get("code") in ("P", "S")]
-            if records:
+            if records and not co.get("form4_amended"):
                 out["trades"] = dict(buy=sum(x["code"] == "P" for x in records),
                                      sell=sum(x["code"] == "S" for x in records),
                                      plan=sum(x["code"] == "S" and x.get("planned") is True for x in records))
@@ -240,7 +259,11 @@ def evaluate(row, q, today):
     """A failed check cannot be cancelled by a strong result elsewhere."""
     v, f, board = row["value"], row["financial"], row["management"]
     risks, missing = [], []
+    if row.get("scopeConflict"):
+        return "review", ["연결 매출과 일부 매출이 달라 원문 대조 필요"], []
     if row["industry"] == "금융·부동산":
+        if v.get("group") == "AI 클라우드 인프라" and v.get("possible", MIN_PEERS) < MIN_PEERS:
+            return "special", [f'AI 클라우드 비교사가 {v["possible"]}곳으로 최소 {MIN_PEERS}곳에 못 미쳐 할인 판정을 보류합니다.'], []
         return "special", ["금융·부동산은 자본 규제나 임대 현금흐름 등 별도 기준 필요"], []
     if row["industry"] == "업종 미확인":
         missing.append("업종 분류")
@@ -309,10 +332,20 @@ def evaluate(row, q, today):
         missing.append("주주총회 위임장 자료")
     for event in board.get("events", []):
         for item in event["items"]:
-            if item in ("재무제표 정정", "파산·법정관리", "감사인 변경", "상장유지 관련 통지"):
+            if item in ("재무제표 정정", "기존 재무제표 신뢰 철회", "파산·법정관리", "감사인 변경", "상장유지 관련 통지"):
                 risks.append(item + " 공시 확인 필요")
             elif item == "임원·이사 변동":
                 missing.append("임원 변동·보상 공시 내용")
+            elif item in (EVENTS["2.03"], EVENTS["3.02"]):
+                missing.append(item + " 공시의 조건")
+    for event in row.get("book", {}).get("events", []):
+        for code, label in zip(event["codes"], event["names"]):
+            if code in {"1.03", "3.01", "4.01", "4.02"}:
+                risks.append(label + " 공시 확인 필요")
+            elif code == "5.02":
+                missing.append("임원 변동·보상 공시 내용")
+            elif code in ("2.03", "3.02"):
+                missing.append(label + " 공시의 조건")
     if not row["growthPass"] or not v.get("cheap"):
         status = "other"
     elif risks:
@@ -326,14 +359,34 @@ def evaluate(row, q, today):
 
 def build(data, universe, mapping, screen, today, prepared=None, statements=None):
     ids, rows, groups, sic = prepared or context(universe, mapping, today)
-    pool = quotes(data, screen, ids, today) if recent(universe.get("fetched"), today) else {}
+    quote_ids = ids.copy()
+    # Foreign issuers can be named operational peers without a US-GAAP 10-Q.
+    # Require the same CIK from both financials and EDGAR, and no symbol collision.
+    for symbol, cik in research.CLOUD.items():
+        c = research.reference(statements, dict(t=symbol, cik=cik), today)
+        edgar = data.get("sec") or {}
+        if (c and symbol not in ids and not any(r.get("t") == symbol for r in universe.get("rows", []))
+                and recent(edgar.get("fetched"), today, 90)
+                and (edgar.get("companies", {}).get(symbol) or {}).get("cik") == cik):
+            quote_ids[symbol] = cik
+    pool = quotes(data, screen, quote_ids, today) if recent(universe.get("fetched"), today) else {}
     metrics = review_metrics(data, rows)
     caps = capitalizations(mapping, ids, today) if recent(universe.get("fetched"), today) else {}
+    for symbol, cap in caps.items():
+        # A verified map close allows a scenario, never a fabricated forecast or P/E.
+        close = mapping["closes"][symbol]
+        prev = pool.get(symbol) or {}
+        if not prev or prev.get("asof", "") < close["asof"]:
+            pool[symbol] = dict(ticker=symbol, cik=ids[symbol], price=close["price"],
+                                asof=close["asof"], market_cap=cap, source="S&P 500 일봉")
+        elif (prev["asof"] == close["asof"] and not positive(prev.get("market_cap"))
+              and abs(prev["price"] / close["price"] - 1) < .0001):
+            pool[symbol] = dict(prev, market_cap=cap, capSource="S&P 500 일봉")
     extra = (data.get("industryCache") or {}).get("facts", {})
     themes = data.get("sectors") or daily_review.sector_catalog()
     members = [set(x["pool"]) for x in themes]
     fresh = current(data, universe, today)
-    results = []
+    results, peer_sets = [], {}
     for t, r in rows.items():
         facts = extra.get(t, {})
         if (facts.get("cik") != r["cik"] or facts.get("acc") != r["acc"] or facts.get("end") != r["end"]
@@ -341,11 +394,22 @@ def build(data, universe, mapping, screen, today, prepared=None, statements=None
             facts = {}
         m = {**metrics.get(t, {}), **(facts.get("metrics") or {})}
         code = sic.get(str(r["cik"]))
+        group = groups[t]
+        if research.CLOUD.get(t) == r["cik"]:
+            group = dict(group="AI 클라우드 인프라", basis="사업 분야 · 전환 단계와 리스 구조 차이",
+                         peers=[s for s, cik in research.CLOUD.items() if t != s and quote_ids.get(s) == cik])
+        peer_sets[t] = group["peers"]
         detail = dict(t=t, name=r.get("name") or t, cik=r["cik"], end=r["end"], acc=r["acc"],
                       industry=industry(code), sic=code, themes=[i for i, ts in enumerate(members) if t in ts],
                       sales=r["sales"], base=r["base"], growth=r["growth"], prior=r.get("prior"),
-                      growthPass=growth(r), value=valuation(t, groups[t], pool),
+                      growthPass=growth(r), value=valuation(t, group, pool),
                       financial=financials(r, m, facts), management=management(data, t, r["cik"], today))
+        if r.get("scopeConflict"):
+            detail.update(scopeConflict=True, growthPass=None)
+        if detail["industry"] not in ("금융·부동산", "업종 미확인"):
+            trigger = emerging.signal(r)
+            if trigger:
+                detail["signal"] = trigger
         history = industry_track.evaluate(facts.get("annual", []), today)
         if history:
             detail["track"] = dict(history, checked=facts.get("checked"), matched=True)
@@ -355,17 +419,24 @@ def build(data, universe, mapping, screen, today, prepared=None, statements=None
             if ref:
                 detail["track"] = dict(ref, checked=statements["fetched"], matched=False)
         if detail["industry"] not in ("금융·부동산", "업종 미확인"):
-            trial = quarterly_comparison(t, rows, groups[t], caps, mapping.get("asof"))
+            trial = quarterly_comparison(t, rows, group, caps, mapping.get("asof"))
             if trial:
                 detail["quarterValue"] = trial
         # Compare profitability on the priced subset only, within approximately one month.
         matched = [rows[p] for p in detail["value"]["peers"] if p in rows and positive(rows[p]["sales"])
-                   and finite(rows[p].get("op")) and
+                   and not rows[p].get("scopeConflict") and finite(rows[p].get("op")) and
                    abs((dt.date.fromisoformat(rows[p]["end"]) - dt.date.fromisoformat(r["end"])).days) <= 31]
         if len(matched) >= MIN_PEERS:
             detail["value"].update(medianGrowth=median(p["growth"] for p in matched),
                                    medianMargin=median(100 * p["op"] / p["sales"] for p in matched),
                                    matched=[p["t"] for p in matched])
+        company = research.reference(statements, detail, today)
+        evidence = research.build(data, detail, r, facts, company, statements, today, pool.get(t, {}))
+        operations = research.peers(r, group, rows)
+        if operations:
+            evidence["peers"] = operations
+        if evidence:
+            detail["book"] = evidence
         status, risks, missing = evaluate(detail, pool.get(t, {}), today)
         detail["status"] = "paused" if status == "research" and not fresh else status
         # Only store the longer checklist for intersections. Other rows explain why the first gates failed.
@@ -374,15 +445,30 @@ def build(data, universe, mapping, screen, today, prepared=None, statements=None
         if missing and status != "other":
             detail["missing"] = missing
         results.append(detail)
+    by_ticker = {r["t"]: r for r in results}
+    for r in results:
+        comparison = trailing_value.relative(r, peer_sets[r["t"]], by_ticker)
+        book = r.get("book", {})
+        if comparison:
+            book["relative"] = comparison
+        quality = len(book.get("checks", {}).get("clear", []))
+        if quality == 8 and r["industry"] not in ("금융·부동산", "업종 미확인"):
+            trailing = book.get("ttm", {})
+            book["priceChecks"] = trailing_value.price_checks(trailing, comparison)
+            if clue := trailing_value.value_clue(r.get("signal"), quality, trailing, comparison):
+                book["clue"] = clue
     stats = dict(count=len(results), growth=sum(x["growthPass"] is True for x in results),
                  comparable=sum("cheap" in x["value"] for x in results),
                  both=sum(x["status"] in ("paused", "research", "risk", "incomplete") for x in results),
                  salesCompared=sum("quarterValue" in x for x in results),
+                 emerging=sum(bool(x.get("signal")) for x in results),
+                 psCompared=sum("salesBasis" in x["value"] for x in results),
                  research=sum(x["status"] == "research" for x in results),
                  excluded=len(universe.get("rows", [])) - len(results))
     return dict(version=VERSION, generated_at=data["generated_at"], day=str(today), fresh=fresh,
                 quarter=universe.get("quarter"), fetched=universe.get("fetched"), listed=universe.get("listed"),
-                themes=[x["name"] for x in themes], stats=stats, rows=results, quotes=pool)
+                themes=[x["name"] for x in themes], stats=stats, rows=results, quotes=pool,
+                replay=json.loads(Path(__file__).with_name("inflection_study.json").read_text(encoding="utf-8")))
 
 
 def save(folder, result):
@@ -402,6 +488,11 @@ if __name__ == "__main__":
         path = args.folder / (name + ".json")
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
+    import financials as statements_module
     dashboard = load("dashboard")
     day = dt.date.fromisoformat(dashboard["reviewDay"])
-    print(save(args.folder, build(dashboard, load("hidden"), load("map"), load("screener"), day, statements=load("financials"))))
+    universe = load("hidden")
+    if universe:
+        hidden.correct_scope(universe)
+    statements = statements_module.reconcile(load("financials"), day)
+    print(save(args.folder, build(dashboard, universe, load("map"), load("screener"), day, statements=statements)))

@@ -912,6 +912,118 @@ class Snapshot:
         assert len(p.evaluate("JSON.parse(localStorage['weeklyStudy.v1'])")) == 3
         self.check()
 
+    def early_research(self, scan):
+        p, loc = self.page, self.page.locator
+        loc("[data-ig-mode=early]").click()
+        seen = [x for x in scan["rows"] if x.get("signal")]
+        assert int(loc("[data-ig-mode=early] b").inner_text().replace(",", "")) == len(seen)
+        loc("#rb-type").select_option(seen[0]["signal"])
+        assert loc("#ig-list [data-ig-company]").count()
+        loc("#rb-type").select_option("")
+        for proof in ["clear", "new", "pending", "relative", "stable", "unpriced", "below", "unknown", "risk", ""]:
+            loc("#rb-proof").select_option(proof)
+            if proof in ("unpriced", "below"):
+                checked = [r["book"] for r in seen if len(r["book"]["checks"]["clear"]) == 8]
+                compare = [b for b in checked if b.get("priceChecks", {}).get("missing") == [] or b.get("clue")]
+                count = len(checked)-len(compare) if proof == "unpriced" else sum(not b.get("clue") for b in compare)
+                assert loc("#ig-list [data-ig-company]").count() == min(15, count)
+            if proof in ("new", "pending", "relative", "stable"):
+                expected = sum((len(x["book"]["checks"]["clear"]) == 8 and
+                                x["growthPass"] is (False if proof == "new" else None))
+                               if proof in ("new", "pending") else
+                               (bool(x["book"].get("clue")) if proof == "relative" else x["book"].get("clue") == "stable")
+                               for x in seen)
+                assert loc("#ig-list [data-ig-company]").count() == min(15, expected)
+            self.check()
+        if loc("#rb-matches").is_visible():
+            loc("#rb-matches").click()
+            assert loc("#rb-proof").input_value() == "relative"
+            loc("#rb-matches").click()
+        loc("[data-rb-open='4']").first.click()
+        assert loc("[data-lens='4'][open]").count() == 1
+        loc("[data-rb-open='7']").first.click()
+        model = loc("[data-rs-model]")
+        assert model.get_attribute("open") is not None
+        model.locator("[data-rs-mode]").select_option("eps")
+        for field, value in [("price", "10"), ("fpe", "20"), ("hurdle", "10")]:
+            model.locator(f"[data-rs={field}]").fill(value)
+        model.locator("[data-case='1'] [data-rs=per]").fill("20")
+        model.locator("[data-case='1'] [data-rs=growth]").fill("10")
+        assert "33.1%" in model.locator("[data-rs-result]").inner_text()
+        with p.expect_download() as out:
+            model.locator("[data-rs-csv] button").click()
+        rows = list(csv.reader(io.StringIO(out.value.path().read_text(encoding="utf-8-sig"))))
+        assert len(rows) == 4 and all(len(row) == len(rows[0]) for row in rows)
+        model.locator("[data-rs=price]").fill("")
+        assert model.locator("[data-rs-csv] button").count() == 0
+        assert model.locator("[data-rs=price]").get_attribute("aria-invalid") == "true"
+        model.locator("[data-rs-mode]").select_option("sales")
+        model.locator("[data-rs=price]").fill("10")
+        model.locator("[data-rs=ps]").fill("2")
+        model.locator("[data-case='1'] [data-rs=margin]").fill("-5")
+        assert "이익이 남지 않아" in model.locator(".rs-status").inner_text()
+        self.check()
+        if scan.get("replay"):
+            loc("[data-rb-open=past]").first.click()
+            assert loc("#rb-past[open]").count() and "NVDA" in loc("#rb-past").inner_text()
+            if capture := scan["replay"].get("coverage"):
+                panel = loc("[data-history-capture]")
+                panel.locator("summary").click()
+                assert panel.locator(".rb-capture>div").count() == 4
+                assert "1년 더 관찰" in panel.inner_text()
+                with p.expect_download() as saved:
+                    panel.locator("button[data-csv]").click()
+                rows = list(csv.reader(io.StringIO(saved.value.path().read_text(encoding="utf-8-sig"))))
+                assert len(rows) == 13 and all(len(row) == 7 for row in rows)
+                assert sum(int(row[5]) for row in rows[1:5]) == sum(x["doubled"] for x in capture["groups"].values())
+                self.check()
+                panel.locator("summary").click()
+            live = loc("[data-live-capture]")
+            if live.count():
+                live.locator("summary").click()
+                first = (self.data.get("industryHistory") or {}).get("firstLook", {})
+                if first:
+                    with p.expect_download() as saved:
+                        live.locator("button[data-csv]").click()
+                    rows = list(csv.reader(io.StringIO(saved.value.path().read_text(encoding="utf-8-sig"))))
+                    assert len(rows) == len(first)+1 and all(len(r) == 28 for r in rows)
+                    for row in rows[1:]:
+                        if row[21] > scan["day"]:
+                            assert not any(row[22:27]) and row[-1] == "관찰 중"
+                else:
+                    assert "아직 실제 첫 관찰 기록이 없습니다" in live.inner_text()
+                self.check()
+                live.locator("summary").click()
+            if scan.get("replay", {}).get("rolling"):
+                roll = loc("[data-historical-price]")
+                roll.locator("summary").click()
+                assert "NBIX" in roll.inner_text() and "LFVN" in roll.inner_text()
+                with p.expect_download() as saved:
+                    roll.locator("button[data-csv]").click()
+                data = list(csv.reader(io.StringIO(saved.value.path().read_text(encoding="utf-8-sig"))))
+                assert len(data) == len(scan["replay"]["rolling"]["rows"]) + 1
+                assert all(len(r) == len(data[0]) for r in data)
+                compared = scan["replay"]["rolling"].get("markets")
+                if compared:
+                    assert "SPY" in roll.inner_text()
+                    values = [row[data[0].index("52주 등락(%)")] for row in data[1:]]
+                    assert sum(bool(x) for x in values) == sum(compared[k]["known"] for k in ("passing", "other"))
+                    assert all(bool(v) != bool(row[-1]) for v, row in zip(values, data[1:]))
+                self.check()
+                roll.locator("summary").click()
+            paths = loc("[data-path-study]").first
+            if paths.count():
+                assert "-65.5%" in paths.inner_text()
+                paths.locator("[data-path-horizon]").select_option("156")
+                assert "207.2%" in paths.inner_text()
+                paths.locator("[data-path-start]").select_option("6")
+                assert paths.locator("[data-path-horizon]").input_value() == "52"
+                assert "156주가 지나지" in paths.inner_text()
+                paths.locator("[data-path-start]").select_option("2")
+                assert "69.2%" in paths.inner_text()
+            self.check()
+            loc("#rb-past summary").first.click()
+
     def industry(self):
         """Start with a real scan. Exercise the independent error, CSV and private-note paths."""
         p, loc = self.page, self.page.locator
@@ -935,6 +1047,25 @@ class Snapshot:
         if len(g["rows"]) > 15:
             loc("[data-ig-more]").click()
             assert loc("[data-ig-company]").count() == min(30, len(g["rows"]))
+        if g["stats"].get("emerging"):
+            self.early_research(g)
+            direct = next((r for r in g["rows"] if r["t"] == "IREN"), g["rows"][0])
+            self.visit("opportunities/explore/value/" + direct["t"], "[data-ig-top]")
+            assert direct["t"] in loc("#ig-title").inner_text()
+            if p.viewport_size["width"] <= 820:
+                assert loc("#ig-title").evaluate("e=>e.getBoundingClientRect().top < innerHeight")
+            if direct.get("book", {}).get("shares"):
+                loc('[data-lens="6"] summary').first.click()
+                assert "순변화" in loc('[data-lens="6"]').inner_text()
+            loc("[data-ig-top]").click()
+            assert loc("#ig-scope").evaluate("e=>e===document.activeElement")
+            self.visit("opportunities/explore/value/view/relative", "#rb-proof")
+            assert loc("#rb-proof").input_value() == "relative"
+            if g.get("replay"):
+                self.visit("opportunities/explore/value/view/past", "#rb-past[open]")
+                assert loc("#rb-past").get_attribute("open") is not None
+            self.visit("opportunities/explore/value/view/early", "#rb-proof")
+            assert loc("#rb-proof").input_value() == ""
         for mode in ["growth", "sales", "priced", "both", "all"]:
             loc(f"[data-ig-mode={mode}]").click()
             self.check()
@@ -975,6 +1106,15 @@ class Snapshot:
             form.locator("[name=due]").fill(g["day"])
             form.locator("button").click()
             assert "추가했습니다" in form.locator("[role=status]").inner_text()
+            loc("[data-rb-open='7']").click()
+            loc("[data-rs=hurdle]").fill("17.31")
+            with p.expect_download() as export:
+                loc("[data-rb-report]").click()
+            report = export.value.path().read_text(encoding="utf-8")
+            assert report.count("<h2>") == 7 and "17.31" in report and t in report
+            assert export.value.suggested_filename == f"research-{t}-{g['day']}.html"
+            for word in ("테스트 가설", "<img", "<script", "<input", "localStorage", "보관 해제", "undefined", "NaN"):
+                assert word not in report, word
             rec = p.evaluate("t=>JSON.parse(localStorage.getItem('hypothesis.v1.'+t))[0]", t)
             assert rec["issuer"]["cik"] == sample["cik"] and rec["issuer"]["acc"] == sample["acc"]
             assert rec["q"]["cash"] is None and rec["q"]["shares"] is None

@@ -1,5 +1,6 @@
 """Optional offline axe-core checks using the same Pages snapshot as browser_smoke.py."""
 import argparse
+import json
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -104,6 +105,21 @@ def audit(snapshot, axe, ticker, theme):
             for summary in loc("#ig summary").all():
                 summary.click()
             check("industry screen and issuer evidence")
+            if loc("[data-ig-mode=early]").count():
+                loc("[data-ig-mode=early]").click()
+                if loc("#rb-matches").is_visible():
+                    loc("#rb-matches").click()
+                    loc("#ig-report details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+                    check("emerging business and valuation")
+                scan = json.loads((snapshot.folder / "industry-scan.json").read_text(encoding="utf-8"))
+                if any(r["t"] == "IREN" for r in scan["rows"]):
+                    snapshot.visit(route + "/IREN", "#ig-title")
+                    page.wait_for_function("document.querySelector('#ig-title').textContent.includes('IREN')")
+                    loc("#ig-report details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+                    check("capacity and financing")
+                    if loc("#rb-past").count():
+                        loc("#rb-past, #rb-past details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+                        check("historical scope and comparisons")
         elif route == "opportunities/explore/screener":
             loc("#scr-advanced>summary").click()
             loc(".discover-help summary").click()

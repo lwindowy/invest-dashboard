@@ -1,0 +1,455 @@
+{
+  "url": "https://github.com/pickdani/sp500-historical/tree/b7a0edbd76c1309400c6936dd0f1f0ef370d20c1/prices/csv",
+  "weekly": "https://finance.yahoo.com/quote/PLTR/history/",
+  "split": "https://investor.nvidia.com/stock-info/stock-split/default.aspx",
+  "examples": [
+    {
+      "ticker": "NVDA",
+      "filed": "2014-05-21",
+      "asof": "2014-05-30",
+      "closes": {
+        "NVDA": {
+          "cik": 1045810,
+          "raw": 4.75,
+          "basis": 4
+        },
+        "AMD": {
+          "cik": 2488,
+          "raw": 4.0,
+          "basis": 1
+        },
+        "QCOM": {
+          "cik": 804328,
+          "raw": 80.449997,
+          "basis": 1
+        },
+        "TXN": {
+          "cik": 97476,
+          "raw": 46.98,
+          "basis": 1
+        },
+        "INTC": {
+          "cik": 50863,
+          "raw": 27.32,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "NVDA",
+      "filed": "2016-05-25",
+      "asof": "2016-06-03",
+      "closes": {
+        "NVDA": {
+          "cik": 1045810,
+          "raw": 11.62,
+          "basis": 4
+        },
+        "AMD": {
+          "cik": 2488,
+          "raw": 4.16,
+          "basis": 1
+        },
+        "QCOM": {
+          "cik": 804328,
+          "raw": 54.939999,
+          "basis": 1
+        },
+        "TXN": {
+          "cik": 97476,
+          "raw": 60.529999,
+          "basis": 1
+        },
+        "INTC": {
+          "cik": 50863,
+          "raw": 31.620001,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "NVDA",
+      "filed": "2016-08-23",
+      "asof": "2016-09-02",
+      "closes": {
+        "NVDA": {
+          "cik": 1045810,
+          "raw": 15.6325,
+          "basis": 4
+        },
+        "AMD": {
+          "cik": 2488,
+          "raw": 7.51,
+          "basis": 1
+        },
+        "QCOM": {
+          "cik": 804328,
+          "raw": 63.349998,
+          "basis": 1
+        },
+        "TXN": {
+          "cik": 97476,
+          "raw": 69.68,
+          "basis": 1
+        },
+        "INTC": {
+          "cik": 50863,
+          "raw": 36.080002,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "NVDA",
+      "filed": "2016-11-22",
+      "asof": "2016-12-02",
+      "closes": {
+        "NVDA": {
+          "cik": 1045810,
+          "raw": 22.112499,
+          "basis": 4
+        },
+        "AMD": {
+          "cik": 2488,
+          "raw": 8.53,
+          "basis": 1
+        },
+        "QCOM": {
+          "cik": 804328,
+          "raw": 65.839996,
+          "basis": 1
+        },
+        "TXN": {
+          "cik": 97476,
+          "raw": 70.720001,
+          "basis": 1
+        },
+        "INTC": {
+          "cik": 50863,
+          "raw": 34.16,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "NVDA",
+      "filed": "2022-11-18",
+      "asof": "2022-11-25",
+      "closes": {
+        "NVDA": {
+          "cik": 1045810,
+          "raw": 162.699997,
+          "basis": 1
+        },
+        "AMD": {
+          "cik": 2488,
+          "raw": 75.139999,
+          "basis": 1
+        },
+        "QCOM": {
+          "cik": 804328,
+          "raw": 123.449997,
+          "basis": 1
+        },
+        "TXN": {
+          "cik": 97476,
+          "raw": 177.070007,
+          "basis": 1
+        },
+        "INTC": {
+          "cik": 50863,
+          "raw": 29.34,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "NVDA",
+      "filed": "2023-05-26",
+      "asof": "2023-06-02",
+      "closes": {
+        "NVDA": {
+          "cik": 1045810,
+          "raw": 393.269989,
+          "basis": 1
+        },
+        "AMD": {
+          "cik": 2488,
+          "raw": 117.860001,
+          "basis": 1
+        },
+        "QCOM": {
+          "cik": 804328,
+          "raw": 115.620003,
+          "basis": 1
+        },
+        "TXN": {
+          "cik": 97476,
+          "raw": 175.229996,
+          "basis": 1
+        },
+        "INTC": {
+          "cik": 50863,
+          "raw": 31.309999,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "NVDA",
+      "filed": "2023-08-28",
+      "asof": "2023-09-08",
+      "closes": {
+        "NVDA": {
+          "cik": 1045810,
+          "raw": 455.720001,
+          "basis": 1
+        },
+        "AMD": {
+          "cik": 2488,
+          "raw": 106.089996,
+          "basis": 1
+        },
+        "QCOM": {
+          "cik": 804328,
+          "raw": 106.139999,
+          "basis": 1
+        },
+        "TXN": {
+          "cik": 97476,
+          "raw": 164.660004,
+          "basis": 1
+        },
+        "INTC": {
+          "cik": 50863,
+          "raw": 38.009998,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "PLTR",
+      "filed": "2021-11-09",
+      "asof": "2021-11-19",
+      "closes": {
+        "PLTR": {
+          "cik": 1321655,
+          "raw": 21.41,
+          "basis": 1
+        },
+        "CRM": {
+          "cik": 1108524,
+          "raw": 301.170013,
+          "basis": 1
+        },
+        "NOW": {
+          "cik": 1373715,
+          "raw": 675.969971,
+          "basis": 1
+        },
+        "ADBE": {
+          "cik": 796343,
+          "raw": 688.369995,
+          "basis": 1
+        },
+        "ORCL": {
+          "cik": 1341439,
+          "raw": 93.970001,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "PLTR",
+      "filed": "2022-05-09",
+      "asof": "2022-05-20",
+      "closes": {
+        "PLTR": {
+          "cik": 1321655,
+          "raw": 8.08,
+          "basis": 1
+        },
+        "CRM": {
+          "cik": 1108524,
+          "raw": 159.649994,
+          "basis": 1
+        },
+        "NOW": {
+          "cik": 1373715,
+          "raw": 433.029999,
+          "basis": 1
+        },
+        "ADBE": {
+          "cik": 796343,
+          "raw": 399.089996,
+          "basis": 1
+        },
+        "ORCL": {
+          "cik": 1341439,
+          "raw": 68.629997,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "PLTR",
+      "filed": "2022-08-08",
+      "asof": "2022-08-19",
+      "closes": {
+        "PLTR": {
+          "cik": 1321655,
+          "raw": 8.51,
+          "basis": 1
+        },
+        "CRM": {
+          "cik": 1108524,
+          "raw": 183.770004,
+          "basis": 1
+        },
+        "NOW": {
+          "cik": 1373715,
+          "raw": 476.26001,
+          "basis": 1
+        },
+        "ADBE": {
+          "cik": 796343,
+          "raw": 425.059998,
+          "basis": 1
+        },
+        "ORCL": {
+          "cik": 1341439,
+          "raw": 78.660004,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "PLTR",
+      "filed": "2022-11-07",
+      "asof": "2022-11-18",
+      "closes": {
+        "PLTR": {
+          "cik": 1321655,
+          "raw": 7.39,
+          "basis": 1
+        },
+        "CRM": {
+          "cik": 1108524,
+          "raw": 148.039993,
+          "basis": 1
+        },
+        "NOW": {
+          "cik": 1373715,
+          "raw": 399.380005,
+          "basis": 1
+        },
+        "ADBE": {
+          "cik": 796343,
+          "raw": 330.859985,
+          "basis": 1
+        },
+        "ORCL": {
+          "cik": 1341439,
+          "raw": 79.730003,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "PLTR",
+      "filed": "2023-05-09",
+      "asof": "2023-05-19",
+      "closes": {
+        "PLTR": {
+          "cik": 1321655,
+          "raw": 11.71,
+          "basis": 1
+        },
+        "CRM": {
+          "cik": 1108524,
+          "raw": 210.360001,
+          "basis": 1
+        },
+        "NOW": {
+          "cik": 1373715,
+          "raw": 510.299988,
+          "basis": 1
+        },
+        "ADBE": {
+          "cik": 796343,
+          "raw": 371.25,
+          "basis": 1
+        },
+        "ORCL": {
+          "cik": 1341439,
+          "raw": 102.839996,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "PLTR",
+      "filed": "2023-08-08",
+      "asof": "2023-08-18",
+      "closes": {
+        "PLTR": {
+          "cik": 1321655,
+          "raw": 14.4,
+          "basis": 1
+        },
+        "CRM": {
+          "cik": 1108524,
+          "raw": 204.830002,
+          "basis": 1
+        },
+        "NOW": {
+          "cik": 1373715,
+          "raw": 541.5,
+          "basis": 1
+        },
+        "ADBE": {
+          "cik": 796343,
+          "raw": 508.130005,
+          "basis": 1
+        },
+        "ORCL": {
+          "cik": 1341439,
+          "raw": 116.459999,
+          "basis": 1
+        }
+      }
+    },
+    {
+      "ticker": "PLTR",
+      "filed": "2023-11-03",
+      "asof": "2023-11-10",
+      "closes": {
+        "PLTR": {
+          "cik": 1321655,
+          "raw": 19.67,
+          "basis": 1
+        },
+        "CRM": {
+          "cik": 1108524,
+          "raw": 213.630005,
+          "basis": 1
+        },
+        "NOW": {
+          "cik": 1373715,
+          "raw": 634.76001,
+          "basis": 1
+        },
+        "ADBE": {
+          "cik": 796343,
+          "raw": 597.219971,
+          "basis": 1
+        },
+        "ORCL": {
+          "cik": 1341439,
+          "raw": 113.07,
+          "basis": 1
+        }
+      }
+    }
+  ]
+}

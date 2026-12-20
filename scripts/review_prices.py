@@ -99,7 +99,7 @@ def quote(ticker, cik, row, today, source):
     if not valid(row, today):
         return None
     out = dict(ticker=ticker, cik=cik, asof=row["asof"], price=row["price"], source=source)
-    for key in ("fpe", "ps", "fcf_yield"):
+    for key in ("fpe", "ps", "fcf_yield", "market_cap", "pe"):
         if finite(row.get(key)):
             out[key] = row[key]
     return out
@@ -111,7 +111,7 @@ def from_info(t, cik, info, today):
         return None
     date = dt.datetime.fromtimestamp(info["regularMarketTime"], ZoneInfo("America/New_York")).date()
     row = dict(asof=str(date), price=info.get("regularMarketPrice"), fpe=info.get("forwardPE"),
-               ps=info.get("priceToSalesTrailing12Months"))
+               ps=info.get("priceToSalesTrailing12Months"), pe=info.get("trailingPE"), market_cap=info.get("marketCap"))
     cap, cash = info.get("marketCap"), info.get("freeCashflow")
     if info.get("financialCurrency") == "USD" and positive(cap) and finite(cash):
         row["fcf_yield"] = 100 * cash / cap

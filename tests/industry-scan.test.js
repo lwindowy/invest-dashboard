@@ -16,7 +16,7 @@ function select(extra) {
   return screen.select(rows,{mode:'both',sort:'default',...extra},['TWO'],new Map([['TWO','둘째 기업']]));
 }
 test('intersections, provisional sales matches and incomplete coverage are separate',()=>{
-  assert.deepEqual(select().counts,{both:2,sales:2,growth:3,priced:3,all:4});
+  assert.deepEqual(select().counts,{both:2,early:0,sales:2,growth:3,priced:3,all:4});
   assert.deepEqual(select({scope:'theme:0'}).list,[rows[0]]);
   assert.deepEqual(select({mode:'sales',scope:'theme:0'}).list,[rows[2]]);
   assert.deepEqual(select({scope:'IT',kept:true}).list,[rows[1]]);
@@ -59,4 +59,56 @@ test('prospective results hide early returns and separate misses from missing ob
   assert.deepEqual(after.cheap,{total:1,due:1,observed:1,doubled:0});
   assert.deepEqual(after.other,{total:2,due:2,observed:1,doubled:1});
   assert.deepEqual(after.misses,['TEST 2026-09-30']);
+});
+
+test('product search and change-of-business filter retain operating overlaps once',()=>{
+  const found={...rows[0],signal:'turn',book:{mix:{name:'Hosting'},drivers:{lines:[{name:'Cloud service'}]}}};
+  const secondary={...rows[1],signal:'mix'};
+  const subset=opts=>screen.select([found,secondary],{mode:'early',signal:'mix',...opts},[],new Map());
+  assert.deepEqual(subset({}).list,[found,secondary]);
+  assert.deepEqual(subset({query:'Cloudservice'}).list,[found]);
+  assert.deepEqual(subset({signal:'turn'}).list,[found]);
+});
+
+test('price readiness, failed conditions and qualifying rows are separate',()=>{
+  const input=rows.slice(0,3).map((r,i)=>({...r,signal:'scale',book:{checks:{clear:Array(8)},
+    priceChecks:{missing:i===0?['PS']:[]},clue:i===1?'stable':null}}));
+  const find=proof=>screen.select(input,{mode:'early',proof},[],new Map());
+  assert.equal(find('').compared,2);
+  assert.equal(find('').clear,3);
+  assert.deepEqual(find('unpriced').list,[input[0]]);
+  assert.deepEqual(find('relative').list,[input[1]]);
+  assert.deepEqual(find('below').list,[input[2]]);
+});
+
+test('forward 3-year capture keeps initially unflagged issuers and withholds early outcomes',()=>{
+  const {forward}=require('../site/inflection-study.js');
+  const day='2026-12-19', due='2029-12-19';
+  const initial={day,due,ticker:'X',sales:100,growth:false,signal:null};
+  const repeat={day:'2027-01-20'}, after={day:'2029-11-28',sales:200,op:4};
+  const log={firstLook:{1:{...initial,growth:true},2:initial,3:initial,4:initial,5:initial,
+      6:{...initial,day:'2030-01-03'}},
+    firstReturn:{2:repeat,3:repeat},firstDetection:{2:{day:'2027-03-12',signal:'turn'}},
+    thirdYear:{1:after,2:after,3:after,4:{...after,sales:0},5:{...after,day:'2029-12-20'}}};
+  assert.equal(forward({},day).rows.length,0);
+  assert.equal(forward(log,day).reviewed,0);
+  assert.equal(forward(log,'2027-01-24').later,0);
+  const before=forward(log,'2029-12-18');
+  assert.equal(before.rows.length,5);
+  assert.equal(before.later,1);
+  assert.equal(before.known,0);
+  assert.ok(before.rows.every(r=>r[25]===undefined&&r.at(-1)==='관찰 중'));
+  const result=forward(log,due);
+  assert.deepEqual(result.totals,{both:0,growth:1,early:0,neither:4});
+  assert.equal(result.reviewed,2);
+  assert.equal(result.due,5);
+  assert.equal(result.known,4);
+  assert.equal(result.doubled,3);
+  assert.equal(result.initialWins,1);
+  assert.equal(result.laterWins,1);
+  assert.equal(result.rows[3][25],0);
+  assert.equal(result.rows[3].length,28);
+  assert.equal(result.rows[3].at(-1),'미달');
+  assert.equal(result.rows[4].at(-1),'미확인');
+  assert.equal(forward(log,'2029-12-20').doubled,4);
 });

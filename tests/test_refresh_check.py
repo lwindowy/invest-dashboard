@@ -95,6 +95,24 @@ class RefreshChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "차트"):
                 check.verify_output(folder, snapshot())
 
+    def test_industry_totals_cash_thresholds_and_confirmed_segments_are_rechecked(self):
+        stamp = "2026-12-20T09:00:00+09:00"
+        meta = dict(count=1, emerging=1, growth=0, comparable=0, research=0)
+        dash = dict(generated_at=stamp, reviewDay=stamp[:10], industryScan=dict(meta, version=1, fresh=False))
+        book = dict(trigger="test", checks={"clear":list("12345678")}, clue="small",
+                    ttm=dict(asof="2026-12-18", margin=3, ownerYield=2, cashYield=3),
+                    relative=dict(ps=dict(gap=21), cashYield=dict(gap=1)),
+                    drivers=dict(filed="2026-11-02", lines=[dict(now=20, prior=8), dict(now=30, prior=20)]))
+        row = dict(t="T", cik=42, status="other", end="2026-09-30", growthPass=False, signal="turn",
+                   value={}, book=book, sales=50, base=28)
+        scan = dict(version=1, fresh=False, stats=meta, rows=[row], generated_at=stamp, day=stamp[:10])
+        check.verify_industry(dash, scan)
+        for altered in (dict(row, sales=40), dict(row, book=dict(book, checks={"clear":list("12345677")})),
+                        dict(row, book=dict(book, ttm=dict(book["ttm"], ownerYield=-1))),
+                        dict(row, signal=None), dict(row, status="research")):
+            with self.assertRaises(ValueError):
+                check.verify_industry(dash, dict(scan, rows=[altered]))
+
     def test_export_files_must_match_generation_symbol_and_price(self):
         data = snapshot()
         stamp = data["generated_at"]

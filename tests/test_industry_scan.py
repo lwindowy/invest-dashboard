@@ -150,8 +150,16 @@ class IndustryScanTests(unittest.TestCase):
         self.assertEqual(self.first()["status"], "incomplete")
         c["teams"]["TEST0"]["cik"] = 1
         gov = c["governance"]["TEST0"]
+        gov["events"] = [dict(items=["주주총회 결과"], codes=["5.07"])]
+        self.assertEqual(self.first()["status"], "research")
+        check = self.first()
+        check["book"] = {"events": [dict(codes=["5.07"], names=["주주총회 표결 결과"])]}
+        self.assertEqual(scan.evaluate(check, self.build()["quotes"]["TEST0"], DAY)[0], "research")
         gov["events"] = [dict(items=["임원·이사 변동"])]
         self.assertEqual(self.first()["status"], "incomplete")
+        for label in ("채무 발생", "미등록 증권 판매"):
+            gov["events"] = [dict(items=[label])]
+            self.assertEqual(self.first()["status"], "incomplete")
         gov["events"] = [dict(items=["재무제표 정정"])]
         self.assertEqual(self.first()["status"], "risk")
         gov.update(events=[], eventDate="2026-12-12")
@@ -221,7 +229,7 @@ class InputTests(unittest.TestCase):
                     accessionNumber=[self.row["acc"], "0000000001-26-000004"], items=["4.02, 5.02", ""])
         data = dict(cik="0000000001", tickers=["TEST0"], filings={"recent": docs})
         result = inputs.governance_for(self.row, data, DAY)
-        self.assertEqual(result["events"][0]["items"], ["재무제표 정정", "임원·이사 변동"])
+        self.assertEqual(result["events"][0]["items"], ["기존 재무제표 신뢰 철회", "임원·이사 변동"])
         self.assertEqual(result["proxy"]["date"], "2026-02-21")
         for change in [dict(cik=3), dict(tickers=["OTHER"])]:
             with self.assertRaises(ValueError):
