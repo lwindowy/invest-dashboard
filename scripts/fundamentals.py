@@ -39,7 +39,8 @@ def evidence(lines):
 
 
 def scale(r):
-    if not r or not r.get("sales") or not r.get("base") or min(r["sales"],r["base"])<=0:
+    if (not r or r.get("scopeConflict") or r.get("tag") == "partial"
+            or not r.get("sales") or not r.get("base") or min(r["sales"], r["base"]) <= 0):
         return {}
     result=dict(end=r["end"],growth=r.get("growth"))
     if r.get("op") is not None and r.get("old") is not None:

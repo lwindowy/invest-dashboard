@@ -1371,7 +1371,10 @@
     var fkeys = Object.keys(F.fields || {}), fv = view;
     var finCsv = csvBtn('fin', ['기간', '시작일', '종료일'].concat(fkeys.map(function (k) { return F.fields[k] + ' [' + k + ']'; })),
       full.map(function (r) { return [r.period, r.start, r.end].concat(fkeys.map(function (k) { return r[k]; })); }), j.ticker + '_financials_' + fv);
-    return '<div class="card-head sub-head">' + seg + finCsv + '</div>' + (note ? '<p class="notice">' + esc(note) + '</p>' : '') + facts + charts + table + cagrHtml + relHtml + link +
+    const scopeNote = j.ticker==='IREN' && F.quarterly?.some(row=>row.scope || row.incompleteCapex) ?
+      '<p class="notice">분기 매출은 전사 기준입니다. 설비투자는 별도 공시한 컴퓨터 장비 대금까지 합쳤고, 대조하지 못한 기간의 FCF는 비웠습니다. 이 표의 차입금에는 별도 금융리스를 더하지 않았습니다. ' +
+      '<a class="ui-link" href="#opportunities/explore/value/IREN">발굴 화면에서 조달과 희석 확인 →</a></p>' : '';
+    return '<div class="card-head sub-head">' + seg + finCsv + '</div>' + (note ? '<p class="notice">' + esc(note) + '</p>' : '') + scopeNote + facts + charts + table + cagrHtml + relHtml + link +
       '<p class="src">단위: ' + esc(unitName) + '. 회사가 SEC에 낸 10-K·10-Q 숫자로 계산합니다. 연도는 회계연도(FY, 끝난 해)이고 분기는 끝난 달입니다. ' +
       '현금흐름 분기 값은 누적값의 차이로, 4분기는 연간에서 9개월 누적을 빼서 만듭니다. 4분기 EPS는 계산하지 않습니다. 최근 12개월(LTM)은 4개 분기 합계이고, 4분기 EPS가 없으면 순이익 ÷ 최근 희석 주식 수로 근사해 ≈를 붙입니다. 증감 보기에서 비율 항목은 %p(퍼센트포인트) 차이입니다. ' +
       '차입금은 공시 합계 또는 유동·비유동 내역을 확인할 수 있을 때만 표시합니다. 리스 포함 여부에 따라 Yahoo 값과 다를 수 있습니다. ROIC는 세후 영업이익 ÷ (자기자본 + 차입금 − 현금·단기 투자)의 기초·기말 평균으로, 대시보드가 정한 방식입니다. 현금이 많아 투하자본이 총자산의 10%도 안 되면 값이 수백 %로 튀어 비워 둡니다. ' +
@@ -3699,6 +3702,7 @@
             (c[k]?'<blockquote lang="en">'+esc(c[k])+'</blockquote>':'<small>본문에서 일치 문장 미확인 · 표와 주석 확인 필요</small>')).join(''):
           '<p>'+(r.checkAttempts>=2 || a.error || r.attempts>=2 && !a.url?'공시 수집 미완료':'공시 본문 분석 대기')+'</p>')+
           '<p><b>사업 확장성</b><br>'+numbers+'</p>'+mixed+
+          (r.priorScale?'<small>같은 10-Q의 연결 매출로 다시 계산했습니다. 당시 재무 점검 결과는 유지합니다.</small>':'')+
           '<p>재무 점검 · '+esc(r.status)+' · '+esc(r.reason)+'</p>'+
           (/^https:\/\/www\.sec\.gov\/Archives\//.test(a.url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(a.url)+'">'+esc(a.filed)+' 연차보고서 ↗</a>':'')+'</details>';
       }).join('')+'</details></section>';

@@ -1745,7 +1745,7 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     sec.verify_watch(config, prev, today)
     deferred = []
-    fin = financials.build(config, prev_fin, today, warn, deferred)
+    fin = financials.reconcile(financials.build(config, prev_fin, today, warn, deferred), today)
     try:
         previous_path = Path(args.prev).with_name("hidden.json") if args.prev else None
         universe = hidden.update(out.parent, today, warn, bool(args.prev), previous_path)
@@ -1766,6 +1766,7 @@ def main():
         data["dailyReview"] = dict((prev or {}).get("dailyReview", {}), paused="심사 오류")
         data["discoveries"] = daily_review.current_picks(prev, review_day)
     try:
+        daily_review.reconcile_scales(data, universe)
         research_profiles.apply(data, universe, review_day, prev)
     except Exception as exc:
         warn("검토 기업 분석 보완", type(exc).__name__)

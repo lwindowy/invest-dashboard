@@ -106,6 +106,11 @@ def stock_file(data, fin_all, ticker):
             "ttm": fin.get("ttm"), "annual": fin.get("annual"), "quarterly": (fin.get("quarterly") or [])[-20:],
             "ltm": financials.ltm_rows(fin.get("quarterly") or []), "cagr_pct": financials.cagr(fin.get("annual") or []),
         }
+        if fin.get("scopeNotes"):
+            out["financials"]["method"] = list(fin_all.get("method") or []) + [
+                "IREN의 분기 매출은 연결 매출을 우선하고, 설비투자는 유형자산과 별도로 공시한 컴퓨터 장비 대금을 합산한다. "
+                "두 항목을 대조하지 못한 기간은 설비투자와 잉여현금흐름을 비워 둔다. 일반 순차입금에는 별도 금융리스를 더하지 않았다."
+            ]
         rel = fin.get("release")
         if rel:
             out["earnings_release"] = {**rel, "note": "가장 최근 실적 발표 8-K(항목 2.02)에 붙은 회사 보도자료(첨부 99.1) 본문이다. "
