@@ -1,12 +1,18 @@
 # 투자 대시보드 | Codex Cloud 개발 인수인계
 
-2026-12-20 한국 시간 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [PR #60](https://github.com/lwindowy/invest-dashboard/pull/60)
+2026-12-20 한국 시간 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [PR #62](https://github.com/lwindowy/invest-dashboard/pull/62)
 
 > **기준 시점 기록** · 투자 대시보드의 설계와 검증을 이어가기 위한 문서다. 현재 요청과 관련된 항목을 확인하고, 개발에 앞서 최신 브랜치와 PR 상태를 대조한다.
 
-**2026-12-20 통합 검증** · [작업 보고서](docs/work-report.md)와 [변경 기록](CHANGELOG.md)을 먼저 확인한다. #61과 #60이 병합된 `main`의 `8c5d7c8`에서 이어졌다. `feature/dashboard-integration`에 `fc3ef51`(주간 기록·FRED), `86a2ded`(국내 공시), `d0af5c3`(미국 표본)과 후속 개발을 담았다. 세 선행 브랜치를 별도로 병합하지 않는다. 작성 시점에는 통합 변경을 배포하지 않았다.
+**2026-12-20 화면 개편 1·2단계** · [기능 대조와 검증 결과](docs/discovery-ui-report.md)와 [메뉴 안내](docs/opportunities.md)를 먼저 확인한다. 기준은 통합 PR #62가 병합된 `484334d`다. `feature/discovery-workspace`에 공통 화면 `92cf703`과 기회 발굴 `7270bec`을 담았다. 아래 운영 배포 기록은 #62 기준이다. 화면 변경은 작업 브랜치에서 검증했다.
 
-- **운영 우선** · 기존 main의 [병합 직후 실행](https://github.com/lwindowy/invest-dashboard/actions/runs/50515403356)과 [이후 예약 실행](https://github.com/lwindowy/invest-dashboard/actions/runs/50534351319)에서 FRED 403이 32건씩 기록됐고 20분 제한으로 주간 기록 전에 취소됐다. 수정한 브랜치에서 첫 거절 후 같은 실행의 후속 FRED 요청은 0회다. 병합 후 실제 소요 시간·기존 이력·Pages를 확인한다. 누락된 시기의 승인을 소급해서 넣지 않는다.
+- **찾는 법** · `#opportunities`와 `#opportunities/review`는 기업 검토를 연다. 원문과 상세 계산은 재무·가격·공시 보기에서 확인한다. 직접 탐색의 산업별, S&P 500, 미국 상장사, 업종 비교에 기존 조사와 검색을 두었다. 주간 기록·후속 관측·국내 공시·미국 재현은 검증 기록, 시나리오·가설·손익비·사업·리서치·촉매는 종목 도구에서 연다.
+- **유지할 것** · 수집·심사·주간 승인과 외부 작업 형식은 그대로다. `scanSaved.v1`은 검토 북마크와 탐색 보관함에서 공유하고 `hypothesis.v1.종목코드`의 읽기·쓰기·백업은 기존 일지를 사용한다. 접수번호만 남은 예전 대기열은 미국 상장사 배포 자료와 대조하고 발행사가 불명확하면 새 메모 연결을 보류한다.
+- **검증과 한계** · [11시 1분 배포 자료](https://github.com/lwindowy/invest-dashboard/actions/runs/50567898480)에서 SEC 심사는 대기 상태다. 12월 19일의 대기 기업 34곳, 산업별 근거 42건을 확인했다. FRED는 403이고 지표 28개가 이전 값이다. Python 181개, JS 46개, Chromium 네 가지 폭과 접근성 자동 검사 107개 조합을 통과했다. #62 화면에서 임시 가설과 북마크를 저장하고 새 화면으로 바꿔 설정·저장값 유지와 예전 백업의 복원·중복 방지를 확인했다. 직접 수집은 차단된 출처가 많았다. 실제 사이트, Safari와 화면 낭독기는 병합 뒤 확인한다.
+
+**2026-12-20 통합 검증** · [작업 보고서](docs/work-report.md)와 [변경 기록](CHANGELOG.md)을 먼저 확인한다. #61과 #60이 병합된 `main`의 `8c5d7c8`에서 이어졌다. `feature/dashboard-integration`에 `fc3ef51`(주간 기록·FRED), `86a2ded`(국내 공시), `d0af5c3`(미국 표본)과 후속 개발을 담았다. 세 선행 브랜치를 별도로 병합하지 않는다. 이후 [#62 병합 직후 실행](https://github.com/lwindowy/invest-dashboard/actions/runs/50561361499)의 주간 처리, 배포 전 검사와 Pages 배포가 성공했다.
+
+- **운영 우선** · 기존 main의 [병합 직후 실행](https://github.com/lwindowy/invest-dashboard/actions/runs/50515403356)과 [이후 예약 실행](https://github.com/lwindowy/invest-dashboard/actions/runs/50534351319)에서 FRED 403이 32건씩 기록됐고 20분 제한으로 주간 기록 전에 취소됐다. 수정한 브랜치에서 첫 거절 후 같은 실행의 후속 FRED 요청은 0회다. 병합 후 실행은 제한 시간 안에 배포까지 완료했다. 원천별 자료 복구 여부와 첫 주 경계는 계속 구분해 확인한다. 누락된 시기의 승인을 소급해서 넣지 않는다.
 - **심사와 기록** · 주간 최초 정상 집계·승인 근거를 보존하고 [미국 표본 누락률과 후속 매출 관측](docs/opportunities.md), [국내 공시와 가격 대조](docs/kr-public.md), 검토 대기 기업과 내 기록을 연결했다. 주간 최대 3곳의 승인은 계속 사람의 판단이다. 가설 백업은 기기에만 두고 공개 저장소로 올리지 않는다.
 - **데이터 해석** · [자금 흐름과 신고서](docs/flows.md), [일정](docs/calendar.md), [국내 API와 공개 보관 자료](docs/kr-public.md)를 참고한다. 무료 키는 선택 사항이며 키가 없는 환경도 검사했다. 예전 재무 숫자와 새 차입금·순현금·배수 계산이 다를 수 있다. 검증 방법과 미확인 표본은 12절과 보고서에 있다.
 
@@ -25,9 +31,10 @@
 
 | 대상 | 확인 시점의 상태 | 인수자가 할 일 |
 |---|---|---|
-| [main](https://github.com/lwindowy/invest-dashboard/tree/8c5d7c8ec6de09f1b9cae171b70865823dfa3d89) | 8c5d7c8 · #60 병합, 18-7차 1~2단계 | 최신 HEAD와 Pages 배포 결과를 따로 확인 |
+| [main](https://github.com/lwindowy/invest-dashboard/tree/484334dfc8827469de8b19d26db63d22f174f002) | 484334d · #62 병합 | 최신 HEAD와 Pages 배포 결과를 따로 확인 |
+| [화면 개편](https://github.com/lwindowy/invest-dashboard/compare/main...feature/discovery-workspace) | 1단계 공통 화면과 2단계 기회 발굴 | 병합 상태를 확인하고 기존 개인 기록과 화면 링크를 유지 |
 | [문서 PR #61](https://github.com/lwindowy/invest-dashboard/pull/61) | d24b07c · 확장본 병합 | 인수인계 갱신 유지 |
-| [통합 PR #62](https://github.com/lwindowy/invest-dashboard/pull/62) | 작성 시점에 열린 상태. 18-7차 후속 검증·수집·재무·개인 기록 통합 | 병합 여부와 배포를 따로 확인. 운영 점검 순서는 12절 참고 |
+| [통합 PR #62](https://github.com/lwindowy/invest-dashboard/pull/62) | 병합과 Pages 배포 확인. 18-7차 후속 검증·수집·재무·개인 기록 통합 | 원천별 이전 값과 다음 주 전환 확인. 운영 점검 순서는 12절 참고 |
 | [ai-results](https://github.com/lwindowy/invest-dashboard/tree/ai-results) | `e6d1284` · 뉴스 분류 결과 커밋 | 결과 전용 브랜치. 코드 개발 기준으로 쓰거나 main과 일괄 병합하지 않기 |
 
 **읽는 순서** · CODEX_HANDOFF.md와 AGENTS.md → README.md의 ‘새 대화에서 이어가기’, ‘나중에 할 일’ → CHANGELOG.md → docs/opportunities.md와 관련 코드·테스트. 과거 feature/weekly-discovery-history의 discoveryWeeks를 별도로 병합하지 않는다. 실제 관측은 #60의 weeklyAudit를 이어 쓴다.
@@ -98,6 +105,7 @@
 | 종목·지표·화면 순서·시장 판단 기준 | `config/dashboard.json`, `config/manual.json`, `config/glossary.json` |
 | 공시 근거가 있는 투자 논리 | `config/thesis.json`, `scripts/thesis.py` · 사실 문장별로 SEC 또는 회사 원문 출처 번호 유지 |
 | 기본 수집·재무·화면 | `scripts/fetch_data.py`, `sec.py`, `financials.py`, `screener.py` · 화면은 `site/index.html`, `site/app.js`, `site/style.css` |
+| 공통 화면·기회 발굴 | site의 `ui.js`, `discovery.css`, `discovery.js`, `review-list.js`, `review-model.js`, 기존 상세를 그리는 `review-desk.js`와 `app.js` |
 | 산업·재무 심사 | `scripts/sectors.json`, `daily_review.py`, `research_reviews.json`, #60의 `kr_peers.py` |
 | 공시·상대 비교·산업 근거 | scripts 아래 `filing_review.py`, `peer_review.py`, `community.py`, `industry_sources.py`, `industry_links.py`, `capital_flows.py`, `bottlenecks.py`, `suppliers.py` |
 | 연구 일지·통지 | `scripts/research_digest.py`, `notify_review.py` |
@@ -209,7 +217,7 @@ ai-results의 커밋은 과거 결과만 보여 준다. 외부 작업의 활성 
 
 | 우선순위 | 확인할 것 | 완료 기준 |
 |---|---|---|
-| 1 | 통합 변경 병합 후 운영 갱신 | 20분 안에 주간 기록·이력 검사·Pages 완료. 이전 값과 기준일·차트·종목 파일 확인. 첫 월요일에 전주 최초 승인 근거와 새 주 분리 |
+| 1 | 화면 개편 병합 후 운영 검증 | 새 JS·CSS·글꼴 버전과 휴대폰 메뉴, 검토 화면·원문·기존 메모 확인. FRED·SEC 복구와 첫 월요일의 전주·새 주 분리를 별도로 대조 |
 | 2 | 새 원천 검증 | SEC 13F 정정과 N-PORT, 발사 일정, 선택한 한국 자료, 실제 TradingView를 확인. 13F 추정 단위와 미확인 Form 4 두 건은 원문 대조 |
 | 3 | 과거 검증의 표본과 날짜 | 국내 두 종목의 시세 차이와 DART 원문 시각, KRX 수정주가·정지·폐지 대가, 미국 당시 증권별 상장 이력을 검증. 18-7-3은 현재 파일 대조 단계 |
 | 4 | 18-7-5 장기 관측 | 완전한 주의 동일한 대상군에서 두 방식 모두 최대 3곳으로 비교. 첫 평가일 이후만 후속 매출·분모·결측·겹침을 보고 |
@@ -314,7 +322,7 @@ PC 1280px·휴대폰 390px에서 변경 화면과 기존 기능을 확인하고 
 
 ## 12. Codex Cloud에서 이어서 확인할 사항
 
-**검증 기준** · [2026-12-19 07:18 KST 배포 산출물](https://github.com/lwindowy/invest-dashboard/actions/runs/50397244259), `ai-results`의 `e6d1284`, 공개 보관 자료와 장애·경계 시험을 사용했다. 실제 사이트에 새 코드를 배포하거나 외부 알림을 보내지 않았다. 원천별 결과와 재현 절차는 [작업 보고서](docs/work-report.md)에 있다.
+**#62 통합 작업 당시의 검증 기준** · [2026-12-19 07:18 KST 배포 산출물](https://github.com/lwindowy/invest-dashboard/actions/runs/50397244259), `ai-results`의 `e6d1284`, 공개 보관 자료와 장애·경계 시험을 사용했다. 실제 사이트에 새 코드를 배포하거나 외부 알림을 보내지 않았다. 원천별 결과와 재현 절차는 [작업 보고서](docs/work-report.md)에 있다.
 
 - Python 3.12·3.13에서 각 181개, Node.js 43개, 투자 논리 3개, JS 문법과 워크플로의 YAML·셸·화면 파일 버전을 검사했다. 같은 테스트를 두 버전에서 실행한 횟수를 합산하지 않는다.
 - 이전 배포본의 지표 55개, 차트 36개, 종목 15개, 미국 재무 13개, 지도 500곳, 심사 20곳으로 같은 날 두 차례 갱신과 다음 월요일의 수집 중단을 재현했다. 320·390·768·1280px에서 9개 탭과 15개 종목, 옛 데이터·장애·새 화면을 검사했다. 승인 자료는 실제로 비어 있어 승인이 있는 사례는 시험 자료다.
