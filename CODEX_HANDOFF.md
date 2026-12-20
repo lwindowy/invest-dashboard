@@ -1,10 +1,20 @@
 # 투자 대시보드 | Codex Cloud 개발 인수인계
 
-2026-12-20 한국 시간 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [PR #63](https://github.com/lwindowy/invest-dashboard/pull/63)
+2026-12-20 한국 시간 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [PR #64](https://github.com/lwindowy/invest-dashboard/pull/64)
 
 > **기준 시점 기록** · 투자 대시보드의 설계와 검증을 이어가기 위한 문서다. 현재 요청과 관련된 항목을 확인하고, 개발에 앞서 최신 브랜치와 PR 상태를 대조한다.
 
-## 지금 이어갈 곳 · 여섯 탭과 1~3순위
+## 지금 이어갈 곳 · 산업별 가치와 성장
+
+[계산 기준과 검증 결과](docs/industry-scan.md) → [기회 발굴](docs/opportunities.md) → [여섯 탭 사용법](docs/research-workflow.md). PR #64가 `138d4fc`로 병합되고 [배포](https://github.com/lwindowy/invest-dashboard/actions/runs/50606714319)가 완료됐다. 이후 [feature/industry-value-growth](https://github.com/lwindowy/invest-dashboard/compare/main...feature/industry-value-growth)에 추가한 아래 변경은 아직 운영 배포 전이다.
+
+- **탐색** · `#opportunities/explore/value`에서 10개 관심 산업과 SEC 대분류로 검색한다. 기업 검토·산업 조사·보관함과 연결했다. 기존 6개 탭과 공개 주간 승인 절차를 유지한다. 선행 PER과 분기 매출 배수의 비교를 구분한다. 경영진의 목표 이행 평가는 사용자가 원문과 실제 결과를 확인해 기존 기기 내 가설 일지에 남긴다.
+- **관측** · `fetch_data.py`가 `industry-scan.json`과 `dashboard.json`의 `industryCache`, `industryScan`, `industryHistory`를 만든다. 정상 수집일의 최초 성장·가격 비교와 후속 매출을 발행사·분기별로 보존한다. 주간 심사 `signalStudy`와 표본이 다르다. 분석 파일을 단독 재생성하는 명령은 공개 이력을 바꾸지 않는다.
+- **자료 범위** · 12월 20일 18시 19분 배포 자료로 계산했다. 2,814곳 중 성장 306곳, 이 중 선행 PER 대조 21곳, 20% 이상 할인 7곳, 한 곳씩 빼도 유지된 기업 3곳이다. 12월 19일 SEC 보관 자료라 신규 심층 조사 판정과 최초 관측은 모두 0건이다. 금융·부동산과 국내 기업은 별도 기준이 필요하다.
+- **검증** · Python 3.12와 3.13 각 230개, Node.js 63개, 당일 반복·다음 월요일 장애 재현과 11단계 후처리, PC 1280px·휴대폰 390px 전 메뉴 및 관심 종목 15개, axe-core 70·73개 상태 통과. 새 화면은 320~1440px 9개 너비에서 확인했다. 전체 수집을 직접 실행했을 때 네트워크 제한으로 150건이 실패해 자료 갱신은 확인하지 못했다. 정상 흐름은 시험용 응답으로 검증했다.
+- **다음 확인** · 병합 후 새 분석 파일과 대시보드 시각, 첫 정상 수집 때 기업별 SEC 원문, 임원·감사 공시 및 가격 보완 범위를 확인한다. 장기 성과는 최초 관측 1년 뒤부터 누락률과 함께 확인한다. 기존 4·5순위 기획의 홈·뉴스·일반 종목 화면 정리와 공개 주간 선정 전반의 성과 비교는 별도 범위로 남아 있다.
+
+## 이전 작업 · 여섯 탭과 1~3순위
 
 [사용법·근거와 검증 결과](docs/research-workflow.md) → [기회 발굴](docs/opportunities.md) → [변경 기록](CHANGELOG.md). 12월 20일 [PR #63](https://github.com/lwindowy/invest-dashboard/pull/63)이 `306b11a`로 병합된 뒤 [feature/market-research](https://github.com/lwindowy/invest-dashboard/compare/main...feature/market-research)에서 개발했다. 이 문서의 아래쪽 이전 기록은 각 작업 당시 기준이다. 새 브랜치의 PR·병합·배포 여부는 GitHub에서 확인한다.
 
