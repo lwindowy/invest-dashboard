@@ -112,6 +112,14 @@ def audit(snapshot, axe, ticker, theme):
                     loc("#ig-report details").evaluate_all("els=>els.forEach(e=>e.open=true)")
                     check("emerging business and valuation")
                 scan = json.loads((snapshot.folder / "industry-scan.json").read_text(encoding="utf-8"))
+                if loc("#ig-demand").count():
+                    loc("#ig-demand, #ig-demand details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+                    check("industry demand comparison")
+                if any(r.get("outlooks") for r in scan["rows"]):
+                    t = next(r["t"] for r in scan["rows"] if r.get("outlooks"))
+                    snapshot.visit(route + "/" + t, "#ig-title")
+                    loc("#ig-report details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+                    check("revenue guidance history")
                 if any(r["t"] == "IREN" for r in scan["rows"]):
                     snapshot.visit(route + "/IREN", "#ig-title")
                     page.wait_for_function("document.querySelector('#ig-title').textContent.includes('IREN')")

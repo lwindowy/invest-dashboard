@@ -1820,10 +1820,16 @@ def main():
     # The wider scan is independent of public approval and is loaded only on demand.
     data["industryCache"] = (prev or {}).get("industryCache", {})
     data["industryHistory"] = (prev or {}).get("industryHistory", {})
+    data["outlookReceipts"] = (prev or {}).get("outlookReceipts", {})
     try:
         prepared = industry_scan.context(universe, smap or {}, review_day)
         if industry_scan.current(data, universe, review_day):
             industry_inputs.expand(data, prev or {}, scr or {}, review_day, prepared, ctx["quotes"])
+            try:
+                import research_receipts
+                data["outlookReceipts"] = research_receipts.refresh(data["outlookReceipts"], review_day)
+            except Exception as exc:
+                warn("과거 매출 전망 대조", type(exc).__name__)
         result = industry_scan.build(data, universe, smap or {}, scr or {}, review_day, prepared, fin)
         data["industryScan"] = industry_scan.save(out.parent, result)
         data["industryHistory"] = industry_history.observe(data["industryHistory"], result, prepared[1], review_day)

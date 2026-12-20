@@ -1052,6 +1052,15 @@ class Snapshot:
             self.visit("opportunities/review", ".od-research")
             loc(".od-research").click()
             loc(".ig-overview[open]").wait_for()
+            if g.get("demand", {}).get("groups"):
+                loc("#ig-demand>summary").click()
+                if loc("#ig-demand-history").count():
+                    loc("#ig-demand-history>summary").click()
+                self.check()
+                loc("[data-ig-sector]").first.click()
+                assert loc("[data-ig-mode=demand]").get_attribute("aria-pressed") == "true"
+                assert loc("#ig-scope").input_value()
+                self.check()
             reports = [r for r in g["rows"] if r.get("book", {}).get("evidence")]
             assert loc('.ig-overview nav[aria-label="기업별 분석 보고서"] a').count() == len(reports)
             self.check()

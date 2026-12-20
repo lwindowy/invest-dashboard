@@ -10,6 +10,7 @@ from itertools import zip_longest
 
 import daily_review
 import company_research
+import research_signals
 import emerging
 import industry_scan as scan
 import industry_track
@@ -37,7 +38,7 @@ def facts_for(row, facts, today):
     years = industry_track.annuals(gaap, row.get("tag"), today)
     quarters = company_research.quarters_from_facts(gaap, row, today)
     return dict(cik=row["cik"], acc=row["acc"], end=row["end"], checked=str(today),
-                annual=years, quarterly=quarters,
+                annual=years, quarterly=quarters, advances=research_signals.read_live(gaap, row, today),
                 ttm=company_research.trailing_from_facts(gaap, row, years, quarters, today),
                 balance=company_research.balance(amount), pay=company_research.compensation(facts["facts"], today),
                 liabilitiesPct=share, equity=amount("StockholdersEquity"),

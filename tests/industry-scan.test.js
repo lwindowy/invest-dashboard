@@ -16,7 +16,7 @@ function select(extra) {
   return screen.select(rows,{mode:'both',sort:'default',...extra},['TWO'],new Map([['TWO','둘째 기업']]));
 }
 test('intersections, provisional sales matches and incomplete coverage are separate',()=>{
-  assert.deepEqual(select().counts,{both:2,early:0,sales:2,growth:3,priced:3,all:4});
+  assert.deepEqual(select().counts,{both:2,early:0,sales:2,demand:0,growth:3,priced:3,all:4});
   assert.deepEqual(select({scope:'theme:0'}).list,[rows[0]]);
   assert.deepEqual(select({mode:'sales',scope:'theme:0'}).list,[rows[2]]);
   assert.deepEqual(select({scope:'IT',kept:true}).list,[rows[1]]);
@@ -111,4 +111,10 @@ test('forward 3-year capture keeps initially unflagged issuers and withholds ear
   assert.equal(result.rows[3].at(-1),'미달');
   assert.equal(result.rows[4].at(-1),'미확인');
   assert.equal(forward(log,'2029-12-20').doubled,4);
+});
+test('paired customer balances filter excludes missing issuers and preserves negative gaps',()=>{
+  const sample=rows.map((r,i)=>i===3?r:{...r,demand:{gap:[-5,12,57][i]}});
+  const result=screen.select(sample,{mode:'demand',scope:'IT',sort:'demand'},[],new Map());
+  assert.deepEqual(result.list.map(r=>r.t),['TWO','ONE']);
+  assert.equal(result.counts.all,3);
 });

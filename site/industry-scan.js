@@ -5,6 +5,7 @@ const IndustryScan = (() => {
     both:['성장과 할인',r=>['research','incomplete','paused','risk'].includes(r.status)],
     early:['초기 변화',r=>!!r.signal],
     sales:['매출 기준 단서',r=>r.growthPass && r.quarterValue?.gap>=20],
+    demand:['선수 대금',r=>!!r.demand],
     growth:['성장 통과',r=>r.growthPass],
     priced:['PER 비교',r=>Number.isFinite(r.value.gap)],
     all:['전체',()=>true]
@@ -36,7 +37,7 @@ const IndustryScan = (() => {
     const order={research:0,paused:1,incomplete:1,risk:2,other:3,special:4,review:5};
     const priority=r=>mode==='early'?(r.book?.clue==='stable'?-2:r.book?.clue?-1:verified(r)?0:
       r.book?.checks?.fail?.length?2:1):order[r.status];
-    const value=r=>sort==='growth'?r.growth:sort==='discount'?r.value.gap:sort==='margin'?r.financial.opMargin:
+    const value=r=>sort==='demand'?r.demand?.gap:sort==='growth'?r.growth:sort==='discount'?r.value.gap:sort==='margin'?r.financial.opMargin:
       sort==='perShare'?r.financial.perShare??r.book?.current?.perShare:sort==='change'?r.financial.improvement:
       sort==='cash'?r.financial.cash??r.book?.ytd?.ocf??r.book?.current?.ocf:sort==='sales'?r.quarterValue?.gap:null;
     list.sort((a,b)=>(sort==='default' ? priority(a)-priority(b) : 0) ||
@@ -240,7 +241,7 @@ const IndustryScan = (() => {
         ${book.growth(r)}
         ${prices(r,q,g)}
         ${book.finance(r,q,filing)}
-        ${book.business(r,d,sectorEvidence(r,g,d),same && sample.evidence?.summary && sample.evidence.cik===r.cik?`<details><summary>사업 근거 <span>${esc(sample.evidence.filed)} 연차보고서</span></summary>
+        ${book.business(r,d,g.demand,g.advanceStudy?.[r.industry],sectorEvidence(r,g,d),same && sample.evidence?.summary && sample.evidence.cik===r.cik?`<details><summary>사업 근거 <span>${esc(sample.evidence.filed)} 연차보고서</span></summary>
         <p>${esc(sample.evidence.summary)}</p><p lang="en">${esc(sample.evidence.text)}</p>${external(sample.evidence.url,'SEC 연차보고서')}</details>`:'')}
         ${management(r,d)}
         ${book.capital(r,r.book?.years && !r.track?.start?'':track(r.track))}
@@ -265,6 +266,34 @@ const IndustryScan = (() => {
         ${csvBtn('industry-followup',['관측일','기업','CIK','공시','분기말','업종','성장률','영업이익률','매출','주가일','주가','선행 PER','비교군','비교사','중앙값','할인','당시 상태','위험','미확인','평가일','확인 상태','후속 확인일','후속 분기말','후속 매출','후속 이익률','후속 공시'],rows,'industry_observations')}`:
         '<p>아직 정상 관측 기록이 없습니다. 이전 자료를 소급해 성과로 집계하지 않습니다.</p>'}
         <p>첫 관측일에서 1년이 지난 후, 같은 발행사·같은 매출 항목의 365일 전후 10일 이내 분기를 대조합니다. 주가 수익률이나 공개 최종 선정의 성과는 별도로 봐야 합니다.</p></details>`;
+    }
+    function demandBoard(g) {
+      const groups=Object.entries(g.demand?.groups||{}).sort((a,b)=>b[1].n-a[1].n);
+      if (!groups.length) return '';
+      const pairs=g.rows.filter(r=>r.demand);
+      const study=g.advanceStudy;
+      const outcome=study?.['전체'];
+      const matched=outcome?.matched;
+      const history=outcome?`<details id="ig-demand-history"><summary>실제로 다음 분기에 매출 성장률이 올랐나</summary>
+        <p>2022~2025년 공시에서 선수 대금 증가율이 매출 증가율을 웃돌았을 때 다음 분기 매출 성장이 빨라진 비율은 ${pct(100*outcome.halves[0].faster/outcome.halves[0].n)}였습니다. 나머지 집단은 ${pct(100*outcome.halves[1].faster/outcome.halves[1].n)}였습니다.</p>
+        <p>업종 코드가 같고 결산·제출일 차이가 각각 31일 이내, 현재 매출 증가율 차이가 5%p 이내인 ${matched.total}쌍을 따로 비교했습니다. 다음 실적이 있는 ${matched.n}쌍 중 ${matched.ahead}쌍에서 선수 대금이 앞선 쪽의 성장률 변화가 더 컸습니다. 차이의 중앙값은 ${pct(matched.median,'%p')}입니다.</p>
+        <table class="rb-data"><caption>다음 분기 매출 증가율 상승 비율 · 비교 쌍의 변화 차이</caption><thead><tr><th scope="col">공시 연도</th><th scope="col">선수 대금 우세</th><th scope="col">그 외</th><th scope="col">비교 쌍</th><th scope="col">중앙값</th></tr></thead>
+        <tbody>${Object.entries(study).filter(([k])=>/^20\d\d$/.test(k)||k==='전체').map(([k,v])=>`<tr><th scope="row">${esc(k)}</th>${v.halves.map(x=>`<td>${pct(100*x.faster/x.n)}<br>${x.n}건</td>`).join('')}<td>${v.matched.n}</td><td>${pct(v.matched.median,'%p')}</td></tr>`).join('')}</tbody></table>
+        <small>회계 1→2분기와 2→3분기만 대조합니다. 동일 기업이 여러 번 포함되며 다음 실적이 없는 관측은 비율에서 뺐습니다. 합병이나 기저 효과는 남아 있습니다. 주가 상승률과는 다른 지표입니다.</small>
+        </details>`:'';
+      const records=pairs.map(r=>{
+        const x=r.demand;
+        return [r.t,r.cik,r.industry,r.end,x.filed,r.acc,x.previous,x.oldFiled,x.previousAcc,x.tag,x.old,x.amount,x.rate,r.growth,x.gap,x.live?'수집':'보관'];
+      });
+      return `<details class="ig-rules" id="ig-demand"><summary>산업별 선행 수요 · ${groups.length}개 업종과 개별 기업 ${pairs.length}곳</summary>
+        <p>납품 전에 받은 돈이나 미리 청구한 대금이 매출보다 빨리 늘고 있나요? 업종을 누르면 유동계약부채 또는 유동이연매출을 전년과 대조한 기업을 볼 수 있습니다.</p>
+        <small>동일 항목을 두 해 모두 확인한 기업이 5곳 이상인 업종입니다. 증가율은 같은 기업 집합의 중앙값입니다. 수주 잔고와 달리 결제 조건·서비스 기간에도 영향을 받습니다. 다음 분기의 실제 매출 전환을 확인하세요.</small>
+        ${history}
+        <table class="rb-data"><caption>전년 동기 대비 · 비교 기업 수 / 업종 전체</caption>
+        <thead><tr><th scope="col">업종</th><th scope="col">대조</th><th scope="col">선수 대금</th><th scope="col">매출</th><th scope="col">매출 증가율 초과</th></tr></thead>
+        <tbody>${groups.map(([k,v])=>`<tr><th scope="row"><button class="ui-link" type="button" data-ig-sector="${esc(k)}">${esc(k)}</button></th><td>${v.n} / ${v.total}</td><td>${pct(v.rate)}</td><td>${pct(v.sales)}</td><td>${v.ahead}곳</td></tr>`).join('')}</tbody></table>
+        ${csvBtn('customer-demand',['종목','CIK','업종','결산','제출','접수번호','전년 결산','전년 제출','전년 접수번호','항목','전년 달러','현재 달러','선수 대금 증가율','매출 증가율','차이 %p','자료'],records,'customer-demand')}
+      </details>`;
     }
     function overview(g,open) {
       const path='#opportunities/explore/value/';
@@ -320,13 +349,14 @@ const IndustryScan = (() => {
         <span id="ig-export"></span></div>
         ${live?'':`<p class="ig-warning">${g.fetched?'SEC '+esc(g.fetched)+' 자료로 대조 중입니다.':'SEC 자료를 기다리고 있습니다.'} 최신 자료 확인 전까지 신규 판정을 보류합니다.</p>`}
         ${overview(g,target==='view' && path[4]==='brief')}
+        ${demandBoard(g)}
         <div class="ig-search">
           <label><span class="sr-only">산업 또는 주제</span><select id="ig-scope"><option value="">모든 산업</option>
           <optgroup label="관심 산업 · 성장과 할인 / 전체">${options(g.themes.map((n,i)=>['theme:'+i,industryName(i,n)]))}</optgroup>
           <optgroup label="SEC 업종 · 성장과 할인 / 전체">${options(sectors.map(n=>[n,industryName(n,n)]))}</optgroup></select></label>
           <button type="button" id="ig-tools" class="btn small" aria-expanded="false">검색·정렬</button>
           <label><span class="sr-only">기업명 또는 종목 코드 검색</span><input type="search" id="ig-query" placeholder="기업명, 코드, 비교군, 제품 검색" autocomplete="off"></label>
-          <label><span class="sr-only">정렬 기준</span><select id="ig-sort">${options(Object.entries({default:'확인 상태순',growth:'매출 증가율순',perShare:'주당 매출 증가율순',change:'이익률 개선순',margin:'영업이익률순',discount:'PER 할인순',sales:'매출 대비 할인순',cash:'영업현금흐름순'}))}</select></label>
+          <label><span class="sr-only">정렬 기준</span><select id="ig-sort">${options(Object.entries({default:'확인 상태순',growth:'매출 증가율순',perShare:'주당 매출 증가율순',change:'이익률 개선순',margin:'영업이익률순',discount:'PER 할인순',sales:'매출 대비 할인순',cash:'영업현금흐름순',demand:'선수 대금과 매출 증가율 차이순'}))}</select></label>
           <button type="button" class="btn small" id="ig-saved" aria-pressed="${kept}">보관만</button>
           <button type="button" class="ui-link" data-ig-reset>초기화</button></div>
         <div class="ig-filters" role="group" aria-label="조회 조건">${Object.entries(filters).map(([key,[title]])=>
@@ -436,13 +466,14 @@ const IndustryScan = (() => {
           sales:'성장 조건을 통과하고 시가총액을 한 분기 매출로 나눈 값이 비교 중앙값보다 20% 이상 낮습니다. 계절성과 마진 차이에 주의하세요.',
           growth:'전년 대비 두 분기 연속 매출 성장과 영업 흑자·이익률 개선을 확인했습니다. 가격은 별도 검토가 필요합니다.',
           priced:'최근 7일 안에 선행 PER을 같은 날짜로 비교할 수 있는 기업입니다. 금융·부동산은 별도 기준이 필요합니다.',
+          demand:'전년 동기와 같은 유동계약부채 또는 유동이연매출을 확인한 기업입니다. 작은 기저와 청구 시점에 유의하세요.',
           all:'같은 발행사를 한 번만 표시합니다. 미확인은 0점이나 탈락으로 계산하지 않습니다.'
         })[mode];
         const shown=rows.slice(0,limit);
         list.innerHTML=shown.map(r=>`<button type="button" data-ig-company="${esc(r.t)}">
           <span><b>${esc(r.t)}${collection.includes(r.t)?' ★':''}</b><small>${esc(labels.get(r.t))}</small></span>
           <span><b>${pct(r.growth)}</b><small>매출 증가율</small></span>
-          ${mode==='early'?`<span class="rb-reason"><b>${esc(signal==='mix'&&r.book?.mix?'사업 전환':r.book?.trigger||'확인 중')}</b><small>${r.book?.clue==='stable'?'재무 + 가격 유지':r.book?.clue?'재무 + 가격 단서':r.book?.checks?.clear?.length===8?(r.book?.priceChecks?.missing.length===0?'가격 조건 미달':'가격 비교 대기'):r.book?.checks?.fail?.length?'재무 미달 있음':'재무 미확인'}</small></span>`:
+          ${mode==='demand'?`<span><b>${pct(r.demand.rate)}</b><small>선수 대금 증가율</small></span>`:mode==='early'?`<span class="rb-reason"><b>${esc(signal==='mix'&&r.book?.mix?'사업 전환':r.book?.trigger||'확인 중')}</b><small>${r.book?.clue==='stable'?'재무 + 가격 유지':r.book?.clue?'재무 + 가격 단서':r.book?.checks?.clear?.length===8?(r.book?.priceChecks?.missing.length===0?'가격 조건 미달':'가격 비교 대기'):r.book?.checks?.fail?.length?'재무 미달 있음':'재무 미확인'}</small></span>`:
             `<span><b>${diff((mode==='sales'?r.quarterValue:r.value)?.gap)}</b><small>${mode==='sales'?'매출 배수':'선행 PER'}</small></span>`}
         </button>`).join('')+(shown.length<rows.length?`<button class="ui-link" type="button" data-ig-more>더 보기 · ${shown.length} / ${rows.length}</button>`:'') ||
           `<p class="ig-empty">이 조건에 해당하는 기업이 없습니다. ${counts.all && mode!=='all'?
@@ -460,6 +491,15 @@ const IndustryScan = (() => {
       root.onclick=e=>{
         const b=e.target.closest('button');
         if (!b) return;
+        if (b.hasAttribute('data-ig-sector')) {
+          selectScope.value=scope=b.dataset.igSector;
+          search.value=query=signal=proof='';kept=false;mode='demand';
+          $('#ig-sort').value=sort='demand';
+          $('#ig-demand').open=false;
+          refresh();
+          $('[data-ig-mode=demand]').focus();
+          selectScope.scrollIntoView({block:'center'});
+        }
         if (b.hasAttribute('data-ig-company')) {
           if (b.dataset.igCompany!==selected) show(b.dataset.igCompany,true);
           else {$('#ig-title').focus({preventScroll:true});report.scrollIntoView();}

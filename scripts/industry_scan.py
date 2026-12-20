@@ -17,6 +17,7 @@ import hidden
 import industry_track
 import sec
 import research_filings
+import research_signals
 import trailing_value
 import review_prices as prices
 from review_prices import finite, positive, recent
@@ -431,6 +432,10 @@ def build(data, universe, mapping, screen, today, prepared=None, statements=None
                                    medianMargin=median(100 * p["op"] / p["sales"] for p in matched),
                                    matched=[p["t"] for p in matched])
         company = research.reference(statements, detail, today)
+        if advance := research_signals.demand(detail, facts.get("advances"), today):
+            detail["demand"] = advance
+        if goals := research_signals.execution(detail, company, today, receipts=data.get("outlookReceipts")):
+            detail["outlooks"] = goals
         evidence = research.build(data, detail, r, facts, company, statements, today, pool.get(t, {}))
         operations = research.peers(r, group, rows)
         if operations:
@@ -468,6 +473,11 @@ def build(data, universe, mapping, screen, today, prepared=None, statements=None
     return dict(version=VERSION, generated_at=data["generated_at"], day=str(today), fresh=fresh,
                 quarter=universe.get("quarter"), fetched=universe.get("fetched"), listed=universe.get("listed"),
                 themes=[x["name"] for x in themes], stats=stats, rows=results, quotes=pool,
+                demand=research_signals.sectors(results, today),
+                advanceStudy=json.loads(Path(__file__).with_name("demand_study.json").read_text(encoding="utf-8"))
+                if str(today) >= "2026-09-30" else None,
+                longStudy=json.loads(Path(__file__).with_name("exit_study.json").read_text(encoding="utf-8"))
+                if str(today) >= "2026-09-30" else None,
                 replay=json.loads(Path(__file__).with_name("inflection_study.json").read_text(encoding="utf-8")))
 
 

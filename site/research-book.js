@@ -275,7 +275,44 @@ const ResearchBook = (() => {
         <small>${doc(r.cik,r.acc,d.filed+' 분기보고서')} · ${d.residual?'그 외 매출은 연결 매출에서 표의 두 공시 항목을 뺀 잔액입니다. 개별 제품의 공시 매출로 볼 수 없습니다.':'보관 수치로 두 분기의 합계를 대조했습니다.'} ${r.book?.mix?'이 표는 최근 공시에 다시 적힌 비교 금액을 써서 당시 실적 발표와 반올림 차이가 있습니다.':''}</small>`;
     }
 
-    function business(r,d,sectorEvidence,extra) {
+    function demand(r,market,study) {
+      const x=r.demand, group=market?.groups?.[r.industry];
+      const cloud=r.value?.group==='AI 클라우드 인프라'||['3674','3571','3577'].includes(r.sic);
+      const buyers=cloud?market?.buyers?.filter(v=>v.cik!==r.cik):null;
+      if (!x&&!group&&!buyers?.length) return '';
+      return `<div class="rb-box rb-demand"><h4>매출보다 먼저 확인할 수요</h4>
+      ${x?`<p><b>${x.tag==='DeferredRevenueCurrent'?'유동이연매출':'유동계약부채'} 증가율 ${pct(x.rate)}</b> · 매출 증가율 ${pct(r.growth)}와의 차이는 ${pct(x.gap,'%p')}입니다.</p>
+      <dl class="ig-dl">${li(doc(r.cik,x.previousAcc,x.previous),dollars(x.old))}${li(doc(r.cik,r.acc,r.end),dollars(x.amount))}</dl>
+      <small>${x.live?'SEC 수집':'공시 보관본'} · ${esc(x.filed)} 제출. 선결제 조건이 바뀌거나 납품이 늦어져도 잔액이 커집니다. 다음 분기 매출과 영업현금흐름으로 확인하세요.</small>`:
+      '<p>같은 항목으로 비교할 수 있는 전년 동기 선수 대금이 없습니다.</p>'}
+      ${group?`<p>${esc(r.industry)} ${group.total}곳 중 ${group.n}곳 대조 · 선수 대금 증가율 중앙값 ${pct(group.rate)}, 매출 증가율 중앙값 ${pct(group.sales)}입니다. ${group.positive}곳에서 선수 대금이 늘었고, ${group.ahead}곳은 매출 증가율보다 높았습니다.</p>
+      <small>${esc(group.start)} ~ ${esc(group.end)} 결산 · SEC 업종 분류로 묶은 참고 자료입니다.</small>`:''}
+      ${study?`<p><b>같은 업종의 과거 실적</b>　2022~2025년 공시에서 다음 분기 매출 성장률이 높아진 비율은 선수 대금 증가율이 매출을 앞선 집단에서 ${pct(100*study.halves[0].faster/study.halves[0].n)}(${study.halves[0].n}건), 나머지는 ${pct(100*study.halves[1].faster/study.halves[1].n)}(${study.halves[1].n}건)였습니다. 동일 기업의 여러 분기를 포함한 관찰 결과입니다.</p>`:''}
+      ${buyers?.length?`<h4>클라우드 기업의 설비투자</h4>${columns('유형자산 취득액 · 백만 달러 · 회사별 회계연도 누적',['결산과 기간','전년','이번','증감'],buyers.map(v=>[doc(v.cik,v.acc,v.t)+'<br>'+esc(v.end)+' · '+v.months+'개월',fmt(v.old,0),fmt(v.amount,0),pct(v.rate)]))}
+      <small>클라우드 사업자의 투자 여력을 가늠하는 보조 지표입니다. 토지와 일반 설비도 포함하며 특정 반도체·데이터센터 주문액으로 환산할 수 없습니다. 자체 설비 확대는 외부 임차 수요를 줄일 수도 있습니다.</small>`:''}</div>`;
+    }
+
+    function outlooks(r) {
+      const rows=r.outlooks;
+      if (!rows?.length) return '<small>비교할 분기 매출 전망과 실적 쌍이 없습니다. 가동 일정이나 계약 금액으로 매출 달성률을 추정하지 않습니다.</small>';
+      const labels={above:'상단 초과',inside:'범위 안',below:'하단 미달',pending:'기한 전',unknown:'실적 대기'};
+      const group=(items,linked)=>{
+        if (!items.length) return '';
+        const done=items.filter(x=>numeric(x.actual)),n=done.length;
+        const count=k=>done.filter(x=>x.state===k).length;
+        const avg=f=>done.reduce((a,x)=>a+f(x.error),0)/n;
+        return `<h4>${linked?'발표 원문 연결':'과거 전망 참고 계산 · 원문 재대조 전'}</h4>
+        ${!linked?'<p class="ig-warning">수기로 입력한 과거 범위입니다. 발표일의 공시 검색으로 연결되며 원문을 확인한 집계에서는 제외했습니다.</p>':''}
+        ${n?`<p><b>하단 이상 ${n-count('below')} / ${n}건 · ${pct(100*(n-count('below'))/n)}</b>　범위 안 ${count('inside')}건, 상단 초과 ${count('above')}건, 하단 미달 ${count('below')}건</p>
+        <p>중간값 대비 평균 차이 ${pct(avg(v=>v))} · 평균 절대 오차 ${pct(avg(Math.abs))}</p>`:''}
+        ${columns('분기 매출 · 백만 달러 · 발표일 링크',['분기 말 / 발표','목표 범위','실적','판정 / 차이'],[...items].reverse().map(x=>[esc(x.end)+'<br>'+external(x.url,x.issued),fmt(x.low,2)+' ~ '+fmt(x.high,2),numeric(x.actual)?fmt(x.actual,3):'—',labels[x.state]+(numeric(x.error)?'<br>'+pct(x.error):'')]))}`;
+      };
+      return `<div class="rb-box rb-outlooks"><h4>경영진이 제시한 매출과 실제 실적</h4>
+      <small>등록한 최초 전망과 같은 분기의 연결 매출을 비교합니다. 기한 전·결측은 분모에서 뺐습니다. 중간값이 낮게 설정되면 달성률이 높아집니다. 일부 분기 표본이며 경영진 개인의 평가와 구분하세요.</small>
+      ${group(rows.filter(x=>x.linked),true)}${group(rows.filter(x=>!x.linked),false)}
+      ${companyLink(r,'10-','실적 원문 대조')}</div>`;
+    }
+    function business(r,d,market,study,sectorEvidence,extra) {
       const b=r.book||{},e=b.evidence,p=b.peers,m=e?.bridge,profile=d.sec?.companies?.[r.t]?.cik===r.cik?d.stocks?.[r.t]?.profile:null;
       const strength=profile?.strengths?.[0];
       const source=strength?.src?.map(i=>profile.sources?.[i-1]).find(x=>x?.url);
@@ -301,7 +338,7 @@ const ResearchBook = (() => {
         <p><b>대체 가능성</b>　${esc(questions[4])}</p>
         <small>SEC 업종 코드 ${esc(r.sic)}를 토대로 정한 질문입니다. 해당 기업에서 확인된 사실은 따로 대조해야 합니다.</small>`:'';
       const sparse=!e && !specific && !advantage && !extra?'<p>이 기업의 계약·고객 유지·납기 자료는 아직 확인하지 못했습니다. 수요 증가가 실제 수주로 이어지는지, 고객이 직접 생산하거나 다른 공급처로 바꿀 수 있는지 원문에서 확인하세요.</p>':'';
-      return step(4,'수요와 경쟁우위',e?'사업 근거와 반론':b.drivers?'매출 구성 '+b.drivers.lines.length+'개':p?count+'곳 대조':'추가 조사',drivers(r)+proof+bridge+advantage+comparison+extra+specific+opposition+sparse+sectorEvidence);
+      return step(4,'수요와 경쟁우위',e?'사업 근거와 반론':b.drivers?'매출 구성 '+b.drivers.lines.length+'개':p?count+'곳 대조':'추가 조사',demand(r,market,study)+drivers(r)+proof+bridge+advantage+comparison+extra+specific+opposition+sparse+sectorEvidence);
     }
 
     function management(r,d) {
@@ -348,7 +385,7 @@ const ResearchBook = (() => {
         <small>${esc(b.eventsAsOf)}까지의 보관 목록 · 제출 항목만 대조했습니다. 변동 사유나 승인 조건은 원문에서 확인하세요.</small>
         ${b.events.map(d=>`<p>${doc(r.cik,d.acc,d.date+' '+d.form)}　${d.codes.map((k,i)=>esc(k+' '+d.names[i])).join(' · ')}</p>`).join('')}
         ${b.events.some(d=>d.codes.includes('5.02'))?'<small>5.02에는 임원 선임·사임과 보상 약정 변경이 함께 들어갑니다.</small>':''}`:'';
-      return events+promises+record+delivered+pay+vote+insiders;
+      return outlooks(r)+events+promises+record+delivered+pay+vote+insiders;
     }
 
     function capital(r,track) {

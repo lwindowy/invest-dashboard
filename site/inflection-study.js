@@ -60,6 +60,35 @@ const InflectionStudy = (() => {
     const rate=x=>x.covered?pct(100*x.wins/x.covered):'미확인';
     const head=cols=>`<thead><tr>${cols.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead>`;
     const interval=x=>x.bounds?.low!=null?`${pct(x.bounds.low,'%p')}~${pct(x.bounds.high,'%p')}`:'미확인';
+    function longStudy(study) {
+      if (!study?.periods?.length) return '';
+      const names=['전체','초기 변화','변화 없음','초기 변화 + 재무 8개','재무와 가격까지 충족'];
+      const states={close:'종가',cash:'현금 인수 가정',cancel:'소각 가정',absent:'시세 없음',filing:'후속 공시 누락',basis:'주식 수 기준 불일치',identity:'종목 식별 불가',conflict:'처리 충돌',jump:'가격 급변',interrupted:'중간 종가 누락'};
+      const periods=study.periods.map(p=>{
+        const cases=p.rows.filter(r=>r.status==='cash'||r.status==='cancel');
+        const signal=p.stats[1];
+        const query=r=>'https://www.sec.gov/edgar/search/#/dateRange=custom&ciks='+String(r.cik).padStart(10,'0')+'&startdt='+p.start+'&enddt='+p.end+'&forms=8-K';
+        const values=p.rows.map(r=>[p.start,p.end,r.t,r.cik,r.sic,r.acc,labels[r.signal]||'없음',+r.quality,+r.clue,r.entry,states[r.status],r.final,r.gain,p.spy,r.drawdown,r.stop,r.event,r.reason,r.chain?.join(' / '),r.event?query(r):'']);
+        return `<section><h4>${esc(p.start)} → ${esc(p.end)} · SPY ${pct(p.spy)}</h4>
+        <p>${p.pool}곳 중 시작 종가가 있는 ${p.stats[0].total}곳을 추적했습니다. 초기 변화 ${signal.total}곳 중 ${signal.known}곳의 결과를 계산했고, 이 중 ${signal.losses}곳은 손실입니다.</p>
+        <table class="rb-data"><caption>156주 가격 수익률 · 중앙값 비교</caption>${head(['진입 조건','계산 / 전체','종가만','상폐 가정 포함','SPY 초과'])}
+        <tbody>${p.stats.map((x,i)=>`<tr><th scope="row">${names[i]}</th><td>${x.known} / ${x.total}</td><td>${x.survivors==null?'—':pct(x.survivors)}</td><td>${x.median==null?'—':pct(x.median)}</td><td>${x.known?x.beats+'곳':'—'}</td></tr>`).join('')}</tbody></table>
+        <p>초기 변화 기업에 상장 종료 ${signal.exits}건을 포함했습니다. 미확인 ${signal.total-signal.known}곳이 모두 SPY에 뒤지거나 모두 앞선다면 초과 비율은 ${pct(signal.low)} ~ ${pct(signal.high)}입니다.</p>
+        <p>월별 관측 최대 낙폭의 중앙값은 초기 변화 기업 ${pct(signal.drawdown)}, 같은 기간 SPY의 최대 낙폭은 ${pct(p.spyDrawdown)}입니다.</p>
+        <small>계산된 초기 변화 기업의 동일 금액 투자 평균 ${pct(signal.mean)} · 미확인 기업을 모두 전액 손실로 가정한 전체 평균 ${pct(signal.floor)}. 실측치와 가정을 구분하세요.</small>
+        <p>전체 미확인 사유 · ${Object.entries(p.missing).map(([k,n])=>states[k]+' '+n+'곳').join(' · ')}</p>
+        <details><summary>현금 인수와 소각 가정 ${cases.length}건</summary>
+        <small>인수 대가와 소각은 수기 입력 가정입니다. 종목을 누르면 해당 기간 SEC 공시 검색이 열립니다. 실제 지급액과 분배금은 원문 대조가 필요합니다.</small>
+        <table class="rb-data"><caption>주당 달러 · 초기 변화 여부와 정산 가정</caption>${head(['종목','초기 변화','진입','정산','수익률'])}
+        <tbody>${cases.map(r=>`<tr><th scope="row">${external(query(r),r.t)}<br>${esc(r.reason)}</th><td>${esc(labels[r.signal]||'없음')}</td><td>${fmt(r.entry,3)}</td><td>${fmt(r.final,2)}</td><td>${pct(r.gain)}</td></tr>`).join('')}</tbody></table></details>
+        <p>${external(study.source+'/'+p.start+'.json','시작 종가')} · ${external(study.source+'/'+p.end+'.json','종료 종가')}　${csvBtn('exits-'+p.start,['시작','종료','종목','CIK','업종','공시','초기 변화','재무 8개','가격 충족','진입가','처리','종가 또는 가정','등락률','SPY','월별 최대 낙폭','추적 중단일','처리일 가정','처리 내용','연도별 공시','처리 원문 검색'],values,'cohort-'+p.start)}</p></section>`;
+      }).join('');
+      return `<details id="rb-exits"><summary>3년 투자 성과 · 상장폐지와 인수까지 고려하면</summary>
+      <p class="ig-warning">현금 인수와 주식 소각을 가정한 민감도 분석입니다. 두 기간은 겹치고, 최종 가격 조건까지 통과한 기업은 두 시점 모두 없습니다. 이 결과만으로 투자 전략의 우위를 판단할 수 없습니다.</p>
+      <p>2023년 3월 종목 목록과 당시 공개된 분기보고서에서 기업을 먼저 정했습니다. 매년 같은 기업·종목과 전년 비교 주식 수가 일치하는지 확인했습니다. 현금 인수는 무이자 보유, 기존 주식 소각은 회수액 0달러로 가정합니다. 종가가 사라졌다는 이유만으로 전액 손실 처리하지 않습니다.</p>
+      <small>배당·수수료·세금 제외. 회수액 0달러 가정 외에는 월별 관측 가격이 직전의 4배 이상 또는 ¼ 이하이거나 중간 가격이 빠지면 계산을 보류합니다. 실제 급등락도 빠질 수 있고 주식 교환, 종목 변경과 일부 분할은 남아 있습니다. 월중 저점은 반영하지 않습니다. 초기 변화 신호와 최종 가격 통과를 구분하고 미확인 비율을 함께 보세요.</small>
+      ${periods}</details>`;
+    }
     function capture(c) {
       if (!c?.groups || !c.later || !c.rechecked) return '';
       const keys=[['both','두 조건 모두'],['growth','기존만'],['early','초기만'],['neither','둘 다 없음']];
@@ -244,6 +273,7 @@ const InflectionStudy = (() => {
       r.psMedian,r.peMedian,r.after?.rate,r.third?.rate,r.after?.acc,r.third?.acc,r.clear,r.misses?.join(' / '),r.unknown?.join(' / '),r.perShare,r.priorAcc.join(' / '),
       r.returns?.periods?.[52]?.gain,r.returns?.periods?.[52]?.drawdown,r.returns?.periods?.[156]?.gain,r.returns?.periods?.[156]?.drawdown]));
     return `<details class="ig-rules rb-past" id="rb-past"><summary>과거 검증 · 팔란티어와 엔비디아는 언제 보였나</summary>
+      ${longStudy(g.longStudy)}
       <p>${esc(s.start)} ~ ${esc(s.end)} · 분기 공시 ${fmt(s.filings,0)}건, 발행사 ${fmt(s.issuers,0)}곳입니다. 당시 공시로 영업 실적의 변화만 재현했습니다. 아래 충족률은 실적 기준입니다. 주가 변화는 시세와 공시를 따로 대조할 수 있는 일부 표본에서만 확인했습니다.</p>
       <div class="rb-comparisons">${s.comparisons.map(x=>`<section><h4>${x.years}년 뒤 매출 연 ${20}% 이상 성장과 영업흑자</h4>
         <dl class="ig-dl">${[['변화 신호',x.signal],['비교 집단',x.control]].map(([label,v])=>`<div><dt>${label} · ${v.wins} / ${v.covered}</dt><dd>${rate(v)}</dd></div>`).join('')}</dl>
