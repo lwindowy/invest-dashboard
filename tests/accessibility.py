@@ -56,11 +56,14 @@ def audit(snapshot, axe, ticker, theme):
     routes = [
         ("home/market", "[data-help]"), ("macro", "[data-chart]"),
         ("flows", "#view .card"), ("calendar", "[data-month]"),
-        ("screener", "[data-sp]"), ("opportunities", "#pick45"),
+        ("screener", "[data-sp]"), ("opportunities", "#review-desk"),
+        ("opportunities/explore", "[data-scan-view=new]"),
+        ("opportunities/explore/new", "[data-scan-save]"),
+        ("opportunities/explore/hidden", "[data-discover-save]"),
+        ("opportunities/explore/old", "#opportunities"),
+        ("opportunities/history", "#od-history"),
         ("stocks", "[data-add]"), ("journal", "#journal-items"),
     ]
-    if snapshot.data.get("dailyReview"):
-        routes.append(("opportunities/review", "#review-desk[open]"))
     kr = snapshot.data["watchlist"]["kr"]
     if kr:
         routes.append(("stocks/" + kr[0]["ticker"], "#calc p"))
@@ -74,8 +77,29 @@ def audit(snapshot, axe, ticker, theme):
         elif route == "calendar":
             dialog("milestone", '[data-milestone=""]')
         elif route == "opportunities":
+            dialog("filters", "#rd-filter")
+            dialog("review criteria", "[data-rd=criteria]")
+            loc("#od-tools").click()
+            check("stock tools", "#od-picker")
             loc("#pick45").select_option(ticker)
-            dialog("scenario", '[data-scenario45=""]')
+            loc('[data-scenario45=""]').click()
+            loc("[data-record45]").wait_for()
+            check("scenario", "dialog[open]:not(#od-picker)")
+            page.keyboard.press("Escape")
+            page.keyboard.press("Escape")
+            if loc("[data-rd-ticker]").count():
+                loc("[data-rd-ticker]").first.click()
+                loc("[data-rd=evidence]").wait_for()
+                check("company")
+                dialog("evidence", "[data-rd=evidence]", "#rd-body")
+                if loc(".od-bar").count():
+                    dialog("sales", ".od-bar")
+        elif route in ("opportunities/explore/new", "opportunities/explore/hidden"):
+            loc("[data-od-filters]").click()
+            check(route + " filters", "#scan-panel")
+            loc("[data-od-filters]").click()
+            loc(".od-stock-link").first.click()
+            check(route + " detail", "#scan-panel")
         elif route == "stocks/" + ticker:
             for name in ("research", "business", "payoff", "hyp"):
                 dialog(name, f'[data-{name}="{ticker}"]')

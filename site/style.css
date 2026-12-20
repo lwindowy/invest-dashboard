@@ -408,7 +408,7 @@ dialog.narrow { width: min(520px, calc(100vw - 24px)); }
 .kv .v span { font-size: 13px; font-weight: 500; }
 
 .empty { font-size: 14px; color: var(--sub); line-height: 1.6; }
-.foot { line-height: 1.7; }
+.foot { padding-top:18px; line-height:1.7; }
 
 @media (max-width: 520px) {
   .page { padding-bottom:40px; }
@@ -837,7 +837,6 @@ a.cchip:hover { border-color: var(--sub); }
   #payoff-dialog .btn { min-height:38px; }
 }
 
-.scan-nav { margin:0 0 14px; }
 #scan-panel[hidden],#opportunities[hidden] { display:none; }
 #scan-panel { font-size:14px; word-break:keep-all; overflow-wrap:anywhere; }
 #scan-panel a { color:var(--ink); text-underline-offset:3px; }
@@ -849,12 +848,10 @@ a.cchip:hover { border-color: var(--sub); }
 .scan-help summary { cursor:pointer; }
 .scan-help p { line-height:1.6; }
 #scan-panel .op-tag { line-height:1.5; }
-#scan-panel [data-scan-more] { display:block; margin:14px auto; }
 @media(max-width:760px) {
   .scan-filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 6px; }
   .scan-filters label:nth-child(3),.scan-filters label:nth-child(4) { grid-column:1/-1; }
   #scan-panel .btn.small { min-height:38px; }
-  .scan-nav .btn { padding:8px; font-size:13px; }
 }
 @media(max-width:365px) { .scan-filters { grid-template-columns:1fr; } }
 
@@ -1015,15 +1012,9 @@ dialog.research9 { width:min(680px,calc(100vw - 24px)); padding:0 16px 12px; ove
 
 /* 검토 대기 기업 */
 .rd-home { display:inline-block; margin:4px 0 8px; }
-#review-desk { background:var(--card); }
-#review-desk a, .study-panel a, .rd-home { color:var(--blue); }
-.rd-tools, .rd-title, .rd-links { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
-.rd-tools { margin:10px 0; }
-.rd-tools label { flex:1 1 145px; display:grid; gap:4px; color:var(--sub); font-size:13px; min-width:0; }
-.rd-tools select, .rd-tools input { width:100%; min-width:0; border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; color:var(--ink); background:var(--card); }
-.rd-tools .btn { min-height:38px; }
-.rd-pick label { flex-basis:230px; }
-.rd-title { border-top:1px solid var(--line); padding-top:15px; margin-top:14px; justify-content:space-between; }
+#rd-body a, .study-panel a, .rd-home { color:var(--blue); }
+.rd-title, .rd-links { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
+.rd-title { margin-bottom:14px; justify-content:space-between; }
 .rd-title h3 { font-size:20px; margin:0; }
 .rd-title h3 span, .rd-numbers span { color:var(--sub); font-size:13px; font-weight:400; }
 .rd-links { align-items:center; font-size:13px; }

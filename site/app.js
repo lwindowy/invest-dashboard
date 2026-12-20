@@ -15,6 +15,8 @@
     state.tab = h[0] || 'home';
     try { state.stock = h[1] ? decodeURIComponent(h[1]) : null; }
     catch { state.stock = null; }
+    try { state.detail = state.tab==='opportunities' && h[2] ? decodeURIComponent(h[2]) : null; }
+    catch { state.detail = null; }
     if (state.tab !== 'stocks') state.edit = false;
   }
   route();
@@ -2201,11 +2203,21 @@
   ];
   const journal=typeof Journal==='undefined'?null:Journal;
   let reviewCache=null;
-  function candidateIndex() {
-    if (reviewCache?.data!==DATA) {
-      reviewCache={data:DATA,index:journal?.candidates(reviewDesk?.entries(DATA) || []) || new Map()};
+  function reviewData() {
+    if (reviewCache?.data!==DATA || reviewCache?.listed!==discover.data) {
+      const items=reviewDesk.entries(DATA,discover.data?.rows).map(x=>({...x,label:ReviewModel.label(DATA,x)}));
+      const byTicker=new Map(items.map(x=>[x.ticker,x]));
+      reviewCache={data:DATA,listed:discover.data,items,byTicker,index:journal?.candidates(items) || new Map()};
     }
-    return reviewCache.index;
+    return reviewCache;
+  }
+  function reviewEntries() { return reviewData().items; }
+  function candidateIndex() { return reviewData().index; }
+  function canRecord(t) { return !!DATA.stocks[t] || candidateIndex().has(t); }
+  function checkIssuers() {
+    if (discover.data || discover.loading || discover.error) return;
+    if (reviewEntries().some(x=>(!x.cik || !x.end) && (state.tab==='opportunities' ||
+        state.tab==='journal' || hypothesisLog(x.ticker).length))) loadDiscovery();
   }
   function hypothesisTickers() {
     return [...new Set([...Object.keys(DATA.stocks),...candidateIndex().keys()])];
@@ -2285,6 +2297,7 @@
   }
   const checkingHypotheses=new Set();
   function refreshHypotheses() {
+    reviewList.updateNote();
     if ($('week-hyp')) $('week-hyp').innerHTML=weekHypotheses();
     if ($('hyp-list')) $('hyp-list').innerHTML=hypothesisAgenda();
     document.querySelectorAll('.hyp-open[data-hyp]').forEach(b=>{ b.outerHTML=hypothesisButton(b.dataset.hyp); });
@@ -2674,6 +2687,8 @@
   });
 
   function scenarioPicker() {
+    if (!Object.keys(DATA.stocks).length) return '<p>관심 종목을 추가하면 분석 도구를 사용할 수 있습니다.</p>'+
+      '<a href="#stocks">관심 종목 관리 →</a><button type="button" class="btn" data-ct-open>전체 촉매 추적 →</button><div id="hyp-list">'+hypothesisAgenda()+'</div>';
     return '<div class="picker45"><label>관심 종목 <select id="pick45">'+Object.keys(DATA.stocks).map(function (t) {
       return '<option value="'+esc(t)+'">'+esc(t)+' · '+esc(DATA.stocks[t].name)+'</option>';
     }).join('')+'</select></label><button type="button" class="btn small" data-scenario45>선반영 시나리오 열기</button><button type="button" class="btn small" data-hyp="">가설 추적 열기</button>' + payoffButton('') + businessButton('') + researchButton('') + '<button type="button" class="btn small" data-ct-open="">전체 촉매 추적 →</button></div><div id="hyp-list">'+hypothesisAgenda()+'</div>';
@@ -2724,7 +2739,7 @@
         (th ? '<p><a href="' + link + '">투자 논리 점검판 →</a> ' + esc(th.question) + ' · ' + esc(th.updated) + '</p>' : '') +
         (s ? catalystShortcut(t,s,todayKst) + hypothesisButton(t) : '') + hurdleCard(x) + (s ? payoffButton(t) + '<button class="btn small" type="button" data-scenario45="'+esc(t)+'">선반영 시나리오</button>' : '') + reviewCandidate(x,s) + '<small>주가 ' + esc(m.asof || '자료 없음') + ' · 재무 ' + (r.ticker ? esc(SCR.fetched) + (r.stale ? ' 이전 값' : ' 수집') : '자료 없음') + '</small></article>';
     }).join('');
-    return '<section class="card"><div class="card-head"><h2>투자 기회 발굴</h2><a href="#screener">조건 스크리너 →</a></div>' + scenarioPicker() + '<div class="seg wrap">' +
+    return '<section class="card"><div class="card-head"><h2>업종 비교</h2><a href="#screener">조건 스크리너 →</a></div><div class="seg wrap">' +
       keys.map(function (k) { return '<button class="btn small" data-sector-key="' + k + '" aria-pressed="' + (k === e.group) + '">' + esc(groups[k].name) + '</button>'; }).join('') +
       '</div>' + flowPanel(group,guide,byTicker) + '<div class="op-pick">' +
       select('period','투자 기간',horizons.map(function (h) { return h[0] + ' ' + h[1]; }),0) + select('risk','위험 등급',riskNames,0) +
@@ -2877,7 +2892,18 @@
     ['물·환경 관리',['Water Utilities','Environmental & Facilities Services','Specialty Chemicals','Construction & Engineering','Industrial Machinery & Supplies & Components'], '수처리 수요가 늘 때 누가 설비와 유지비를 부담할까요? 관련 사업 비중, 장기 계약과 요금 인상 허용 여부를 살펴보세요.'],
     ['공급망 재편',['Air Freight & Logistics','Rail Transportation','Cargo Ground Transportation','Industrial REITs','Trading Companies & Distributors','Construction Materials'], '생산 거점이 바뀌면 어떤 물류 경로와 창고가 필요해질까요? 물동량, 임대율과 운임 변화를 비교하세요.']
   ];
-  var scan={active:false,theme:0,sector:'',industry:'',mode:'all',sort:'month',scope:'new',q:'',limit:12};
+  // Keep the existing ability to append results, even when using the compact page controls.
+  const pageSize=12, firstPage={start:0,limit:pageSize};
+  function marketPage(rows,mode) {
+    if (mode.start>=rows.length) mode.start=Math.max(0,Math.ceil(rows.length/pageSize)-1)*pageSize;
+    return rows.slice(mode.start,mode.start+mode.limit);
+  }
+  function matchingReview(t,cik) {
+    const item=reviewData().byTicker.get(t);
+    return item && item.cik && item.cik===cik?item:null;
+  }
+  const scanDefaults={theme:0,sector:'',industry:'',mode:'all',sort:'month',scope:'new',q:'',...firstPage};
+  const scan={...scanDefaults,active:false,filters:false};
   function scanMedian(a) {
     var b=a.filter(Number.isFinite).sort(function (x,y) {return x-y;}), n=b.length, mid=Math.floor(n/2);
     return n<3?null:n%2?b[mid]:(b[mid-1]+b[mid])/2;
@@ -2890,10 +2916,11 @@
     if (known.has('GOOGL')) known.add('GOOG');
     if (known.has('GOOG')) known.add('GOOGL');
     ((scr || {}).rows || []).forEach(function (r) {if (!r.stale) finance.set(r.ticker,r);});
+    const ids=new Map((map.universe?.rows || []).map(x=>[x.t,Number(x.cik)]));
     var ix={}; map.fields.forEach(function (k,i) {ix[k]=i;});
     var rows=map.rows.map(function (a) {
       var t=a[ix.t], i=a[ix.i], s=a[ix.s], r=finance.get(t);
-      var x={t:t,n:a[ix.n],i:i,s:s,cap:a[ix.cap],w:a[ix.w1],m:a[ix.m1],y:a[ix.ytd],known:known.has(t),r:r};
+      var x={t:t,n:a[ix.n],review:matchingReview(t,ids.get(t)),i:i,s:s,cap:a[ix.cap],w:a[ix.w1],m:a[ix.m1],y:a[ix.ytd],known:known.has(t),r:r};
       if (!sectors.has(i)) sectors.set(i,[]);
       sectors.get(i).push(x);
       return x;
@@ -2918,7 +2945,7 @@
       return (!theme[1].length || theme[1].includes(x.i)) && (!f.sector || x.s===f.sector) && (!f.industry || x.i===f.industry) &&
         (f.scope==='all' || (f.scope==='saved'?saved.includes(x.t):!x.known)) &&
         (f.mode==='all' || (f.mode==='broad'?x.broad:f.mode==='rebound'?x.rebound:x.profit)) &&
-        (!term || [x.t,x.n,x.i,scanNames[x.i],x.s,SECTOR_KO[x.s]].join(' ').toLowerCase().includes(term));
+        (!term || [x.t,x.n,x.review?.label,x.i,scanNames[x.i],x.s,SECTOR_KO[x.s]].join(' ').toLowerCase().includes(term));
     });
     var field={month:'m',week:'w',relative:'gap',small:'cap',year:'y'}[f.sort];
     hit.sort(function (a,b) {
@@ -2931,6 +2958,12 @@
   function scanSaved() {
     try {var a=JSON.parse(store.get('scanSaved.v1','[]'));return Array.isArray(a)?a:[];} catch (err) {return [];}
   }
+  function changeBookmark(t) {
+    const a=scanSaved(), adding=!a.includes(t);
+    const raw=JSON.stringify(adding?a.concat(t):a.filter(v=>v!==t));
+    store.set('scanSaved.v1',raw);
+    return store.get('scanSaved.v1','')===raw ? {adding} : null;
+  }
   function scanResults(pool) {
     var saved=scanSaved(), hit=scanMatches(pool,scan,saved);
     var coverage=scanMatches(pool,Object.assign({},scan,{mode:'all'}),saved);
@@ -2938,15 +2971,14 @@
     function pct(v,u) {return Number.isFinite(v)?signed(v,1,u || '%'):'–';}
     var csv=hit.length?csvBtn('scan8',['티커','기업','분야','업종','시총 USD','1주 %','1개월 %','연초 %','업종 중앙값 %','업종 대비 %p','업종 상승 수','업종 표본 수','주가 기준일'],
       hit.map(function (x) {return [x.t,x.n,SECTOR_KO[x.s] || x.s,scanNames[x.i] || x.i,x.cap,x.w,x.m,x.y,x.med,x.gap,x.up,x.count,SMAP.asof];}),'industry_scan'):'';
-    var cards=hit.slice(0,scan.limit).map(function (x) {
+    var cards=marketPage(hit,scan).map(function (x,i) {
       var savedNow=saved.includes(x.t);
       var link=DATA.stocks[x.t]?'#stocks/'+encodeURIComponent(x.t):'https://finance.yahoo.com/quote/'+encodeURIComponent(x.t);
       var reasons=[];
       if (x.broad) reasons.push('업종 동반 상승');
       if (x.rebound) reasons.push('단기 반등');
       if (x.profit) reasons.push('매출 증가·영업흑자·FCF 양수');
-      return '<article class="op-item"><div class="op-line"><span>'+esc(SECTOR_KO[x.s] || x.s)+' · '+esc(scanNames[x.i] || x.i)+'</span>'+
-        '<button type="button" class="btn small" data-scan-save="'+esc(x.t)+'" aria-label="'+esc(x.t)+' 후보 보관" aria-pressed="'+savedNow+'">'+(savedNow?'★ 보관 중':'☆ 보관')+'</button></div>'+
+      const details='<article class="op-item"><div class="op-line"><span>'+esc(SECTOR_KO[x.s] || x.s)+' · '+esc(scanNames[x.i] || x.i)+'</span></div>'+
         '<h3><a href="'+link+'"'+(DATA.stocks[x.t]?'':' target="_blank" rel="noopener"')+'>'+esc(x.t)+' · '+esc(x.n)+' ↗</a></h3>'+
         businessCard(x.t)+'<small>시가총액 '+money(x.cap,'USD')+(x.known?' · 기존 목록':'')+'</small>'+
         '<div class="op-stats">'+[['1주',x.w],['1개월',x.m],['업종 대비',x.gap,'%p'],['연초 이후',x.y]].map(function (v) {
@@ -2956,11 +2988,17 @@
         '<p>'+(x.med===null?'업종 비교 보류 · 월간 자료 '+x.count+'개':'1개월 업종 중앙값 '+pct(x.med)+' · '+x.count+'개 중 '+x.up+'개 상승')+'</p>'+
         (x.rebound?'<p>1주 업종 중앙값 '+pct(x.weekly)+'보다 높은 상승률입니다.</p>':'')+
         (x.r?'<p>매출 성장 '+pct(x.r.rev_growth)+' · 영업이익률 '+pct(x.r.op_margin)+' · FCF 수익률 '+pct(x.r.fcf_yield)+'</p>':'<small>최신 스크리너 재무 자료 없음</small>')+'</article>';
+      const values=[esc(SECTOR_KO[x.s] || x.s),...[x.w,x.m,x.y].map(v=>`<span class="${dir(v)}">${pct(v)}</span>`)];
+      return discoveryUI.marketRow('scan',i,x,values,savedNow,details,x.review);
     }).join('');
-    return '<div class="card-head"><h3>후보 '+hit.length+'개 · 세부 업종 '+new Set(hit.map(function (x) {return x.i;})).size+'개</h3>'+csv+'</div>'+
-      '<p class="hint">선별 기준 적용 전 '+coverage.length+'개 중 재무 세 지표가 있는 기업 '+covered+'개</p>'+
-      '<div class="op-grid">'+(cards || '<p class="empty">조건에 맞는 후보가 없습니다. 검색어나 필터를 바꿔 보세요.</p>')+'</div>'+
-      (hit.length>scan.limit?'<button type="button" class="btn" data-scan-more>다음 '+Math.min(12,hit.length-scan.limit)+'개 보기</button>':'');
+    const prices=SCR?'':scrErr?
+      '<p class="hint">재무 자료를 받지 못해 재무 조건을 확인할 수 없습니다. <button class="btn small" data-retry-scr>다시 받기</button></p>':
+      '<p class="hint" role="status">스크리너 재무 자료를 불러오고 있습니다.</p>';
+    if (!SCR && scan.mode==='profit') return prices;
+    return prices+'<div class="od-market-total"><span role="status">후보 '+hit.length+'개 · 세부 업종 '+new Set(hit.map(function (x) {return x.i;})).size+'개</span>'+csv+'</div>'+
+      discoveryUI.marketTable('scan',cards)+
+      (SCR?'<p class="hint">선별 기준 적용 전 '+coverage.length+'개 중 재무 세 지표가 있는 기업 '+covered+'개</p>':'')+
+      discoveryUI.pager('scan',hit.length,scan.start,scan.limit,pageSize);
   }
   function scanSource(pool) {
     return (SMAP.stale?'이전 값 · ':'')+SMAP.asof+' 종가 · S&P 500 지도 '+pool.length+'개 · GICS 업종 · Yahoo Finance·SEC · 재무 일치 '+pool.filter(function (x){return x.r;}).length+'개'+(SCR?' ('+SCR.fetched+' 수집)':scrErr?' · 스크리너 로딩 실패':' · 재무 로딩 중');
@@ -3144,7 +3182,8 @@
     });
   });
 
-  const discover = {active:false, data:null, loading:false, error:false, scope:'new', signal:'both', industry:'all', base:'large', query:'', limit:12};
+  const discoverDefaults={scope:'new',signal:'both',industry:'all',base:'large',query:'',...firstPage};
+  const discover={...discoverDefaults,active:false,data:null,loading:false,error:false,filters:false};
   async function loadDiscovery() {
     if (discover.data || discover.loading) return;
     discover.loading=true;
@@ -3152,8 +3191,18 @@
     return loadRows('hidden', data => {
       if (!data.rows.every(row => typeof row?.t === 'string' && typeof row.name === 'string')) throw Error();
       discover.data=data;
+      if ($('od-size-hidden')) $('od-size-hidden').textContent=fmt(data.rows.length);
     }, () => { discover.error=true; },
-    () => { discover.loading=false; if (discover.active) drawScan(); });
+    () => {
+      discover.loading=false;
+      if (discover.active) drawScan();
+      else if (scan.active) scanUpdate();
+      reviewList.refreshIdentity();
+      if (discover.data) {
+        journal?.updateTickers(DATA,journalHelpers);
+        refreshHypotheses();
+      }
+    });
   }
   function signals(r) {
     const accel=r.tag!=='partial' && r.prior!=null && r.growth>=10 && Math.round(100*(r.growth-r.prior))>=500;
@@ -3161,6 +3210,15 @@
     const narrow=r.old<0 && r.op<0 && r.op>r.old;
     const improve=r.old!=null && r.op!=null && r.op>r.old;
     return {review:!!filingNotes[r.t],accel,turn,narrow,both:accel && improve,all:true};
+  }
+  function marketPercent(v,plus=false) {
+    if (!Number.isFinite(v)) return '–';
+    const full=plus?signed(v,1,'%'):fmt(v,1)+'%';
+    if (Math.abs(v)<10000) return full;
+    // Very small denominators can yield seven-digit percentages. Keep the full value in the detail.
+    const scale=Math.abs(v)>=1e8?1e8:1e4;
+    const label=(v>0 && plus?'+':'')+fmt(v/scale,1)+(scale===1e8?'억':'만')+'%';
+    return '<span title="'+full+'">'+label+'</span>';
   }
   function discoveryResults() {
     const d=discover, saved=scanSaved(), query=d.query.trim().toUpperCase();
@@ -3173,26 +3231,28 @@
       (d.scope!=='saved' || saved.includes(r.t)) &&
       (d.industry==='all' || industryFor(r)?.[1]===d.industry) &&
       (d.base==='all' || r.base>=10000000) && signals(r)[d.signal] &&
-      (!query || (r.t+' '+r.name).toUpperCase().includes(query))
+      (!query || (r.t+' '+r.name+' '+(matchingReview(r.t,r.cik)?.label || '')).toUpperCase().includes(query))
     ).sort((a,b)=>b.growth-a.growth || a.t.localeCompare(b.t));
     const cash=v=>v==null?'자료 없음':Math.abs(v)<10000?fmt(v,0)+' 달러':money(v,'USD');
-    const cards=rows.slice(0,d.limit).map(r=>{
+    const cards=marketPage(rows,d).map((r,i)=>{
       const flags=signals(r), keep=saved.includes(r.t);
       const url='https://www.sec.gov/Archives/edgar/data/'+Number(r.cik)+'/'+encodeURIComponent(r.acc.replace(/-/g,''))+'/'+encodeURIComponent(r.acc)+'-index.html';
-      return '<article class="op-item"><div class="card-head"><h3>'+esc(r.t)+' <small>'+esc(r.exchange)+'</small></h3>'+
-        '<button class="btn small" data-discover-save="'+esc(r.t)+'" aria-pressed="'+keep+'">'+(keep?'★ 보관 중':'☆ 보관')+'</button></div>'+
+      const margin=r.tag!=='partial' && r.sales>0 && Number.isFinite(r.op)?100*r.op/r.sales:null;
+      const details='<article class="op-item"><div class="card-head"><h3>'+esc(r.t)+' <small>'+esc(r.exchange)+'</small></h3></div>'+
         '<b>'+esc(r.name)+'</b>'+businessCard(r.t,r)+'<p>'+(flags.accel?pill('성장 가속','good',true):'')+
         (flags.turn?pill('흑자 전환','good',true):flags.narrow?pill('적자 축소','warn',true):r.op<0?pill('영업 적자','warn',true):'')+
         (r.base<10000000?pill('낮은 비교 기준','warn',true):'')+'</p>'+
         '<p>'+(r.tag==='partial'?'일부 매출':r.tag==='combined'?'준비금 포함 총수익':'매출')+' 성장률 · 전년 동기 대비<br><b>'+(r.prior==null?'자료 없음':signed(r.prior,2,'%'))+' → '+signed(r.growth,2,'%')+'</b></p>'+
         '<p>'+(r.tag==='combined'?'총수익 ':r.tag==='partial'?'일부 매출 ':'매출 ')+cash(r.base)+' → '+cash(r.sales)+'<br>영업이익 '+cash(r.old)+' → '+cash(r.op)+'</p>'+
+        (Number.isFinite(margin)?'<p>영업이익률 '+fmt(margin,1)+'%</p>':'')+
         '<small>전년 동기 → '+esc(r.end)+' 종료 분기</small><p>'+
         (r.op<0?'적자가 지속될 때 현금은 얼마나 버틸 수 있나요?':'인수나 일회성 매출을 제외해도 성장이 이어지나요?')+'</p>'+
         '<a target="_blank" rel="noopener noreferrer" href="'+url+'">SEC 공시 확인 ↗</a></article>';
+      return discoveryUI.marketRow('discover',i,r,[esc(r.end),marketPercent(r.growth,true),marketPercent(margin)],keep,details,matchingReview(r.t,r.cik));
     }).join('');
-    return '<p aria-live="polite"><b>'+fmt(rows.length,0)+'개 기업</b> · 매출 성장률 높은 순</p><div class="op-grid">'+
-      (cards || '<p>조건에 맞는 기업이 없습니다. 범위와 신호를 전체로 바꿔 보세요.</p>')+'</div>'+
-      (rows.length>d.limit?'<button class="btn" data-discover-more>12개 더 보기</button>':'');
+    return '<div class="od-market-total"><span role="status">'+fmt(rows.length)+'개 기업 · 매출 성장률 높은 순</span></div>'+
+      discoveryUI.marketTable('discover',cards)+
+      discoveryUI.pager('discover',rows.length,d.start,d.limit,pageSize);
   }
   function discoveryBody() {
     const d=discover, data=d.data;
@@ -3201,38 +3261,41 @@
       return '<label>'+title+'<select data-discover="'+key+'">'+Object.entries(options).map(([k,v])=>
         '<option value="'+k+'"'+(d[key]===k?' selected':'')+'>'+v+'</option>').join('')+'</select></label>';
     }
-    return '<h2>숨은 기회 · 미국 상장사</h2><p>'+esc(data.quarter)+' · SEC 수집 '+esc(data.fetched)+' · '+fmt(data.listed,0)+'곳 중 매출 비교 가능 '+fmt(data.rows.length,0)+'곳</p>'+
+    const scope=select('scope','범위',{new:'S&P 500·관심 종목 제외',all:'전체 비교 기업',saved:'보관한 기업'});
+    const options='<div class="od-between"><b>숨은 기회 · 미국 상장사</b><button class="btn small" data-discover-reset>필터 초기화</button></div>'+
       '<div class="scan-question">매출 성장이 빨라지고 영업이익도 개선됐나요? 지수 밖 기업부터 살펴보세요. 공시 해설과 업종별 질문을 구분합니다. 시장 관심도와 저평가 여부는 별도 확인이 필요합니다.</div>'+
-      '<div class="scan-filters discover-filters">'+select('scope','범위',{new:'S&P 500·관심 종목 제외',all:'전체 비교 기업',saved:'보관한 기업'})+
+      '<div class="scan-filters discover-filters">'+
       select('industry','산업별 질문',Object.fromEntries([['all','전체 산업'],...industryChecks.map(a=>[a[1],a[1]])]))+
       select('signal','검토 조건',{both:'성장 가속 + 영업이익 개선',review:'공시 해설 있는 기업',accel:'성장 가속',turn:'흑자 전환',narrow:'적자 축소',all:'전체 신호'})+
       select('base','전년 동기 매출',{large:'1천만 달러 이상',all:'작은 매출 포함'})+
-      '<label>결과 내 검색<input id="discover-query" type="search" placeholder="티커 또는 기업명" value="'+esc(d.query)+'"></label></div>'+
+      '</div>'+
       '<details class="scan-help"><summary>선별 기준과 맹점</summary><p>성장 가속은 분기 매출이 전년 동기보다 10% 이상 늘고, 이 성장률이 직전 분기보다 5%p 이상 높아진 경우입니다. 영업이익은 전년 동기와 비교합니다. 필터는 보관함에도 적용됩니다.</p>'+
       '<p>SEC가 분류한 미국 거래소 4곳의 기업 중 같은 미국 회계기준 매출 항목으로 비교 가능한 기업만 포함합니다. 한 기업의 여러 증권 중 첫 티커만 표시됩니다. 매출 기준이 작거나 인수 효과가 크면 성장률이 과장될 수 있습니다. 수치는 탐색용이며 수익률 예측이 아닙니다.</p></details>'+
-      '<div id="discover-status" role="status"></div><div id="discover-results">'+discoveryResults()+'</div>';
+      '<p class="src">SEC 미국 상장사 '+fmt(data.listed)+'곳 중 매출 비교 가능 '+fmt(data.rows.length)+'곳 · 일부 매출은 영업이익률 비교에서 제외합니다.</p>';
+    const source='SEC · '+esc(data.quarter)+' · '+esc(data.fetched)+' 수집 · 전년 동기 대비';
+    return discoveryUI.marketTop('discover','미국 상장사 매출 비교',source,d.query,scope,options,d.filters)+
+      '<div id="discover-results">'+discoveryResults()+'</div>';
   }
   function updateDiscovery() {
-    if ($('discover-results')) $('discover-results').innerHTML=discoveryResults();
+    if ($('discover-results')) updateMarket($('discover-results'),discoveryResults());
   }
   document.addEventListener('input',e=>{
-    if (e.target.id==='discover-query') { discover.query=e.target.value; discover.limit=12; updateDiscovery(); }
+    if (e.target.id==='discover-query') { discover.query=e.target.value; Object.assign(discover,firstPage); updateDiscovery(); }
   });
   document.addEventListener('change',e=>{
     const key=e.target.dataset.discover;
-    if (key) { discover[key]=e.target.value; discover.limit=12; updateDiscovery(); }
+    if (key) { discover[key]=e.target.value; Object.assign(discover,firstPage); discoveryUI.marketConditions(); updateDiscovery(); }
   });
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-discover-more],[data-discover-save],[data-discover-retry]');
     if (!b) return;
     if (b.hasAttribute('data-discover-retry')) { loadDiscovery();drawScan();return; }
     if (b.dataset.discoverSave) {
-      const t=b.dataset.discoverSave, a=scanSaved(), add=!a.includes(t);
-      const raw=JSON.stringify(add?a.concat(t):a.filter(v=>v!==t));
-      store.set('scanSaved.v1',raw);
-      $('discover-status').textContent=store.get('scanSaved.v1','')===raw?t+(add?' 보관 완료':' 보관 해제'):'브라우저에 저장할 수 없습니다.';
-    } else discover.limit+=12;
-    updateDiscovery();
+      const t=b.dataset.discoverSave, result=changeBookmark(t);
+      $('discover-status').textContent=result?t+(result.adding?' 보관 완료':' 보관 해제'):'브라우저에 저장할 수 없습니다.';
+      if (result && discover.scope==='saved') updateDiscovery();
+      else if (result) markSaved(b,result.adding);
+    } else {discover.limit+=pageSize;updateDiscovery();}
   });
   function scanBody() {
     if (discover.active) return discoveryBody();
@@ -3248,72 +3311,118 @@
     }
     var sub=pool.filter(function (x) {return !theme[1].length || theme[1].includes(x.i);});
     var industries=sub.filter(function (x) {return !scan.sector || x.s===scan.sector;});
-    return '<div class="card-head"><h2>새 산업·기업 탐색</h2><button class="btn small" data-scan-reset>필터 초기화</button></div>'+
+    const scope=pick('scope','탐색 범위',[['new','기존 목록 제외'],['all','S&P 500 전체'],['saved','보관한 후보']]);
+    const options='<div class="od-between"><b>새 산업·기업 탐색</b><button class="btn small" data-scan-reset>필터 초기화</button></div>'+
       '<div class="seg wrap">'+scanThemes.map(function (a,i) {return '<button type="button" class="btn small" data-scan-theme="'+i+'" aria-pressed="'+(scan.theme===i)+'">'+a[0]+'</button>';}).join('')+'</div>'+
       '<p class="scan-question">'+theme[2]+'</p><div class="scan-filters">'+
-      pick('scope','탐색 범위',[['new','기존 목록 제외'],['all','S&P 500 전체'],['saved','보관한 후보']])+
       pick('sector','분야',[['','전체 분야']].concat(names(sub,'s',SECTOR_KO)))+
       pick('industry','세부 업종',[['','전체 업종']].concat(names(industries,'i',scanNames)))+
       pick('mode','선별 기준',[['all','제한 없음'],['broad','업종 동반 상승'],['rebound','단기 반등'],['profit','매출 증가·흑자·FCF 양수']])+
       pick('sort','정렬',[['month','1개월 상승률순'],['week','1주 상승률순'],['relative','업종 대비 강한 순'],['small','시가총액 작은 순'],['year','연초 이후 상승률순']])+
-      '<label>검색<input type="search" id="scan-query" placeholder="티커·영문명·한글 업종" value="'+esc(scan.q)+'"></label></div>'+
+      '</div>'+
       '<details class="scan-help"><summary>선별 기준과 한계</summary><p>기존 목록은 관심 종목과 산업 탭의 구성 종목입니다. 보관은 이 브라우저에서만 유지되며 관심 종목에는 추가되지 않습니다.</p>'+
       '<p>업종 비교는 필터 적용 전 같은 세부 업종의 유효한 기업이 3개 이상일 때 본인을 포함해 계산합니다. 동반 상승은 1개월 수익률 중앙값이 양수이고 상승 기업 비율이 60% 이상인 경우입니다. 단기 반등은 1개월 수익률이 업종 중앙값 미만이지만 1주 수익률은 양수이고 업종 중앙값보다 높은 경우입니다.</p>'+
       '<p>재무 필터는 최신 스크리너와 겹치는 종목 중 매출 성장률·영업이익률·FCF 수익률이 모두 양수인 경우입니다. 테마는 검토용 업종 가설이며 실제 납품이나 수혜를 보장하지 않습니다.</p></details>'+
-      '<p class="src" id="scan-source">'+esc(scanSource(pool))+'</p>'+
-      '<div id="scan-status" role="status"></div><div id="scan-results">'+scanResults(pool)+'</div>';
+      '<p class="src" id="scan-source">'+esc(scanSource(pool))+'</p>';
+    const source='Yahoo Finance · '+esc(SMAP.asof)+' 종가 기준'+(SMAP.stale?' · 이전 값':'');
+    return discoveryUI.marketTop('scan','S&amp;P 500 종목',source,scan.q,scope,options,scan.filters)+
+      '<div id="scan-results">'+scanResults(pool)+'</div>';
+  }
+  function markSaved(button,adding) {
+    button.setAttribute('aria-pressed',String(adding));
+    button.innerHTML=icon('book',17,adding);
+  }
+  // Keep already opened company details when later prices arrive or more results load.
+  function updateMarket(box,html) {
+    const opened=new Set([...box.querySelectorAll('[data-od-row]')].filter(r=>!r.nextElementSibling.hidden).map(r=>r.dataset.odRow));
+    const focused=document.activeElement, saved=focused?.closest('[data-od-row]');
+    const more=focused?.matches('[data-scan-more],[data-discover-more]');
+    const firstNew=more?box.querySelectorAll('[data-od-row]').length:null;
+    const field=box.contains(focused) && focused.id;
+    box.innerHTML=html;
+    if (opened.size) box.querySelectorAll('[data-od-row]').forEach(row=>{
+      if (opened.has(row.dataset.odRow)) discoveryUI.toggleRow(row,true);
+    });
+    if (field) $(field)?.focus({preventScroll:true});
+    if (saved && !saved.isConnected) {
+      const match=[...box.querySelectorAll('[data-od-row]')].find(row=>row.dataset.odRow===saved.dataset.odRow);
+      (match?.querySelector(focused.classList.contains('icon-btn')?'.icon-btn':'.od-stock-link') ||
+        box.querySelector('.od-stock-link') || box.querySelector('[data-od-all]'))?.focus({preventScroll:true});
+    }
+    if (more) box.querySelectorAll('.od-stock-link')[firstNew]?.focus();
   }
   function drawScan() {
-    if ($('scan-panel') && scan.active) $('scan-panel').innerHTML=scanBody();
+    if (!$('scan-panel') || !scan.active) return;
+    updateMarket($('scan-panel'),scanBody());
+    discoveryUI.marketConditions();
   }
   function scanUpdate() {
-    if ($('scan-results') && SMAP) $('scan-results').innerHTML=scanResults(scanPool(SMAP,DATA,SCR));
+    if (!$('scan-results') || !SMAP) return;
+    const pool=scanPool(SMAP,DATA,SCR);
+    updateMarket($('scan-results'),scanResults(pool));
+    $('scan-source').textContent=scanSource(pool);
   }
-  function switchScan(view) {
-    const on=view!=='old';
-    discover.active=view==='hidden';
-    if (discover.active) loadDiscovery();
-    scan.active=on;
-    $('scan-panel').hidden=!on;
-    $('opportunities').hidden=on;
-    document.querySelectorAll('[data-scan-view]').forEach(function (b) {b.setAttribute('aria-pressed',String(b.dataset.scanView===view));});
-    if (on) {drawScan();loadMap();}
-  }
+  document.addEventListener('click',ev=>{
+    const target=ev.target, row=target.closest('[data-od-row]');
+    if (row && !target.closest('.icon-btn')) {
+      discoveryUI.toggleRow(row,row.nextElementSibling.hidden);
+    } else if (target.closest('[data-od-start]')) {
+      const mode=discover.active?discover:scan;
+      mode.start=Number(target.closest('[data-od-start]').dataset.odStart);
+      mode.limit=pageSize;
+      if (discover.active) updateDiscovery();
+      else scanUpdate();
+      document.querySelector('.od-stock-link')?.focus({preventScroll:true});
+      document.querySelector('.od-market-table')?.scrollIntoView({block:'start'});
+    } else if (target.closest('[data-od-filters]')) {
+      const mode=discover.active?discover:scan;
+      mode.filters=!mode.filters;
+      $('od-options').hidden=!mode.filters;
+      target.closest('[data-od-filters]').setAttribute('aria-expanded',String(mode.filters));
+    } else if (target.closest('[data-od-all],[data-discover-reset]')) {
+      const all=!!target.closest('[data-od-all]');
+      if (discover.active) {
+        Object.assign(discover,discoverDefaults);
+        if (all) Object.assign(discover,{scope:'all',base:'all',signal:'all'});
+      } else Object.assign(scan,scanDefaults,{scope:'all'});
+      drawScan();
+      document.querySelector(all?'#scan-panel input[type=search]':'[data-discover-reset]')?.focus({preventScroll:true});
+    }
+  });
   document.addEventListener('input',function (ev) {
     if (ev.target.id!=='scan-query') return;
-    scan.q=ev.target.value;scan.limit=12;scanUpdate();
+    scan.q=ev.target.value;Object.assign(scan,firstPage);scanUpdate();
   });
   document.addEventListener('change',function (ev) {
     var k=ev.target.dataset.scanField;
     if (!k) return;
-    scan[k]=ev.target.value;scan.limit=12;
+    scan[k]=ev.target.value;Object.assign(scan,firstPage);
     if (k==='sector') scan.industry='';
     drawScan();
     document.querySelector('[data-scan-field="'+k+'"]').focus({preventScroll:true});
   });
   document.addEventListener('click',function (ev) {
-    var b=ev.target.closest('[data-scan-view],[data-scan-theme],[data-scan-more],[data-scan-save],[data-scan-reset],[data-scan-retry]');
+    var b=ev.target.closest('[data-scan-theme],[data-scan-more],[data-scan-save],[data-scan-reset],[data-scan-retry]');
     if (!b) return;
-    if (b.dataset.scanView) {switchScan(b.dataset.scanView);return;}
     if (b.hasAttribute('data-scan-retry')) {
       smapErr=null;
       if ($('smap')) $('smap').innerHTML='<h2>S&amp;P 500 지도</h2><p class="empty">불러오는 중입니다…</p>';
       drawScan();loadMap();return;
     }
-    if (b.hasAttribute('data-scan-more')) {scan.limit+=12;scanUpdate();return;}
+    if (b.hasAttribute('data-scan-more')) {scan.limit+=pageSize;scanUpdate();return;}
     if (b.dataset.scanSave) {
-      var t=b.dataset.scanSave, a=scanSaved(), adding=!a.includes(t);
-      var raw=JSON.stringify(adding?a.concat(t):a.filter(function (v) {return v!==t;}));
-      store.set('scanSaved.v1',raw);
-      if (store.get('scanSaved.v1','')!==raw) { $('scan-status').textContent='브라우저에 저장할 수 없습니다.';return; }
+      var t=b.dataset.scanSave, result=changeBookmark(t);
+      if (!result) { $('scan-status').textContent='브라우저에 저장할 수 없습니다.';return; }
+      var adding=result.adding;
       $('scan-status').textContent=t+(adding?' 보관 완료':' 보관 해제');
       if (scan.scope==='saved') scanUpdate();
-      else {b.setAttribute('aria-pressed',String(adding));b.textContent=adding?'★ 보관 중':'☆ 보관';}
+      else markSaved(b,adding);
       return;
     }
-    if (b.dataset.scanTheme!=null) Object.assign(scan,{theme:Number(b.dataset.scanTheme),sector:'',industry:'',limit:12});
-    else Object.assign(scan,{theme:0,sector:'',industry:'',mode:'all',sort:'month',scope:'new',q:'',limit:12});
+    if (b.dataset.scanTheme!=null) Object.assign(scan,{theme:Number(b.dataset.scanTheme),sector:'',industry:'',...firstPage});
+    else Object.assign(scan,scanDefaults);
     drawScan();
+    document.querySelector(b.hasAttribute('data-scan-theme')?'[data-scan-theme][aria-pressed=true]':'[data-scan-reset]')?.focus({preventScroll:true});
   });
   function supplyPanel(c) {
     const s=c.supply;
@@ -3560,6 +3669,7 @@
     e.preventDefault();
     const proof=document.getElementById('proof-'+link.dataset.proof);
     if (proof) {
+      revealParents(proof);
       proof.open=true;
       proof.querySelector('summary').focus();
       proof.scrollIntoView({block:'center'});
@@ -3647,20 +3757,26 @@
     const state=DATA.dailyReview || {};
     const last=state.bySector?.[s.name];
     const results=last?.results || [];
-    const relevant=(DATA.discoveries || []).filter(r=>r.sector===s.name && r.status==='approved' && r.date>=weekRange().start && r.date<=kstToday());
-    return krComparison(last)+focusSector(s)+'<p><strong>이번 주 최종 발굴</strong> '+(relevant.map(r=>esc(r.ticker)+' · '+esc(r.reason)).join(' / ') || '없음')+'</p>'+
-      '<details><summary>분야별 조사 목록 · '+s.pool.length+'곳 / 재무 비교 가능 '+(s.available ?? '미확인')+'곳</summary><p>'+s.pool.map(esc).join(' · ')+'</p><p>핵심 기업과 잠재 공급사를 포함합니다. 실제 공급 관계와 수익 기여는 별도 검증이 필요합니다.</p>'+
+    const relevant=weeklyPicks(weekRange(),kstToday()).filter(r=>r.sector===s.name);
+    const pool='<p><strong>이번 주 최종 발굴</strong> '+(relevant.map(r=>esc(r.ticker)+' · '+esc(r.reason)).join(' / ') || '선정 내역 없음')+'</p>'+
+      '<details><summary>분야별 조사 목록 · '+s.pool.length+'곳 / 재무 비교 가능 '+(s.available ?? '미확인')+'곳</summary><p>'+s.pool.map(esc).join(' · ')+'</p><p>핵심 기업과 잠재 공급사를 포함합니다. 실제 공급 관계와 수익 기여는 별도 검증이 필요합니다.</p></details>'+
       (last?'<b>'+esc(last.date)+' · 최근 재무 점검</b>':'')+
-      results.map(r=>'<p>'+esc(r.ticker)+' · '+esc(r.status)+' · '+esc(r.reason)+'</p>').join('')+'</details>'+
-      discoveryPanel(s)+capitalPanel(s)+industryLinks(s,last,results)+industrySources(s)+fundamentalPanel(results)+communityPanel(results,last?.date)+peerPanel(results,last?.date)+
-      '<h3>먼저 조사할 기업</h3><div class="op-grid">'+s.firms.map(f=>{
+      results.map(r=>'<p>'+esc(r.ticker)+' · '+esc(r.status)+' · '+esc(r.reason)+'</p>').join('')+krComparison(last);
+    const examples='<h3>먼저 조사할 기업</h3><div class="op-grid">'+s.firms.map(f=>{
       const status=results.find(r=>r.acc===f.acc && r.ticker===f.t)?.status || (state.history?.[s.name]?.[f.t]?.acc===f.acc && f.acc && state.done?.[f.acc]) || (f.acc?'재무 확인 대기':'비교 자료 없음');
       const intro=businessIntro(f.t);
       return '<article class="op-item"><h3>'+esc(f.t)+' · '+esc(f.name)+'</h3>'+
         '<p>'+esc(f.asset)+'</p><p><b>경쟁력 가설</b> '+esc(f.edge)+'</p><p><b>확인할 것</b> '+esc(f.test)+'</p>'+
         '<small>재무 점검 · '+esc(status)+'</small><div class="hyp-stock">'+
         (intro?businessButton(f.t):'')+'<a href="'+esc(f.url)+'" target="_blank" rel="noopener noreferrer">공시 근거 ↗</a></div></article>';
-    }).join('')+'</div>'+annualPanel(results,s)+'<small>기업별 해설은 작성 시점의 공시를 바탕으로 한 조사 가설입니다. 최종 발굴에는 재무와 가격 검토가 추가로 필요합니다.</small>';
+    }).join('')+'</div><small>기업별 해설은 작성 시점의 공시를 바탕으로 한 조사 가설입니다. 최종 발굴에는 재무와 가격 검토가 추가로 필요합니다.</small>';
+    const {fold}=discoveryUI;
+    return discoveryUI.sector(s,last,
+      fold((last?.date?last.date.replaceAll('-','.')+' ':'')+'전체 심사 결과 · '+results.length+'곳',pool)+
+      fold('기업 사례와 경쟁력 가설',examples,'cases')+
+      fold('산업 병목과 자금 흐름',sectorRadar(s,false)+discoveryPanel(s)+capitalPanel(s)+industryLinks(s,last,results))+
+      fold('공시 원문과 재무 비교',annualPanel(results,s)+fundamentalPanel(results)+peerPanel(results,last?.date),'filings')+
+      fold('해외 산업 자료와 커뮤니티',industrySources(s)+communityPanel(results,last?.date)));
   }
   let sectorIndex=-1;
   let krTicker='005930.KS';
@@ -3747,10 +3863,8 @@
     const today=kstToday(), records=[];
     const body=weeks.map(week=>{
       const {days=[],incomplete=[],picks=[],batches={}}=DATA.weeklyAudit[week];
-      const calendar=Array.from('월화수목금토일',(weekday,i)=>{
-        const day=new Date(Date.parse(week)+i*86400000).toISOString().slice(0,10);
+      const calendar=discoveryUI.days(week,DATA.weeklyAudit[week],today).map(({day,weekday,kind})=>{
         const batch=batches[day];
-        const kind=days.includes(day)?'확인':incomplete.includes(day)?'불완전':day>today?'예정':day===today?'대기':'미확인';
         const approved=picks.filter(p=>p.seen===day).map(p=>p.ticker);
         records.push([week,day,kind,batch?.sector,batch?.us,batch?.failed,batch?.kr,batch?.review,batch?.conditional,
           approved.length?approved.join(' '):kind==='확인'?'선정 없음':null]);
@@ -3837,40 +3951,81 @@
       '<details><summary>자료와 한계</summary><p>SEC 분기 자료 '+r.files.length+'개에서 보고일 이후 첫 일요일마다 당시 확인 가능한 동일 업종을 비교했습니다. 10-K에서 계산해야 하는 4분기와 이전 분기 공백, 해외 발행사, 거래소별 상장·폐지 이력은 불완전합니다. 한국 전 종목의 공시 재현은 아직 포함되지 않았습니다.</p>'+
       '<a href="https://www.sec.gov/dera/data/financial-statement-data-sets.html" target="_blank" rel="noopener noreferrer">SEC 원자료 ↗</a> · 가격은 Yahoo Finance, 2026년 12월 14일 이전 자료입니다.</details></details>';
   }
-  const reviewDesk=typeof createReviewDesk==='function' ?
-    createReviewDesk({esc,fmt,money,signed,peerPrice,impliedGrowth,getScreen:()=>SCR,hypothesisButton}) : null;
+  const reviewDesk=createReviewDesk({esc,fmt,money,signed,peerPrice,impliedGrowth,getScreen:()=>SCR,
+    hypothesisButton:t=>canRecord(t)?hypothesisButton(t):'<small>가설 기록 전 발행사 확인 필요</small>'});
+  const reviewList=createReviewList({$,esc,fmt,signed,desk:reviewDesk,entries:reviewEntries,stockFile,
+    bookmarks:scanSaved,changeBookmark,recorded:t=>!!hypothesisLog(t).length,canRecord,
+    issuerStatus:()=>discover.error?'error':discover.loading?'loading':'ready',retryIssuer:loadDiscovery,
+    priceStatus:()=>scrErr?'error':SCR?'ready':'loading',today:kstToday,
+    clearRoute:()=>{
+      history.replaceState(null,'','#opportunities/review');
+      route();
+    }});
+  const discoveryUI=createDiscovery({esc,fmt,today:kstToday,weekRange,weeklyCompanies,weeklyPicks,entries:reviewEntries});
   function sectorBoard() {
-    if (!DATA.sectors?.length) return weeklyAuditPanel()+studyPanel()+krDisclosurePanel()+replayPanel();
-    const list=DATA.sectors;
-    if (sectorIndex<0 || sectorIndex>=list.length) sectorIndex=DATA.dailyReview?.index || 0;
-    return '<section class="card sector-board"><div class="card-head"><h2>미래 산업과 병목</h2><small>기업 선별 → 재무 점검 → 가격 검토</small></div>'+
-      weeklyAuditPanel()+studyPanel()+krDisclosurePanel()+replayPanel()+
-      (DATA.dailyReview?.sector?'<small>오늘 점검 · '+esc(DATA.dailyReview.sector)+' → 다음 · '+esc(list[(DATA.dailyReview.index+1)%list.length]?.name)+'</small>':'')+
-      '<div class="seg wrap">'+list.map((s,i)=>'<button class="btn small" data-focus-sector="'+i+'" aria-pressed="'+(i===sectorIndex)+'">'+esc(s.name)+'</button>').join('')+
-      '</div><div id="sector-content">'+sectorCandidates(list[sectorIndex])+'</div></section>';
+    const list=DATA.sectors || [];
+    if (!list[sectorIndex]) sectorIndex=0;
+    return discoveryUI.sectors(DATA,sectorIndex,list.length?sectorCandidates(list[sectorIndex]):'');
   }
+  function revealParents(node) {
+    for (let p=node?.parentElement?.closest('details');p;p=p.parentElement.closest('details')) p.open=true;
+  }
+  function goToSector(index,target) {
+    sectorIndex=index;
+    location.hash='opportunities/explore';
+    window.addEventListener('hashchange',()=>{
+      const el=document.querySelector(target);
+      if (!el) return;
+      revealParents(el);
+      if (el.matches('details')) el.open=true;
+      el.querySelector('summary')?.focus({preventScroll:true});
+      el.scrollIntoView({block:'start'});
+    },{once:true});
+  }
+  function selectSector(index) {
+    if (!DATA.sectors?.[index]) return;
+    sectorIndex=index;
+    $('od-sector').value=String(index);
+    document.querySelectorAll('.sector-board [data-focus-sector]').forEach(x=>
+      x.setAttribute('aria-pressed',String(Number(x.dataset.focusSector)===index)));
+    $('sector-content').innerHTML=sectorCandidates(DATA.sectors[index]);
+  }
+  document.addEventListener('change',e=>{
+    if (e.target.id==='od-sector') selectSector(Number(e.target.value));
+  });
   document.addEventListener('click',e=>{
     if (e.target.closest('[data-review-link]')) {
-      sectorIndex=DATA.dailyReview.index;
-      window.addEventListener('hashchange',()=>document.querySelector('.annual-panel')?.scrollIntoView(),{once:true});
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      goToSector(DATA.dailyReview.index,'.annual-panel');
       return;
     }
-    const b=e.target.closest('[data-focus-sector]');
+    const link=e.target.closest('[data-od-sector-list],[data-od-company]');
+    if (link && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+      if (link.dataset.odCompany) reviewList.reset('',link.dataset.odCompany);
+      else reviewList.reset(DATA.sectors[sectorIndex].name,link.dataset.odSectorList);
+      return;
+    }
+    const b=e.target.closest('[data-focus-sector],[data-od-rotation]');
     if (!b) return;
-    sectorIndex=Number(b.dataset.focusSector);
-    if (b.hasAttribute('data-week-sector')) {
-      location.hash='opportunities';
-      return;
-    }
-    document.querySelectorAll('.sector-board [data-focus-sector]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
-    $('sector-content').innerHTML=sectorCandidates(DATA.sectors[sectorIndex]);
+    const index=Number(b.dataset.focusSector ?? b.dataset.odRotation);
+    if (b.hasAttribute('data-week-sector')) goToSector(index,'#od-cases');
+    else selectSector(index);
   });
   SECTIONS.opportunities = function () {
-    return (reviewDesk?.panel(DATA, state.stock==="review") || "")+sectorBoard()+'<div class="seg wrap scan-nav"><button type="button" class="btn" data-scan-view="old" aria-pressed="'+!scan.active+'">기존 산업 분석</button>'+
-      '<button type="button" class="btn" data-scan-view="new" aria-pressed="'+(scan.active && !discover.active)+'">새 후보 탐색 · S&amp;P 500</button>'+
-      '<button type="button" class="btn" data-scan-view="hidden" aria-pressed="'+discover.active+'">숨은 기회 · 미국 상장사</button></div>'+
-      '<section id="scan-panel" class="card"'+(scan.active?'':' hidden')+'>'+(scan.active?scanBody():'')+'</section>'+
-      '<div id="opportunities"'+(scan.active?' hidden':'')+'>'+opportunities()+'</div>';
+    const view=['history','explore'].includes(state.stock)?state.stock:'review';
+    const scope=['old','new','hidden'].includes(state.detail)?state.detail:'sectors';
+    discover.active=view==='explore' && scope==='hidden';
+    scan.active=discover.active || (view==='explore' && scope==='new');
+    let section;
+    if (view==='history') {
+      section=discoveryUI.history(DATA,weeklyAuditPanel()+studyPanel()+krDisclosurePanel()+replayPanel());
+    } else if (view==='explore') {
+      section='<section class="od-pane od-browse">'+discoveryUI.nav(scope,DATA,discover.data)+
+        (scan.active?'<section class="od-market" id="scan-panel">'+scanBody()+'</section>':
+          scope==='old'?'<div id="opportunities">'+opportunities()+'</div>':sectorBoard())+'</section>';
+    } else section=reviewList.panel(DATA);
+    return '<div id="od-root" class="od-root">'+discoveryUI.intro(DATA,view,scenarioPicker())+section+'</div>';
   };
   function refreshOpportunities() {
     if ($('opportunities')) $('opportunities').innerHTML = opportunities();
@@ -3898,19 +4053,22 @@
     if (b.hasAttribute('data-flow')) document.querySelector('[data-flow="' + explore.lane + '"]').focus({preventScroll:true});
   });
   function loadScr() {
-    if ((!$('scr') && !$('opportunities')) || SCR || scrLoading) return;
+    if ((!$('scr') && !$('od-root')) || SCR || scrLoading) return;
     scrLoading = true;
+    scanUpdate();
+    reviewList.refreshPrice();
     loadRows('screener', data => {
       if (!data.rows.every(row => typeof row?.ticker === 'string')) throw Error('종목 코드 누락');
       SCR = data; scrErr = null;
-      reviewDesk?.refreshPrice();
+      reviewList.refreshPrice();
       refreshOpportunities();
       scanUpdate();
-      if (SMAP && $('scan-source')) $('scan-source').textContent=scanSource(scanPool(SMAP,DATA,SCR));
       if ($('scr')) $('scr').innerHTML = scrBody();
     }, error => {
       SCR = null; scrErr = error.message;
-      refreshOpportunities(); drawScan();
+      reviewList.refreshPrice();
+      refreshOpportunities();
+      scanUpdate();
       if ($('scr')) $('scr').outerHTML = SECTIONS.screener();
     }, () => { scrLoading = false; });
   }
@@ -4448,7 +4606,7 @@
     const num=(v,unit)=>Number.isFinite(v)?fmt(v,1)+unit:'미확인';
     return '<details class="review-log"><summary>'+esc(d.date)+' · '+esc(d.sector)+' · 재무 심사 '+(rows.length-fail)+'곳 · 정성 검토 대기 '+queue.length+'곳 · 조건부 '+conditional.length+'곳'+
       (fail?' · 수집 실패 '+fail+'곳':'')+'</summary>'+
-      '<p>AI 공시 근거 '+rows.filter(r=>r.annual?.evidence?.length).length+' / '+rows.length+'곳 · <a href="#opportunities" data-review-link>오늘의 공시 검토 열기 →</a></p>'+
+      '<p>AI 공시 근거 '+rows.filter(r=>r.annual?.evidence?.length).length+' / '+rows.length+'곳 · <a href="#opportunities/explore" data-review-link>오늘의 공시 검토 열기 →</a></p>'+
       '<p>산업별로 하루 최대 20곳을 점검합니다. 새 공시와 처음 보는 기업을 우선합니다. 분야별 목록은 인프라와 부품 등 간접 후보도 포함합니다. 이 산업의 미검토 기업 '+esc(d.remaining)+'건. 재무 통과 후 사업 경쟁력과 가격을 별도로 검토합니다.</p>'+
       (queue.length?'<p>누적 검토 대기 · '+queue.map(r=>esc(r.ticker)).join(', ')+'</p>':'')+
       (conditional.length?'<p>조건부 검토 · '+conditional.map(r=>esc(r.ticker)).join(', ')+'</p>':'')+
@@ -4468,20 +4626,23 @@
         n.cases.map(c=>'<p><b>'+esc(c.ticker)+'</b> '+esc(c.fact)+' <a target="_blank" rel="noopener noreferrer" href="'+esc(c.url)+'">공시 ↗</a><br>'+esc(c.question)+'</p>').join('')+
         '<p><b>반론</b> '+esc(n.counter)+'</p><p><b>다음 점검</b> '+esc(n.next)+'</p></details>').join('')+'</div>';
   }
+  function weeklyPicks(w,today) {
+    const seen=new Set();
+    return (Array.isArray(DATA.discoveries)?DATA.discoveries:[])
+      .filter(r=>r && r.status==='approved' && r.date>=w.start && r.date<=today &&
+        r.ticker && r.reason && r.counter && /^https:\/\//.test(r.source))
+      .sort((a,b)=>b.date.localeCompare(a.date)).filter(r=>!seen.has(r.ticker) && seen.add(r.ticker)).slice(0,3);
+  }
   function weeklyCompanies(w,today) {
     const feed=DATA.discoveries;
     if (!Array.isArray(feed)) return '<p>등록된 기업이 없습니다. 자동 심사는 아직 연결되지 않았습니다.</p>';
-    const seen=new Set();
     const review=DATA.dailyReview;
     const missing=!review || review.paused || review.date!==today || !review.results?.length;
     const empty=missing?'오늘 심사 자료를 기다리고 있습니다.':
       review.results.some(x=>!['보류','조건부 검토','정성 검토','자료 부족'].includes(x.status))?'수집 실패나 미확인 항목이 있어 오늘 심사가 불완전합니다.':
       (review.queue?.length || review.conditional?.length)?'이번 주 최종 선정은 아직 없으며 검토 대기 기업이 있습니다.':
       '현재까지 이번 주에 최종 선정된 기업이 없습니다.';
-    return feed.filter(r=>r && r.status==='approved' && r.date>=w.start && r.date<=today &&
-      r.ticker && r.reason && r.counter && /^https:\/\//.test(r.source))
-      .sort((a,b)=>b.date.localeCompare(a.date)).filter(r=>!seen.has(r.ticker) && seen.add(r.ticker))
-      .slice(0,3).map(r=>'<div><b>'+esc(r.sector)+' · '+esc(r.ticker)+'</b><p>'+esc(r.bottleneck)+' · '+esc(r.edge)+'</p>'+esc(r.reason)+'<p>반론 · '+esc(r.counter)+'</p><p>가격 검토 · '+esc(r.valuation)+'</p><p>재검토 조건 · '+esc(r.invalidate)+(r.recovery?'</p><p>변동 원인 · '+esc(r.cause)+'</p><p>회복 근거 · '+esc(r.recovery):'')+
+    return weeklyPicks(w,today).map(r=>'<div><b>'+esc(r.sector)+' · '+esc(r.ticker)+'</b><p>'+esc(r.bottleneck)+' · '+esc(r.edge)+'</p>'+esc(r.reason)+'<p>반론 · '+esc(r.counter)+'</p><p>가격 검토 · '+esc(r.valuation)+'</p><p>재검토 조건 · '+esc(r.invalidate)+(r.recovery?'</p><p>변동 원인 · '+esc(r.cause)+'</p><p>회복 근거 · '+esc(r.recovery):'')+
       '</p><a href="'+esc(r.source)+'" target="_blank" rel="noopener noreferrer">근거 확인 ↗</a></div>').join('') ||
       '<p>'+empty+'</p>';
   }
@@ -4562,7 +4723,14 @@
     var tab = DATA.tabs.filter(function (t) { return t.id === state.tab; })[0] || DATA.tabs[0];
     state.tab = tab.id;
     root.dataset.section = tab.id;
-    if (renderView.last !== state.tab + '/' + state.stock) { renderView.last = state.tab + '/' + state.stock; window.scrollTo(0, 0); }
+    const path=[state.tab,state.stock,state.detail].join('/');
+    if (renderView.last !== path) { renderView.last=path; window.scrollTo(0,0); }
+    if (tab.id!=='opportunities') {
+      scan.active=false;
+      discover.active=false;
+      reviewList.leave();
+    }
+    if (['home','journal','opportunities'].includes(tab.id)) checkIssuers();
     if (tab.id==='home' && state.stock!=='market') {
       $('view').innerHTML=weeklyHome();
       updateHypothesisAgenda();
@@ -4593,8 +4761,13 @@
       } else { flush(); html += out; }
     });
     flush();
+    const nav=document.activeElement?.closest('.od-scope,.od-views');
     $('view').innerHTML = html;
-    reviewDesk?.mount(DATA);
+    if (tab.id==='opportunities') {
+      discoveryUI.mount();
+      reviewList.mount(DATA,state.detail);
+      if (nav) document.querySelector(nav.matches('.od-scope')?'.od-scope [aria-current]':'.od-views [aria-current]')?.focus({preventScroll:true});
+    }
     InvestorFlows.mount(kstToday,{fmt,signed,dir});
     if ($('tv')) loadTradingView($('tv'));   // 종목 요약을 열면 차트를 바로 불러온다
     loadFin();
@@ -4659,6 +4832,7 @@
     store.set('colorStyle', root.dataset.color); renderButtons();
   });
   window.addEventListener('hashchange', function () {
+    document.querySelectorAll('dialog.ui-dialog[open]').forEach(d=>d.close());
     route();
     if (pendingData && !document.querySelector('dialog[open]')) applyDashboard(pendingData);
     else if (DATA) { renderTabs(); renderView(); displayedDay = kstToday(); }
@@ -4747,10 +4921,10 @@
   });
 
   function viewingDetails() {
-    return state.edit || !!document.querySelector('.tv-on, dialog[open], #review-desk[open]') ||
+    return state.edit || !!document.querySelector('.tv-on, dialog[open], #review-desk[data-reading], #od-root details[open], .od-stock-link[aria-expanded=true]') ||
       document.activeElement?.matches('input, textarea, select') ||
       [...document.querySelectorAll('input[type="file"]')].some(input => input.files?.length) ||
-      [...document.querySelectorAll('[data-add] input, #kr-date, #journal-query')].some(input => input.value);
+      [...document.querySelectorAll('[data-add] input, #kr-date, #journal-query, #od-root input[type=search]')].some(input => input.value);
   }
   function applyDashboard(data) {
     const previous = DATA;

@@ -135,12 +135,15 @@ const Journal = (() => {
     const age=(Date.parse(today)-Date.parse(end))/86400000;
     return !day(end) || !day(today) || age>180 || age<0;
   }
-  function panel(data,esc,index=new Map()) {
+  function tickerOptions(data,esc,index) {
     const option=(t,name)=>'<option value="'+esc(t)+'">'+esc(t)+' · '+esc(name)+'</option>';
     const watched=Object.entries(data.stocks).map(([t,s])=>option(t,s.name)).join('');
     const extra=[...index.entries()].filter(([t])=>!data.stocks[t]).map(([t,c])=>option(t,c.id.name)).join('');
-    const options='<optgroup label="관심 종목">'+watched+'</optgroup>'+
+    return '<optgroup label="관심 종목">'+watched+'</optgroup>'+
       (extra?'<optgroup label="검토 대기 기업">'+extra+'</optgroup>':'');
+  }
+  function panel(data,esc,index=new Map()) {
+    const options=tickerOptions(data,esc,index);
     return '<section id="journal" class="card"><div class="card-head"><h2>내 투자 가설</h2>'+
       '<details id="journal-backup"><summary>백업과 복원</summary>'+
       '<p>가설과 판단 이력만 담는 암호화되지 않은 JSON 파일입니다. 안전한 곳에 보관하세요. 복원할 때 이미 기록이 있는 종목은 건너뜁니다.</p>'+
@@ -158,6 +161,14 @@ const Journal = (() => {
       '<div id="journal-items"></div><div id="journal-models"></div></section>';
   }
   const el=id=>document.getElementById('journal-'+id);
+  function updateTickers(data,h) {
+    const ticker=el('ticker');
+    if (!ticker) return;
+    const previous=ticker.value;
+    ticker.innerHTML=tickerOptions(data,h.esc,h.index());
+    if (previous && [...ticker.options].some(o=>o.value===previous)) ticker.value=previous;
+    el('write').disabled=!ticker.value;
+  }
   function render(data, h) {
     if (!el('items')) return;
     const {esc, due, history, today, scenarios, payoff}=h;
@@ -209,6 +220,7 @@ const Journal = (() => {
     if (!el('items')) return;
     const refresh=()=>render(data,h), status=el('status');
     el('query').oninput=el('filter').onchange=refresh;
+    el('write').disabled=!el('ticker').value;
     el('write').onclick=()=>h.open(el('ticker').value);
     el('export').onclick=()=>{
       try {
@@ -248,6 +260,6 @@ const Journal = (() => {
     };
     refresh();
   }
-  return {candidates, context, read, list, append, backup, decode, restore, outdated, panel, mount, render};
+  return {candidates, context, read, list, append, backup, decode, restore, outdated, panel, mount, render, updateTickers};
 })();
 if (typeof module!=='undefined') module.exports=Journal;

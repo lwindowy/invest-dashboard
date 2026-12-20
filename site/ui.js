@@ -7,7 +7,7 @@ const DashboardUI = (() => {
     sun:'M12 1.5v3m0 15v3M1.5 12h3m15 0h3M4.6 4.6l2 2m10.8 10.8 2 2M4.6 19.4l2-2M17.4 6.6l2-2M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
     sliders:'M3 6h5m5 0h8M3 18h10m5 0h3M13 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
     search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
-    right:'m9.5 6 6 6-6 6', down:'m6 9 6 6 6-6',
+    left:'m14.5 6-6 6 6 6', right:'m9.5 6 6 6-6 6', down:'m6 9 6 6 6-6',
     close:'m6 6 12 12M6 18 18 6',arrow:'M3 12h17m-7-7 7 7-7 7',back:'M21 12H4m7-7-7 7 7 7',
     day:'M3 8h18M7 2v4m10-4v4M6 4h12q3 0 3 3v11q0 3-3 3H6q-3 0-3-3V7q0-3 3-3M7 12h2m3 0h2m-7 4h2',
     info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 11v5m0-9v.2',
@@ -72,5 +72,19 @@ const DashboardUI = (() => {
       }
     });
   }
-  return {icon, init};
+  function dialog(id, title, body, wide=false) {
+    const d=document.createElement('dialog');
+    d.className='ui-dialog'+(wide?'':' narrow');
+    d.id=id;
+    d.setAttribute('aria-labelledby',id+'-title');
+    d.innerHTML=`<div class="ui-head"><h2 id="${id}-title"></h2>
+      <button type="button" class="icon-btn" data-ui-close aria-label="닫기">${icon('close',21)}</button></div>
+      <div class="ui-body">${body}</div>`;
+    d.querySelector('h2').textContent=title;
+    d.onclose=()=>d.remove();
+    document.body.appendChild(d);
+    d.showModal();
+    return d;
+  }
+  return {icon, init, dialog};
 })();

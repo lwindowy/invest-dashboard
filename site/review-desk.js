@@ -20,8 +20,30 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
     return external('https://www.sec.gov/Archives/edgar/data/'+item.cik+'/'+acc+'/'+item.acc+'-index.htm','분기 공시');
   };
 
-  function entries(data) {
+  const filingPattern=/^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/(\d+)\/\d{18}\/[\w.-]+\.html?$/i;
+  // Older queues retained only the ticker and accession. Never infer the issuer from
+  // the accession prefix (which may belong to a filing agent), or from a ticker alone.
+  function identify(item, refs, listed) {
+    if ((item.cik && item.end) || !listed || !refs.length) return item;
+    const records=listed.get(item.ticker)?.filter(r=>r.acc===item.acc);
+    if (records?.length!==1) return item;
+    const {cik,end,name}=records[0];
+    if (!Number.isSafeInteger(cik) || cik<=0 || !end || (item.cik && item.cik!==cik) ||
+        (item.end && item.end!==end) || !refs.some(x=>x.row.scale?.end===end)) return item;
+    for (const {row} of refs) {
+      const annual=filingPattern.exec(row.annual?.url);
+      if ((annual && Number(annual[1])!==cik) || (row.cik && row.cik!==cik) ||
+          (row.scale?.end && row.scale.end!==end)) return item;
+    }
+    return {...item,cik,end,name:item.name || name};
+  }
+  function entries(data, rows) {
     const d=data.dailyReview || {}, groups=d.bySector || {}, result=[], seen=new Set();
+    const listed=rows && new Map();
+    if (listed) for (const row of rows) {
+      if (!listed.has(row.t)) listed.set(row.t,[]);
+      listed.get(row.t).push(row);
+    }
     const sectors = new Map((data.sectors || []).map(s=>[s.name,s]));
     for (const key of Object.keys(status)) {
       for (const item of d[key] || []) {
@@ -36,7 +58,7 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
         }
         const note = d.notes?.[item.acc];
         if (!refs.length && matches(note)) refs.push({name:note.sector,date:note.date,row:note,group:sectors.get(note.sector)});
-        result.push({...item,key,refs});
+        result.push({...identify(item,refs,listed),key,refs});
       }
     }
     return result;
@@ -93,7 +115,7 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
 
   function excerpts(item, ref) {
     const a = ref.row.annual || {};
-    const url=/^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/(\d+)\/\d{18}\/[\w.-]+\.html?$/i.exec(a.url);
+    const url=filingPattern.exec(a.url);
     if (!url || (item.cik && Number(url[1])!==item.cik) || !(Date.parse(a.filed)<=Date.parse(ref.date))) {
       return '<p>이 심사와 연결된 연차보고서를 확인하지 못했습니다.</p>';
     }
@@ -148,65 +170,6 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
       '<section class="rd-evidence"><h4>공시에서 확인할 문장</h4>'+excerpts(item,ref)+'</section>'+discussion(row);
   }
 
-  const option = (v, label) => '<option value="'+esc(v)+'">'+esc(label)+'</option>';
-  let updatePrice = null;
-  function panel(data, open) {
-    const d=data.dailyReview;
-    if (!d || !Array.isArray(d.queue) && !Array.isArray(d.conditional)) return '';
-    const total=entries(data).length;
-    return '<details class="study-panel" id="review-desk"'+(open?' open':'')+'><summary>검토 대기 기업 · '+total+'곳</summary>'+
-      '<p>'+(d.paused?'심사 중단 전 자료입니다. ':'')+'재무 심사 이후 사업과 가격을 확인하는 목록입니다. 이번 주 최종 선정과 별도로 관리합니다.</p>'+
-      (total?'<div class="rd-tools"><label>심사 구분<select id="rd-status">'+option('','전체')+
-        Object.entries(status).map(([k,label])=>option(k,label+' '+(d[k]?.length || 0)+'곳')).join('')+'</select></label>'+
-        '<label>산업<select id="rd-industry">'+option('','전체')+(data.sectors || []).map(s=>option(s.name,s.name)).join('')+'</select></label>'+
-        '<label>종목 검색<input id="rd-query" type="search" placeholder="종목코드 또는 회사명" autocomplete="off"></label>'+
-        '<button type="button" class="btn small" id="rd-reset">초기화</button></div>'+
-        '<div class="rd-tools rd-pick"><label><span id="rd-count" aria-live="polite">검토 기업</span><select id="rd-company"></select></label>'+
-        '<label>심사한 산업<select id="rd-ref"></select></label></div><article id="rd-body"></article>':
-        '<p>현재 대기 기업이 없습니다.</p>')+'</details>';
-  }
-  function mount(data) {
-    updatePrice=null;
-    const by = id => document.getElementById('rd-'+id);
-    if (!by('company')) return;
-    const items=entries(data);
-    const statusInput=by('status'), industry=by('industry'), query=by('query'), company=by('company'), ref=by('ref');
-    let active;
-    function show() {
-      by('body').innerHTML=active ? card(data,active,active.refs[ref.value]) : '<p>조건에 맞는 대기 기업이 없습니다.</p>';
-    }
-    function choose() {
-      active=items.find(x=>x.ticker===company.value);
-      const refs=active?.refs || [];
-      ref.innerHTML=refs.map((r,i)=>option(i,r.name+' · '+r.date)).join('') || option('','상세 기록 없음');
-      ref.disabled=refs.length<2 || !!industry.value;
-      const index=refs.findIndex(r=>r.name===industry.value);
-      if (index>=0) ref.value=String(index);
-      show();
-    }
-    function filter() {
-      const text=query.value.trim().toLowerCase();
-      const hit=items.filter(x=>(!statusInput.value || x.key===statusInput.value) &&
-        (!industry.value || x.refs.some(r=>r.name===industry.value)) &&
-        [x.ticker,x.name,data.stocks?.[x.ticker]?.name].some(v=>v?.toLowerCase().includes(text)));
-      by('count').textContent='검토 기업 · '+hit.length+'/'+items.length+'곳';
-      const last=company.value;
-      company.innerHTML=hit.map(x=>option(x.ticker,x.ticker+' · '+(x.name || status[x.key]))).join('') || option('','결과 없음');
-      company.disabled=!hit.length;
-      if (hit.some(x=>x.ticker===last)) company.value=last;
-      choose();
-    }
-    statusInput.onchange=industry.onchange=filter;
-    company.onchange=choose;
-    ref.onchange=show;
-    query.oninput=filter;
-    by('reset').onclick=()=>{ statusInput.value=industry.value=query.value=company.value=''; filter(); };
-    updatePrice=()=>{
-      const holder=document.querySelector('#rd-body [data-rd-price]');
-      if (holder && active) holder.innerHTML=priceCard(data,active);
-    };
-    filter();
-  }
-  return {entries,prices,panel,mount,card,refreshPrice:()=>updatePrice?.()};
+  return {entries,prices,card,priceCard};
 }
 if (typeof module!=='undefined') module.exports = createReviewDesk;
