@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from lxml import html
 from bottlenecks import recent, SEC
+import sec
 from filing_review import sentences_from, download
 from supply_evidence import extract
 
@@ -53,6 +54,9 @@ def collect(data,previous,day,names,get):
             continue
         key=re.fullmatch(SEC,ref["url"])[1]
         if key in docs:
+            continue
+        if data.get("sourceHealth",{}).get("sec",{}).get("stopped") or (get is download and sec.stopped()):
+            failed.append(ref["ticker"])
             continue
         try:
             raw=get(ref["url"])
@@ -131,7 +135,8 @@ def update(data,previous,day,names,get=download):
                 if (patents or awards) and re.fullmatch(SEC,ex) and ex.rsplit("/",1)[0]==doc["url"].rsplit("/",1)[0]:
                     if ex in old:
                         cache[ex]=old[ex]
-                    if ex not in cache and budget:
+                    if (ex not in cache and budget and not data.get("sourceHealth",{}).get("sec",{}).get("stopped")
+                            and not (get is download and sec.stopped())):
                         budget-=1
                         try:
                             records=subsidiaries(get(ex))

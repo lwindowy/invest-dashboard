@@ -6,6 +6,8 @@
 """
 import datetime as dt
 import math
+import os
+import re
 import sys
 from statistics import median
 import time
@@ -13,7 +15,8 @@ import xml.etree.ElementTree as ET
 
 import requests
 
-HEADERS = {"User-Agent": "invest-dashboard/1.0 (https://github.com/lwindowy/invest-dashboard)"}
+AGENT = "invest-dashboard/1.0 (https://github.com/lwindowy/invest-dashboard)"
+EXCHANGE = "https://www.sec.gov/files/company_tickers_exchange.json"
 ARCHIVE = "https://www.sec.gov/Archives/edgar/data"
 TICKERS = "https://www.sec.gov/files/company_tickers.json"
 SUBMISSIONS = "https://data.sec.gov/submissions/"
@@ -36,6 +39,12 @@ CODES = {"P": "매수(P)", "S": "매도(S)", "A": "회사로부터 받음", "M":
          "G": "증여", "C": "전환", "X": "옵션 행사", "D": "회사에 반납", "J": "기타"}
 
 
+def headers():
+    contact = os.getenv("SEC_CONTACT", "").strip()
+    valid = len(contact) <= 200 and re.fullmatch(r"[A-Za-z0-9_.+%-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", contact)
+    return {"User-Agent": AGENT + (f" {contact}" if valid else "")}
+
+
 class EdgarRequests:
     """One fetch_data run. Keep the small shared indexes, never hundreds of reports."""
 
@@ -44,6 +53,7 @@ class EdgarRequests:
         self.failures = 0
         self.stopped = None
         self.indexes = {}
+        self.verified = {}
 
     def get(self, url, timeout):
         if url in self.indexes:
@@ -55,14 +65,20 @@ class EdgarRequests:
         start = time.monotonic()
         try:
             time.sleep(PAUSE)
-            response = requests.get(url, headers=HEADERS, timeout=min(timeout, self.remaining - PAUSE))
+            response = requests.get(url, headers=headers(), timeout=min(timeout, self.remaining - PAUSE),
+                                    allow_redirects=False)
             self.failures = 0
             if response.status_code in (403, 429):
                 self.stopped = f"HTTP {response.status_code}"
             response.raise_for_status()
-            if url == TICKERS or url.startswith(SUBMISSIONS):
+            if response.status_code != 200:
+                raise ValueError("SEC 응답 형식 확인 필요")
+            if url in (TICKERS, EXCHANGE) or url.startswith(SUBMISSIONS):
                 self.indexes[url] = response
             return response
+        except requests.exceptions.ProxyError:
+            self.stopped = "네트워크 연결 거절"
+            raise RuntimeError(self.stopped) from None
         except (requests.Timeout, requests.ConnectionError, TimeoutError):
             self.failures += 1
             if self.failures >= 3:
@@ -82,6 +98,46 @@ def begin_collection():
 
 def get(url, timeout=40):
     return _client.get(url, timeout)
+
+
+def stopped():
+    return _client.stopped
+
+
+def verify_watch(config, previous, today):
+    """Confirm known issuers on data.sec.gov before requesting any archive documents."""
+    prior = (previous or {}).get("sec") or {}
+    if prior.get("fetched") == str(today) and not prior.get("stale"):
+        return
+    for entry in config["watchlist"].get("us", []):
+        ticker = entry["ticker"]
+        cik = (prior.get("companies") or {}).get(ticker, {}).get("cik")
+        if not str(cik).isdigit() or stopped():
+            continue
+        try:
+            filing = get(f"{SUBMISSIONS}CIK{int(cik):010d}.json", timeout=12).json()
+            if (int(filing["cik"]) == int(cik) and ticker in filing["tickers"]
+                    and isinstance(filing["tickers"], list) and filing.get("name")
+                    and filing.get("filings", {}).get("recent", {}).get("form")):
+                _client.verified[ticker] = (int(cik), filing["name"])
+        except (KeyError, ValueError, TypeError, RuntimeError, requests.RequestException, TimeoutError):
+            # The current official directory will be used for an unconfirmed or changed CIK.
+            continue
+
+
+def directory(tickers):
+    # A previous snapshot is never proof that the ticker still belongs to the same company.
+    if tickers and all(t in _client.verified for t in tickers):
+        return _client.verified
+    if EXCHANGE in _client.indexes:
+        records = _client.indexes[EXCHANGE].json()["data"]
+        if records:
+            return {t: (int(cik), name) for cik, name, t, _ in records}
+    listing = get(TICKERS).json().values()
+    rows = {r["ticker"]: (int(r["cik_str"]), r.get("title")) for r in listing}
+    if not rows:
+        raise ValueError("SEC 종목 목록 없음")
+    return rows
 
 
 def local(tag):
@@ -405,13 +461,14 @@ def build(config, prev, today, warn):
     configured = {int(m["cik"]): m for m in config.get("sec", {}).get("managers", [])}
     old_managers = {m["cik"]: m for m in prev.get("managers", []) if m["cik"] in configured}
     managers_ok = (old_managers.keys() == configured.keys() and len(old_managers) == len(prev.get("managers", []))
-                   and all(m.get("reports") and m.get("watch_keys") == on_sec for m in old_managers.values()))
-    if prev.get("fetched") == today.isoformat() and all(t in known for t in us) and managers_ok:
+                   and all(not m.get("stale") and m.get("reports") and m.get("watch_keys") == on_sec
+                           for m in old_managers.values()))
+    if (prev.get("fetched") == today.isoformat() and not prev.get("stale") and managers_ok
+            and all(t in known and not (prev.get("companies") or {}).get(t, {}).get("stale") for t in us)):
         # 오늘 이미 받았고 새로 추가된 종목이 없다. 목록에서 뺀 종목만 지운다
         return {**prev, "companies": with_clusters({t: c for t, c in (prev.get("companies") or {}).items() if t in us}, config, today)}
     try:
-        listing = get(TICKERS).json().values()
-        ciks = {row["ticker"]: (row["cik_str"], row["title"]) for row in listing}
+        ciks = directory(us)
     except Exception as exc:
         warn("SEC 종목 목록", exc)
         return {**prev, "stale": True,
@@ -430,7 +487,7 @@ def build(config, prev, today, warn):
         if prior.get("cik") != int(cik):
             prior = {}
         try:
-            if prior and prev.get("fetched") == today.isoformat() and not prior.get("stale"):
+            if prior and prev.get("fetched") == today.isoformat() and not prev.get("stale") and not prior.get("stale"):
                 companies[ticker] = prior
             else:
                 companies[ticker] = company(ticker, cik, prior, today)

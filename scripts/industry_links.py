@@ -3,6 +3,7 @@ import datetime as dt
 import json
 import re
 import time
+import sec
 from pathlib import Path
 from bottlenecks import mine
 from filing_review import download, sentences_from
@@ -106,7 +107,8 @@ def update(data,universe,get=download):
     pending=[r for r in rows if "earnings" not in r and r["acc"] in ids and r.get("releaseTries",0)<2]
     start=time.monotonic()
     for row in sorted(pending,key=lambda r:r.get("releaseTries",0))[:3]:
-        if time.monotonic()-start>85:
+        if (time.monotonic()-start>85 or data.get("sourceHealth",{}).get("sec",{}).get("stopped")
+                or (get is download and sec.stopped())):
             break
         row["releaseTries"]=row.get("releaseTries",0)+1
         try:
@@ -137,6 +139,8 @@ if __name__=="__main__":
     path=Path("site/data/dashboard.json")
     data=json.loads(path.read_text())
     update(data,json.loads(path.with_name("hidden.json").read_text()))
+    if sec.stopped():
+        data.setdefault("sourceHealth",{}).setdefault("sec",{})["stopped"]=sec.stopped()
     tmp=path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":"),allow_nan=False))
     tmp.replace(path)

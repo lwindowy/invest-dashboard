@@ -78,6 +78,10 @@ jobs:
         continue-on-error: true
         run: curl -fsSL --retry 3 --retry-delay 10 --max-time 60 "${{ steps.pages.outputs.base_url }}/data/screener.json" -o "$RUNNER_TEMP/screener.json"
 
+      - name: 이전 SEC 비교 기업과 상장 목록 받기
+        continue-on-error: true
+        run: curl -fsSL --retry 1 --max-time 25 "${{ steps.pages.outputs.base_url }}/data/hidden.json" -o "$RUNNER_TEMP/hidden.json"
+
       # S&P 500 지도(산업 탭)의 종목 목록·주식 수도 일주일에 한 번만 다시 받는다
       - name: 이전 S&P 500 지도 받기
         continue-on-error: true
@@ -98,6 +102,9 @@ jobs:
           done
 
       - name: 데이터 수집
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
         run: |
           args=(--prev "$RUNNER_TEMP/prev.json")
           if [ "$ALLOW_EMPTY_HISTORY" = "true" ]; then args=(); fi
@@ -110,6 +117,8 @@ jobs:
         run: python -I scripts/kr_public.py
 
       - name: 연차보고서에서 산업별 사업·경쟁·위험 근거 찾기
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
         continue-on-error: true
         timeout-minutes: 4
         run: |
@@ -133,6 +142,8 @@ jobs:
         run: python scripts/industry_sources.py
 
       - name: 산업 연결 가설과 실적 발표·채용 단서
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
         continue-on-error: true
         timeout-minutes: 3
         run: python scripts/industry_links.py
@@ -147,6 +158,8 @@ jobs:
         run: python scripts/bottlenecks.py
 
       - name: 공시 기반 공급사와 특허·계약 대조
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
         continue-on-error: true
         timeout-minutes: 3
         run: python scripts/suppliers.py

@@ -4656,6 +4656,32 @@
     if (discover.active && $('scan-panel')) loadDiscovery();
   }
   let pendingData = null, refreshFailed = false, displayedDay = null;
+  function sourceDetails(health) {
+    const {fred, sec}=health || {};
+    const rows=[];
+    if (sec && Number.isInteger(sec.watch)) {
+      const parts=[
+        sec.current?`비교 기업 ${sec.comparable.toLocaleString('ko-KR')}곳 확인`:
+          sec.universe?`비교 기업 ${sec.universe} 자료 유지`:'비교 기업 미확인',
+        `관심 기업 ${sec.watch}곳 중 공시 ${sec.filings}곳 · 재무 ${sec.financials}곳 확인`
+      ];
+      if (sec.listed) parts.push(`상장 목록 ${sec.listed} 기준`);
+      if (sec.stopped) parts.push('추가 요청 중단 · '+sec.stopped);
+      rows.push(['SEC 공시와 재무',parts]);
+    }
+    if (fred) {
+      const parts=[`FRED ${fred.via}에서 ${fred.total}개 중 ${fred.received}개 확인`];
+      for (const [name,ids] of Object.entries(fred.alternate || {})) {
+        parts.push(`${name} 자료로 ${ids.length}개 보완`);
+      }
+      if (fred.missing) parts.push(`${fred.missing}개 미갱신`);
+      if (fred.stopped) parts.push('추가 요청 중단 · '+fred.stopped);
+      if (fred.lastComplete && fred.received!==fred.total) parts.push('최근 전체 확인 '+fred.lastComplete);
+      rows.push(['경제지표 원자료',parts]);
+    }
+    return rows.map(([title,parts])=>`<div class="sync-source"><strong>${esc(title)}</strong>
+      ${parts.map(p=>`<span>${esc(p)}</span>`).join('')}</div>`).join('');
+  }
   function renderChrome() {
     document.title = DATA.site.title;
     $('site-title').textContent = DATA.site.title === '나의 투자 대시보드' ? '투자 대시보드' : DATA.site.title;
@@ -4682,16 +4708,17 @@
     $('sync-details').innerHTML =
       '<p>마지막 갱신 ' + esc(when) + ' (한국 시간)<br>약 30분마다 자동 갱신 · 주가 15분가량 지연</p>' +
       (review?.paused ? '<p class="notice">기업 심사 · '+esc(review.paused)+(review.date?' · '+esc(review.date)+' 목록 유지':'')+'</p>' : '') +
+      sourceDetails(DATA.sourceHealth) +
       '<p><b>' + summary + '</b></p>' +
-      (issues.length ? '<p>갱신하지 못한 항목은 마지막 기준일을 확인하세요.</p><ul>'+
-        [...new Set(issues)].map(k=>'<li>'+esc(k)+'</li>').join('')+'</ul>' : '') +
+      (issues.length ? '<details><summary>수집 오류 목록</summary><ul>'+
+        [...new Set(issues)].map(k=>'<li>'+esc(k)+'</li>').join('')+'</ul></details>' : '') +
       (stale || missing ? '<details><summary>이전 값과 미확인 지표</summary><ul>'+
         Object.values(DATA.series).filter(s=>s.stale || s.value==null).map(s=>
           '<li>'+esc(s.name)+' · '+(s.value==null?'값 없음':esc(s.asof || s.period || '기준일 미확인')+' 이전 값')+'</li>').join('')+'</ul></details>' : '');
     $('alerts').innerHTML = (pendingData ? '<p class="notice" role="status">새 자료가 도착했습니다. 화면을 바꾸거나 지금 적용하면 작성 중인 내용과 차트가 초기화됩니다. <button type="button" class="btn small" id="apply-update">지금 적용</button></p>' : '') +
       (refreshFailed ? '<p class="notice" role="status">새 자료를 확인하지 못해 마지막으로 읽은 화면을 유지합니다. 10분 후 다시 확인합니다. <button type="button" class="btn small" data-retry-dashboard>지금 다시 받기</button></p>' : '') +
       notes.map(function (n) { return '<p class="notice" role="status">' + esc(n) + '</p>'; }).join('');
-    $('foot').innerHTML = esc(DATA.site.disclaimer) + '<br>출처: Yahoo Finance(주가·환율·지수·원자재·재무), FRED(금리·스프레드·경제지표), 연준(FOMC 일정), CFTC(선물 포지션), SEC(공시·내부자 매매·13F). 무료 데이터는 개인 용도로만 씁니다.';
+    $('foot').innerHTML = esc(DATA.site.disclaimer) + '<br>출처: Yahoo Finance(주가·환율·지수·원자재·재무), FRED·미국 재무부·노동통계국(금리·스프레드·경제지표), 연준(FOMC 일정), CFTC(선물 포지션), SEC(공시·내부자 매매·13F). 무료 데이터는 개인 용도로만 씁니다.';
   }
   function renderButtons() {
     var dark = root.dataset.theme === 'dark', us = root.dataset.color === 'us';

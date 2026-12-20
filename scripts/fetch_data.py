@@ -28,6 +28,7 @@ import ai_export
 import briefing
 import earnings
 import launches
+import macro_sources
 import etf_flows
 import news_ai
 import profiles
@@ -46,6 +47,7 @@ import thesis
 
 ROOT = Path(__file__).resolve().parent.parent
 KST = ZoneInfo("Asia/Seoul")
+FRED_API = "https://api.stlouisfed.org/fred/series/observations"
 FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 FRED_PAGE = "https://fred.stlouisfed.org/series/"
 COT_API = "https://publicreporting.cftc.gov/resource/gpe5-46if.json"   # CFTC 금융선물 참가자별 포지션(TFF, 선물만)
@@ -123,6 +125,9 @@ class FredRequests:
         self.remaining = seconds
         self.stopped = False
         self.dates = {}
+        self.key = os.getenv("FRED_API_KEY", "").strip()
+        self.today = dt.datetime.now(KST).date()
+        self.reason = None
 
     def get(self, url, **kwargs):
         if self.stopped or self.remaining < 1:
@@ -130,12 +135,20 @@ class FredRequests:
             raise FredStopped("요청 시간 소진")
         start = time.monotonic()
         try:
-            response = requests.get(url, timeout=min(15, self.remaining), **kwargs)
+            response = requests.get(url, timeout=min(15, self.remaining), allow_redirects=False,
+                                    headers={"User-Agent": macro_sources.AGENT}, **kwargs)
             if response.status_code in (403, 429):
                 self.stopped = True
-                raise FredStopped(f"HTTP {response.status_code}")
+                self.reason = f"HTTP {response.status_code}"
+                raise FredStopped(self.reason)
+            if 300 <= response.status_code < 400:
+                raise FredStopped("잘못된 응답 경로")
+            if self.key and response.status_code == 400 and "api_key" in response.text.lower():
+                raise FredStopped("API 인증 확인 필요")
             response.raise_for_status()
             return response
+        except requests.exceptions.ProxyError:
+            raise FredStopped("네트워크 연결 거절") from None
         finally:
             self.remaining -= time.monotonic() - start
 
@@ -148,30 +161,46 @@ class FredRequests:
 
 
 def fetch_fred(series_id, client):
-    """FRED 시계열(약 5년치). 키 없이 받는 공개 CSV."""
-    start = (dt.date.today() - dt.timedelta(days=1900)).isoformat()
+    """FRED API when configured. No request URLs or error bodies in logs or the public bundle."""
+    start = (client.today - dt.timedelta(days=1900)).isoformat()
     last_err = None
+    if client.key and not re.fullmatch("[a-z0-9]{32}", client.key):
+        raise FredStopped("API 키 형식 확인 필요")
     for attempt in range(3):
         if attempt:
             client.pause(3 * attempt)
         try:
-            r = client.get(FRED_CSV, params={"id": series_id, "cosd": start})
-            df = pd.read_csv(io.StringIO(r.text))
-            s = pd.to_numeric(df.iloc[:, 1], errors="coerce")
-            s.index = pd.to_datetime(df.iloc[:, 0])
-            s = s.dropna()
-            if (len(s) >= 2 and s.index.is_monotonic_increasing and s.index.is_unique
-                    and not s.index.hasnans and np.isfinite(s).all()):
-                return s
+            if client.key:
+                params = dict(series_id=series_id, api_key=client.key, file_type="json",
+                              observation_start=start, observation_end=str(client.today))
+                doc = client.get(FRED_API, params=params).json()
+                if doc.get("series_id", series_id) != series_id:
+                    raise ValueError("시계열 불일치")
+                df = pd.DataFrame(doc["observations"])[["date", "value"]]
+            else:
+                res = client.get(FRED_CSV, params={"id": series_id, "cosd": start})
+                df = pd.read_csv(io.StringIO(res.text))
+                if len(df.columns) != 2 or df.columns[1] not in (series_id, "value"):
+                    raise ValueError("시계열 불일치")
+            values = pd.to_numeric(df.iloc[:, 1].replace(".", np.nan), errors="raise")
+            values.index = pd.to_datetime(df.iloc[:, 0], format="%Y-%m-%d")
+            values = values.dropna()
+            if (len(values) >= 2 and values.index.is_monotonic_increasing and values.index.is_unique
+                    and not values.index.hasnans and np.isfinite(values).all()
+                    and values.index[-1].date() <= client.today):
+                return values
             last_err = "관측값 또는 날짜 확인 필요"
         except FredStopped:
             raise
         except requests.HTTPError as exc:
-            last_err = exc
-            if exc.response is not None and 400 <= exc.response.status_code < 500:
+            status = exc.response.status_code if exc.response is not None else None
+            last_err = f"HTTP {status}" if status else "HTTP 오류"
+            if status == 401:
+                raise FredStopped("API 인증 확인 필요") from None
+            if status and 400 <= status < 500:
                 break
         except Exception as exc:
-            last_err = exc
+            last_err = type(exc).__name__
     warn(f"FRED {series_id}", last_err)
     return None
 
@@ -283,7 +312,7 @@ def src_fred(cfg, ctx):
     item = {"value": num(last), "prev": num(prev), "diff": num(last - prev),
             "change_pct": num((last / prev - 1) * 100, 2) if prev else None,
             "asof": day(s.index[-1]), "period": period_label(s.index[-1], freq),
-            "spark": spark(s, SPARK_BY_FREQ[freq]), "source": "FRED", "_history": s}
+            "spark": spark(s, SPARK_BY_FREQ[freq]), "source": ctx.get("alternate", {}).get(cfg["id"], "FRED"), "_history": s}
     if estimated:
         item["note"] = "1년 전 값이 발표되지 않아 앞뒤 달로 추정해 계산"
     if freq != "D":
@@ -305,11 +334,16 @@ def src_manual(cfg, ctx):
 def build_curve(ctx):
     """수익률 곡선: 현재, 약 1개월 전, 약 1년 전."""
     points = ctx["config"]["curve"]["points"]
-    table = pd.DataFrame({label: ctx["fred"][sid] for label, sid in points}).dropna()
+    alt = any(sid in ctx.get("alternate", {}) for _, sid in points)
+    source = ctx["treasury_curve"] if alt else ctx["fred"]
+    table = pd.DataFrame({label: source[sid] for label, sid in points}).dropna()
+    last = ((ctx.get("prev") or {}).get("curve") or {}).get("now", {}).get("date")
+    if (last and day(table.index[-1]) < last) or (alt and (ctx["today"] - table.index[-1].date()).days > 7):
+        raise ValueError("최근 금리 자료 부족")
     def row(i):
         return {"date": day(table.index[i]), "values": [num(v, 2) for v in table.iloc[i]]}
     return {"labels": [p[0] for p in points], "now": row(-1), "month": row(-1 - MONTH), "year": row(-253),
-            "source": "FRED"}
+            "source": "미국 재무부" if alt else "FRED"}
 
 
 ZQ_CODES = "FGHJKMNQUVXZ"
@@ -463,7 +497,8 @@ def src_sentiment(cfg, ctx):
     latest = ranks.loc[score.index[-1]]
     return {"value": num(last, 0), "prev": num(prev, 0), "diff": num(round(last) - round(prev), 0),
             "change_pct": None, "asof": day(score.index[-1]), "spark": [num(v, 1) for v in score.tail(SPARK_DAYS)],
-            "source": "자체 계산 (Yahoo Finance·FRED)", "note": note, "_history": score,
+            "source": "자체 계산 (Yahoo Finance·FRED)" if hy is not None else "자체 계산 (Yahoo Finance)",
+            "note": note if hy is not None else note + " · 신용 지표 제외", "_history": score,
             "components": [{"name": k, "score": num(v * 100, 0)} for k, v in latest.items() if pd.notna(v)]}
 
 
@@ -1361,6 +1396,8 @@ def build_alerts(ctx, data, now):
     # SEC 공시: 최근 이틀 안에 접수된 수시공시·증권 발행·내부자 매수(P)만 알린다
     recent_day = (ctx["today"] - dt.timedelta(days=2)).isoformat()
     for t, c in ((data.get("sec") or {}).get("companies") or {}).items():
+        if data["sec"].get("stale") or c.get("stale"):
+            continue
         name = (data["stocks"].get(t) or {}).get("name", t)
         for f in c.get("filings", []):
             if f["date"] >= recent_day and (f["form"] == "8-K" or f["form"].startswith("424B")):
@@ -1437,16 +1474,27 @@ def fetch_fred_batch(ctx, fred_ids):
     """Respect a refusal for this run. Keep series already received."""
     ids = sorted(fred_ids)
     client = ctx["fred_client"] = FredRequests()
+    client.today = ctx.get("today", client.today)
+    previous = (ctx.get("prev") or {}).get("series", {})
+    floor = ctx["minimum"] = {}
+    for key, cfg in ctx.get("config", {}).get("series", {}).items():
+        if cfg.get("source") == "fred":
+            floor[cfg["id"]] = previous.get(key, {}).get("asof") or ""
     for index, sid in enumerate(ids):
         try:
             values = fetch_fred(sid, client)
         except FredStopped as exc:
+            client.stopped = True
+            client.reason = str(exc)
             skipped = ids[index:]
             ctx["fred_skipped"] = set(skipped)
             warn(f"FRED 요청 중단 ({exc}, {len(skipped)}개 미갱신)",
                  ", ".join(skipped))
             break
         if values is not None:
+            if day(values.index[-1]) < floor.get(sid, ""):
+                warn("FRED " + sid, "직전 자료보다 오래된 기준일")
+                continue
             ctx["fred"][sid] = values
 
 
@@ -1474,6 +1522,31 @@ def build_series(ctx, series):
                 out_series[sid].pop("next_release")
 
     return out_series, history
+
+
+def source_health(ctx, data, fin, universe, fred_ids):
+    day = str(ctx["today"])
+    prior = (ctx.get("prev") or {}).get("sourceHealth", {})
+    alternate = ctx.get("alternate", {})
+    primary = set(ctx["fred"]) - alternate.keys()
+    fred = dict(total=len(fred_ids), received=len(primary), missing=len(fred_ids - ctx["fred"].keys()),
+                stopped=ctx["fred_client"].reason, via="API" if ctx["fred_client"].key else "CSV",
+                alternate={source: sorted(k for k, v in alternate.items() if v == source)
+                           for source in sorted(set(alternate.values()))},
+                lastComplete=day if primary == fred_ids else prior.get("fred", {}).get("lastComplete"))
+
+    def count(obj):
+        if obj.get("fetched") != day or obj.get("stale"):
+            return 0
+        return sum(not row.get("stale") for row in (obj.get("companies") or {}).values())
+
+    current = universe.get("fetched") == day and not universe.get("stale")
+    filings = data["sec"]
+    status = dict(stopped=sec.stopped(), listed=(universe.get("directory") or {}).get("asof"),
+                  universe=universe.get("fetched"), current=current,
+                  comparable=len(universe.get("rows") or []), filings=count(filings), financials=count(fin),
+                  watch=len(ctx["config"]["watchlist"].get("us", [])))
+    return {"fred": fred, "sec": status}
 
 
 def main():
@@ -1534,6 +1607,7 @@ def main():
     ctx = {"config": config, "manual": manual, "prev": prev, "today": today,
            "yahoo": fetch_yahoo(sorted(symbols)), "fred": {}, "holdings": holdings, "quotes": CompanyQuotes()}
     fetch_fred_batch(ctx, fred_ids)
+    macro_sources.supplement(ctx, fred_ids, warn)
 
     ctx["valuation"] = build_valuation(ctx)
     out_series, history = build_series(ctx, series)
@@ -1606,12 +1680,11 @@ def main():
         "benchmark": bench,
         "events": events_week,
         "events_all": events_all,
-        "etfFlows": etf_flows.update(prev or {}, today, warn),
+        "alerts": [],
         "launches": launches.update(prev or {}, dt.datetime.now(KST), warn),
         "fomc": ctx["fomc"],
         "fedwatch": fedwatch,
         "valuation": ctx["valuation"],
-        "sec": sec.build(config, (prev or {}).get("sec"), today, warn),
         "financials": None,
         "heatmap": build_heatmap(ctx),
         "industry": build_industry(ctx),
@@ -1620,6 +1693,8 @@ def main():
         "glossary": json.loads((ROOT / "config/glossary.json").read_text(encoding="utf-8"))["terms"],
         "errors": errors,
     }
+    if ctx.get("blsCache"):
+        data["blsCache"] = ctx["blsCache"]
     ai_path = Path(args.news_ai) if args.news_ai else Path(args.prev).with_name("news_ai.json") if args.prev else None
     news_result = {}
     if ai_path and ai_path.is_file():
@@ -1646,25 +1721,52 @@ def main():
             print(f"[참고] 회사 소개 검사에서 뺀 항목 {n_bad}건", file=sys.stderr)
     except Exception as exc:
         warn("회사 소개 적용", exc)
+    # Prioritise current filings, XBRL and today's review over optional archive lookups.
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sec.verify_watch(config, prev, today)
+    deferred = []
+    fin = financials.build(config, prev_fin, today, warn, deferred)
     try:
-        data["alerts"] = build_alerts(ctx, data, data["generated_at"])
+        previous_path = Path(args.prev).with_name("hidden.json") if args.prev else None
+        universe = hidden.update(out.parent, today, warn, bool(args.prev), previous_path)
+    except Exception as exc:
+        warn("숨은 기회", exc)
+        universe = {}
+    # Freeze the actual KST review date, even when collection spans midnight.
+    review_day = dt.datetime.now(KST).date()
+    data["reviewDay"] = review_day.isoformat()
+    try:
+        notices = daily_review.run(data, prev, universe, review_day, compare=kr_peers.compare,
+                                   companies=fin.get("companies") if fin.get("fetched") == str(review_day) else None)
+        if notices and os.getenv("RUNNER_TEMP"):
+            (Path(os.environ["RUNNER_TEMP"]) / "new-reviews.json").write_text(json.dumps(notices))
+    except Exception as exc:
+        warn("기업 자동 심사", exc)
+        data["dailyReview"] = dict((prev or {}).get("dailyReview", {}), paused="심사 오류")
+        data["discoveries"] = daily_review.current_picks(prev, review_day)
+    data["sec"] = sec.build(config, (prev or {}).get("sec"), today, warn)
+    for ticker in deferred:
+        if sec.stopped():
+            break
+        financials.update_release(ticker, fin["companies"][ticker])
+    data["etfFlows"] = etf_flows.update(prev or {}, today, warn)
+    try:
+        data["alerts"].extend(build_alerts(ctx, data, data["generated_at"]))
     except Exception as exc:
         warn("알림", exc)
-        data["alerts"] = (prev or {}).get("alerts", [])
+        data["alerts"].extend((prev or {}).get("alerts", []))
     try:
         data["briefing"] = briefing.build(data, config, today, dt.datetime.now(KST))
     except Exception as exc:
         warn("아침 브리핑", exc)
         data["briefing"] = (prev or {}).get("briefing")
-    fin = financials.build(config, prev_fin, today, warn)
     data["financials"] = {"fetched": fin.get("fetched"), "source": fin.get("source"), "tickers": sorted(fin.get("companies") or {})}
     try:   # 투자 논리 점검판 (config/thesis.json + 시세·재무)
         for t, th in thesis.build(data, fin, warn).items():
             data["stocks"][t]["thesis"] = th
     except Exception as exc:
         warn("투자 논리 점검판", exc)
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
     (out.parent / "financials.json").write_text(json.dumps(fin, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     scr = prev_scr
     try:
@@ -1684,24 +1786,7 @@ def main():
         warn("S&P 500 지도", exc)
         if prev_map and prev_map.get("rows"):
             (out.parent / "map.json").write_text(json.dumps({**prev_map, "stale": True}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    try:
-        hidden.update(out.parent, today, warn, bool(args.prev))
-    except Exception as exc:
-        warn("숨은 기회", exc)
-    # Freeze the actual KST review date, even when collection spans midnight.
-    review_day = dt.datetime.now(KST).date()
-    data["reviewDay"] = review_day.isoformat()
-    try:
-        source = out.parent / "hidden.json"
-        universe = json.loads(source.read_text(encoding="utf-8")) if source.exists() else {}
-        notices = daily_review.run(data, prev, universe, review_day, compare=kr_peers.compare,
-                                   companies=fin.get("companies") if fin.get("fetched") == str(review_day) else None)
-        if notices and os.getenv("RUNNER_TEMP"):
-            (Path(os.environ["RUNNER_TEMP"]) / "new-reviews.json").write_text(json.dumps(notices))
-    except Exception as exc:
-        warn("기업 자동 심사", exc)
-        data["dailyReview"] = dict((prev or {}).get("dailyReview", {}), paused="심사 오류")
-        data["discoveries"] = daily_review.current_picks(prev, review_day)
+    data["sourceHealth"] = source_health(ctx, data, fin, universe, fred_ids)
     try:
         n_ai = ai_export.write(data, fin, out.parent / "ai")
     except Exception as exc:

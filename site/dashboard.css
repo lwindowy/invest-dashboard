@@ -88,6 +88,9 @@ button.week-quote:hover .quote-name { color:var(--accent-ink); }
 .week-queue .rd-home { display:inline-flex; text-decoration:none; margin:0; }
 .week-delay { color:var(--caution); gap:7px; font-size:13.5px; font-weight:550; }
 .week-result { display:grid; gap:4px; }
+.sync-source { padding:12px 14px; background:var(--soft); border-radius:10px; display:grid; gap:2px; }
+.sync-source + .sync-source { margin-top:8px; }
+.sync-source span { color:var(--sub); font-size:13px; }
 .week-approved { display:grid; gap:12px; line-height:1.7; }
 .week-approved>div { padding-top:12px; border-top:1px solid var(--line); }
 .week-approved strong,.week-approved b { color:var(--ink); font-size:16px; }

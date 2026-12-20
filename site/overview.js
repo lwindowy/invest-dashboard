@@ -63,7 +63,7 @@ const Overview = (() => {
       </div>
       <a class="btn primary rd-home" href="#opportunities/review">공시·반론·가격 확인 ${icon('arrow',16)}</a>
     </div>`:'';
-    return queue+`<div class="week-result">${status}${picked}</div>`+researchDigest()+(review?.paused?'':reviewStatus());
+    return status+queue+`<div class="week-result">${picked}</div>`+researchDigest()+(review?.paused?'':reviewStatus());
   }
   function render(data,today,week,helpers) {
     const {esc,weekHypotheses,weekIndustry,focusSector,lessons}=helpers;

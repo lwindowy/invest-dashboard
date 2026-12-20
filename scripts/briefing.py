@@ -62,7 +62,8 @@ def build(data, config, today, now):
                 add("red", f"실적 발표됨: EPS {last.get('eps_actual')} (예상 {last.get('eps_estimate')}"
                     + (f", {signed(sur)}" if sur is not None else "") + ")", "어제·오늘 실적 발표", "Yahoo Finance", date=last["date"])
             co = sec.get(t)
-            if co:
+            current = bool(co) and not data["sec"].get("stale") and not co.get("stale")
+            if current:
                 for f in co.get("filings", []):
                     if f["date"] >= since_filing:
                         what = " · ".join(f["items"]) if f["items"] else f["label"]
@@ -95,7 +96,8 @@ def build(data, config, today, now):
                 "d1": d1, "w1": w1, "m1": w.get("m1_pct"), "spark": w.get("spark"), "asof": w.get("asof"), "stale": w.get("stale"),
                 "next_earnings": nxt, "earnings_in_days": days_left, "level": level, "reasons": reasons, "news": news,
                 # '데이터 없음'과 '신호 없음'을 나누기 위한 표시: 공시를 볼 수 없는 종목인지
-                "coverage": {"sec": t in sec, "sec_reason": None if t in sec else
+                "coverage": {"sec": current, "sec_reason": None if current else
+                             "이전 공시 유지 · 이번 확인 실패" if co else
                              "한국 종목은 SEC 공시 수집 대상에서 제외" if market == "kr" else
                              "SEC에 공시하지 않는 종목" if t in on_sec else "SEC 공시를 받지 못함"},
             })

@@ -8,6 +8,7 @@ from pathlib import Path
 from statistics import median
 
 import capital_metrics
+import sec
 from hidden import read
 from sector_radar import expand
 
@@ -227,7 +228,7 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
     picks = current_picks(previous, today)
     data["discoveries"] = picks
     state = data["dailyReview"] = deepcopy(prior)
-    if universe.get("fetched") != day or not universe.get("rows"):
+    if universe.get("stale") or universe.get("fetched") != day or not universe.get("rows"):
         state["paused"] = "최신 SEC 자료 대기"
         return []
     state.pop("paused", None)
@@ -255,6 +256,7 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
             if r["t"] in sectors[state["index"]]["extra"]:
                 item["explore"] = sectors[state["index"]]["extra"][r["t"]]
             state["results"].append(item)
+    interrupted = False
     for item in state["results"]:
         if item.get("status") not in (None, "수집 실패"):
             continue
@@ -262,6 +264,9 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
         r = candidates.get(item["acc"])
         if attempts >= 2 or not r or r["t"] != item["ticker"] or item.get("cik", r["cik"]) != r["cik"]:
             continue
+        if get is read and sec.stopped():
+            interrupted = True
+            break
         item["factsAttempts"] = attempts + 1
         try:
             m = metrics(r, get(FACTS % r["cik"]))
@@ -274,10 +279,21 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
             done[r["acc"]] = status
             history[r["t"]] = dict(day=day, acc=r["acc"])
         except Exception:
+            if get is read and sec.stopped():
+                item["factsAttempts"] = attempts
+                interrupted = True
+                break
             if item.get("explore"):
                 history[r["t"]] = dict(day=day, acc=r["acc"])
             done.pop(r["acc"], None)
             item.update(status="수집 실패", reason="다음 갱신 때 한 번 더 확인" if not attempts else "당일 재시도 실패")
+    if interrupted:
+        if not any(item.get("metrics") for item in state["results"]):
+            state = data["dailyReview"] = deepcopy(prior)
+        else:
+            state.setdefault("bySector", {})[state["sector"]] = dict(date=day, results=state["results"])
+        state["paused"] = "SEC 재무 수집 중단 · 다음 갱신 때 계속"
+        return []
     state["remaining"] = sum(t in by_symbol and t not in history for t in sectors[state["index"]]["pool"])
     previous_day = state.setdefault("bySector", {}).get(state["sector"], {})
     state["bySector"][state["sector"]] = dict(previous_day if previous_day.get("date")==day else {}, date=day, results=state["results"])
