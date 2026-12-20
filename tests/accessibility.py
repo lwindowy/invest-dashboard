@@ -87,8 +87,31 @@ def audit(snapshot, axe, ticker, theme):
         elif route == "macro":
             dialog("help", "[data-help]")
             dialog("chart", "[data-chart]", "#chart-plot svg")
+            for summary in loc(".expectations summary").all():
+                summary.click()
+            check("rate details")
+        elif route == "flows":
+            for summary in loc(".series-notes summary").all():
+                summary.click()
+            check("indicator notes")
+        elif route == "screener":
+            loc("#scr-advanced>summary").click()
+            loc(".discover-help summary").click()
+            loc("[data-sp='1']").click()
+            loc("[data-sf-add]").click()
+            check("screener filters")
+            loc("[data-clear-screen]").first.click()
+            if loc("[data-scr-more]").first.is_visible():
+                loc("[data-scr-more]").first.click()
+                check("screener metrics")
         elif route == "calendar":
             dialog("milestone", '[data-milestone=""]')
+            loc("#cal-filter").click()
+            if loc("[data-cal-day]").count():
+                loc("[data-cal-day]").first.click()
+            check("month choices")
+            loc("[data-ct-mode=past]").click()
+            check("earnings events")
         elif route == "opportunities":
             dialog("filters", "#rd-filter")
             dialog("review criteria", "[data-rd=criteria]")

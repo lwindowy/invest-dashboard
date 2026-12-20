@@ -118,10 +118,11 @@
   function numCard(s, id) {
     if (!s) return '';
     // 차트 이력이 있는 카드는 누르면 큰 차트가 열린다
-    var open = '<div class="num-wrap">' + (s.chart ? '<button type="button" class="num-card" data-chart="' + esc(id) + '" aria-haspopup="dialog" aria-description="차트 보기">' : '<div class="num-card">');
+    const wrap='<div class="num-wrap" data-indicator="'+esc(id)+'">';
+    var open = wrap + (s.chart ? '<button type="button" class="num-card" data-chart="' + esc(id) + '" aria-haspopup="dialog" aria-description="차트 보기">' : '<div class="num-card">');
     var close = (s.chart ? '</button>' : '</div>') + q(s.help) + '</div>';
     if (s.error || s.value == null) {
-      return '<div class="num-wrap"><div class="num-card"><span class="name">' + esc(s.name) + '</span><span class="value flat">–</span><span class="note">' + esc(s.error_note || '데이터를 받지 못했습니다') + '</span></div>' + q(s.help) + '</div>';
+      return wrap + '<div class="num-card"><span class="name">' + esc(s.name) + '</span><span class="value flat">–</span><span class="note">' + esc(s.error_note || '데이터를 받지 못했습니다') + '</span></div>' + q(s.help) + '</div>';
     }
     var c = change(s);
     var note = s.note ? (s.note_level ? pill(s.note, s.note_level, true) : esc(s.note)) : '';
@@ -132,7 +133,7 @@
       (note ? '<span class="note">' + (s.stale && s.error_note ? '이전 계산 · ' : '') + note + '</span>' : '') +
       (s.stale && s.error_note ? '<span class="note">' + esc(s.error_note) + '</span>' : '') +
       (s.next_release ? '<span class="note">다음 발표 ' + md(s.next_release) + ' (' + weekday(s.next_release) + ')</span>' : '') +
-      '<span class="src">' + stamp(s) + '</span>' + close;
+      '<span class="src'+(s.stale?' stale-stamp':'')+'">' + stamp(s) + '</span>' + close;
   }
 
   // ───────── 섹션 ─────────
@@ -155,8 +156,8 @@
     cards: function (sec) {
       var cards = '<div class="cards">' + sec.items.map(function (id) { return numCard(DATA.series[id], id); }).join('') + '</div>';
       if (!sec.heading) return '<section aria-label="' + esc(sec.label) + '">' + cards + '</section>';
-      return '<section class="group" aria-label="' + esc(sec.label) + '"><h2>' + esc(sec.label) + '</h2>' + cards +
-        (sec.note ? '<p class="src">' + esc(sec.note) + '</p>' : '') + '</section>';
+      const explanation=sec.note?'<details class="rules series-notes"><summary>지표 해석과 기준</summary><p class="src">'+esc(sec.note)+'</p></details>':'';
+      return '<section class="card group" aria-label="'+esc(sec.label)+'"><h2>'+esc(sec.label)+'</h2>'+cards+explanation+'</section>';
     },
     curve: function (sec) {
       var c = DATA.curve;
@@ -375,13 +376,13 @@
       function moveText(steps) { return steps === 0 ? '동결' : (steps > 0 ? '인상 ' : '인하 ') + Math.abs(steps) * fw.step_bp + 'bp'; }
       var first = fw.meetings[0];
       var outcomes = first.ranges.slice().sort(function (a, b) { return b.prob - a.prob; }).map(function (r) { return moveText(r.steps) + ' <b>' + fmt(r.prob, 1) + '%</b>'; }).join(' · ');
-      var lead = '<p class="lead">다음 회의 <b>' + md(first.date) + '</b> · ' + outcomes + '</p>' +
-        '<p class="src">지금 목표 범위 ' + fmt(fw.range[0], 2) + '~' + fmt(fw.range[1], 2) + '% · 막대는 다음 회의 결과별 확률입니다.</p>';
+      var lead = '<p class="lead">'+(first.date<kstToday()?'자료 기준 첫 회의':'다음 회의')+' <b>' + esc(first.date) + '</b></p><p class="fw-odds">' + outcomes + '</p>' +
+        '<p class="src">'+esc(fw.asof)+' 기준 목표 범위 ' + fmt(fw.range[0], 2) + '~' + fmt(fw.range[1], 2) + '% · 막대는 이 회의의 결과별 확률입니다.</p>';
       var bars = '<div class="pbars">' + first.ranges.map(function (r) {
         return '<div class="pbar"><span class="k">' + moveText(r.steps) + ' <small>' + rng(r) + '</small></span><span class="track"><span style="width:' + Math.max(r.prob, 1) + '%"></span></span><b>' + fmt(r.prob, 1) + '%</b></div>';
       }).join('') + '</div>';
-      var cmp = [['지금', fw.now, fw.asof], ['1주 전', (fw.compare || {}).week], ['1개월 전', (fw.compare || {}).month]].filter(function (c) { return c[1]; });
-      var cmpHead = '<div class="ctr fwc th"><span>시점</span><span>다음 회의</span><span>올해 말까지</span><span>' + md(fw.meetings[fw.meetings.length - 1].date) + ' 회의까지</span></div>';
+      var cmp = [[fw.stale?'이전 값':'지금', fw.now, fw.asof], ['1주 전', (fw.compare || {}).week], ['1개월 전', (fw.compare || {}).month]].filter(function (c) { return c[1]; });
+      var cmpHead = '<div class="ctr fwc th"><span>시점</span><span>다음 회의</span><span>올해 말까지</span><span>' + esc(fw.meetings[fw.meetings.length - 1].date) + ' 회의까지</span></div>';
       var cmpRows = cmp.map(function (c) {
         var v = c[1], d = c[2] || v.date;
         return '<div class="ctr fwc"><span>' + c[0] + ' <small>' + md(d) + '</small></span><span>' + split({ cut: v.next_cut, hold: v.next_hold, hike: v.next_hike }) + '</span>' +
@@ -390,14 +391,14 @@
       var head = '<div class="ctr fw th"><span>회의</span><span>기대 금리</span><span>이 회의 변화</span><span>지금 대비 누적</span><span>가장 가능성 높은 범위</span><span>이 회의 확률</span></div>';
       var rows = fw.meetings.map(function (m) {
         var t = m.ranges.slice().sort(function (a, b) { return b.prob - a.prob; })[0];
-        return '<div class="ctr fw"><span>' + md(m.date) + (m.sep ? ' <small>전망</small>' : '') + '</span><span>' + fmt(m.implied, 2) + '%</span>' +
+        return '<div class="ctr fw"><span>' + esc(m.date) + (m.sep ? ' <small>전망</small>' : '') + '</span><span>' + fmt(m.implied, 2) + '%</span>' +
           '<span class="' + dir(m.change_bp) + '">' + bp(m.change_bp) + '</span><span class="' + dir(m.cum_bp) + '">' + bp(m.cum_bp) + '</span>' +
           '<span>' + rng(t) + ' <small>' + fmt(t.prob, 0) + '%</small></span><span>' + split(m) + '</span></div>';
       }).join('');
       return '<section class="card" aria-label="' + esc(sec.label) + '"><h2>' + esc(sec.label) + q('fedwatch') + (fw.stale ? ' <small class="src">(이전 값)</small>' : '') + '</h2>' + lead + bars +
-        '<h3 class="sub">기대가 어떻게 바뀌었나</h3><div class="scroll-x" tabindex="0" role="group" aria-label="회의별 금리 기대 변화 표"><div class="ctable wide fwc-table">' + cmpHead + cmpRows + '</div></div>' +
-        '<h3 class="sub">회의별</h3><div class="scroll-x" tabindex="0" role="group" aria-label="회의별 금리 전망 표"><div class="ctable wide fw-table">' + head + rows + '</div></div>' +
-        '<p class="src">연방기금금리 선물 가격으로 회의마다 시장이 기대하는 금리를 구하고, 그 금리가 ' + fw.step_bp + 'bp 단위의 이웃한 두 결과 사이 어디쯤인지로 확률을 나눴습니다(CME FedWatch와 같은 원리, 자체 계산). ' +
+        '<details class="rules expectations"><summary>기대가 어떻게 바뀌었나</summary><div class="scroll-x" tabindex="0" role="group" aria-label="회의별 금리 기대 변화 표"><div class="ctable wide fwc-table">' + cmpHead + cmpRows + '</div></div>' +
+        '</details><details class="rules expectations"><summary>회의별 금리 전망</summary><div class="scroll-x" tabindex="0" role="group" aria-label="회의별 금리 전망 표"><div class="ctable wide fw-table">' + head + rows + '</div></div>' +
+        '</details><p class="src">연방기금금리 선물 가격으로 회의마다 시장이 기대하는 금리를 구하고, 그 금리가 ' + fw.step_bp + 'bp 단위의 이웃한 두 결과 사이 어디쯤인지로 확률을 나눴습니다(CME FedWatch와 같은 원리, 자체 계산). ' +
         '먼 회의일수록 거래가 적어 값이 거칩니다. "전망"은 경제전망을 함께 내는 회의입니다. 출처: ' + esc(fw.source) + ' · ' + md(fw.asof) + ' 종가 기준</p></section>';
     },
     launches: function (sec) {
@@ -1617,97 +1618,10 @@
 
   // ───────── 스크리너 (나스닥 100 + 관심 종목, AI 아님) ─────────
   var SCR = null, scrErr = null, scrLoading = false;
-  var SF = [
-    ['market_cap', '시가총액(달러)', 'cap'], ['pe', 'PER', 'x'], ['fpe', '선행 PER', 'x'], ['ps', 'PSR', 'x'], ['peg', 'PEG', 'x'], ['ev_ebitda', 'EV/EBITDA', 'x'],
-    ['rev_growth', '매출 성장률', '%'], ['eps_growth', '이익 성장률', '%'], ['gross_margin', '매출총이익률', '%'], ['op_margin', '영업이익률', '%'],
-    ['net_margin', '순이익률', '%'], ['roe', 'ROE', '%'], ['fcf_yield', 'FCF 수익률', '%'], ['debt_equity', '부채비율(D/E)', '%'], ['div_yield', '배당수익률', '%'],
-    ['beta', '베타', 'x'], ['short_float', '공매도 비율', '%'], ['target_upside', '목표주가 여력', '%'], ['rec', '애널리스트 의견', 'n'],
-    ['r1m', '1개월 수익률', '%'], ['r3m', '3개월 수익률', '%'], ['r1y', '1년 수익률', '%'], ['from_high', '52주 고점 대비', '%'], ['vs_ma200', '200일선 대비', '%']
-  ];
-  var SFH = { market_cap: '단위: 10억 달러(B). 예: 100 = 1,000억 달러', rev_growth: '최근 분기 매출의 전년 같은 분기 대비 (Yahoo)', eps_growth: '최근 분기 이익의 전년 같은 분기 대비 (Yahoo)',
-    debt_equity: '총부채 ÷ 자기자본 × 100 (Yahoo)', rec: '1 강력 매수 ~ 5 매도 (Yahoo 평균)', fcf_yield: 'Yahoo 최근 12개월 FCF ÷ 시가총액', target_upside: '애널리스트 평균 목표주가 ÷ 현재가 − 1',
-    r1y: '252거래일 전 종가 대비. 253개 종가가 없으면 제외', from_high: '최근 최대 252거래일 최고 종가 대비', vs_ma200: '200일 이동평균 대비' };
-  var SP = [
-    { name: '성장 + 적정 가격', f: [['rev_growth', '>=', 20], ['fpe', '<=', 35]] },
-    { name: '고퀄리티', f: [['roe', '>=', 20], ['op_margin', '>=', 25], ['debt_equity', '<=', 100]] },
-    { name: '현금 창출', f: [['fcf_yield', '>=', 4]] },
-    { name: '낙폭 과대', f: [['from_high', '<=', -30]] },
-    { name: '추세 강함', f: [['vs_ma200', '>=', 0], ['r3m', '>=', 10]] }
-  ];
-  // 같은 종목이 여러 기간의 검토 조건을 충족할 수 있다.
-  var horizons = [
-    ['전체', '', []],
-    ['단기', '3~6개월', [['r3m', 0], ['vs_ma200', 0]]],
-    ['중기', '6개월~1년', [['rev_growth', 10], ['op_margin', 0]]],
-    ['장기', '1~3년', [['rev_growth', 10], ['fcf_yield', 0]]],
-    ['초장기', '3~5년 이상', [['roe', 15], ['op_margin', 15], ['fcf_yield', 0]]]
-  ];
-  var riskNames = ['전체', '저위험', '중위험', '고위험', '초고위험', '자료 부족'];
-  function screenRisk(r) {
-    if (![r.op_margin, r.fcf_yield, r.beta].every(Number.isFinite)) return 5;
-    var flags = Number(r.op_margin < 0) + Number(r.fcf_yield < 0) + Number(Math.abs(r.beta) >= 1.5);
-    return flags ? flags + 1 : Math.abs(r.beta) <= 1 && r.op_margin > 0 && r.fcf_yield > 0 ? 1 : 2;
-  }
-  function fitsPeriod(r, h) {
-    return horizons[h][2].every(function (test) {
-      var v = r[test[0]];
-      return Number.isFinite(v) && (test[1] === 0 ? v > 0 : v >= test[1]);
-    });
-  }
-  function periodRule(h) {
-    return horizons[h][2].map(function (test) {
-      return sfMeta(test[0])[1] + ' ' + test[1] + '%' + (test[1] ? ' 이상' : ' 초과');
-    }).join(' · ');
-  }
-  function discovery(rows) {
-    function group(field, labels, counts) {
-      return '<div class="discover ' + field + '">' + labels.map(function (label, i) {
-        return '<button type="button" data-discover="' + field + '" data-choice="' + i +
-          '" aria-pressed="' + (scrP[field] === i) + '">' + label + ' <b>' + counts[i] + '</b>' +
-          (field === 'period' ? '<small>' + (horizons[i][1] || '모든 기간') + '</small>' : '') + '</button>';
-      }).join('') + '</div>';
-    }
-    var p = scrP.period, risk = scrP.risk;
-    var pc = horizons.map(function (_, i) {
-      return rows.filter(function (r) { return (!risk || screenRisk(r) === risk) && fitsPeriod(r, i); }).length;
-    });
-    var rc = riskNames.map(function (_, i) {
-      return rows.filter(function (r) { return (!i || screenRisk(r) === i) && fitsPeriod(r, p); }).length;
-    });
-    return '<h3 class="sub">투자 기간</h3>' + group('period', horizons.map(function (h) { return h[0]; }), pc) +
-      '<p class="hint">' + (p ? periodRule(p) + ' 조건을 모두 충족한 후보입니다.' : '한 종목이 여러 기간에 해당할 수 있습니다. 전체에는 어느 기간에도 해당하지 않는 종목도 포함됩니다.') + '</p>' +
-      '<h3 class="sub">위험 등급</h3>' + group('risk', riskNames, rc) +
-      '<details class="discover-help"><summary>기간과 위험 등급은 어떻게 정하나요?</summary>' +
-      horizons.slice(1).map(function (h, i) { return '<p><b>' + h[0] + '</b>　' + periodRule(i + 1) + '</p>'; }).join('') +
-      '<p>기간은 현재 지표로 검토할 후보를 찾기 위한 예시입니다. 기간별 수익률이나 적정 보유 기간을 예측하지 않습니다. 필요한 지표가 없으면 해당 기간에서 제외합니다.</p>' +
-      '<p>영업이익률 음수, FCF 수익률 음수, 베타 절댓값 1.5 이상을 각각 한 건으로 셉니다. 3건은 초고위험, 2건은 고위험입니다. 두 수익성 지표가 모두 양수이고 베타 절댓값이 1 이하면 저위험, 그 외는 중위험입니다. 하나라도 누락되면 자료 부족입니다.</p>' +
-      '<p>대시보드에서 정한 비교 기준입니다. 부채 만기, 주가 수준, 임상 실패 등은 반영하지 않아 저위험도 큰 손실이 날 수 있습니다.</p></details>';
-  }
-  var scrP = { period: 0, risk: 0, f: [], sort: 'market_cap', desc: true, only: 'all' };
-  try {
-    const pref = JSON.parse(store.get('scrPrefs', '{}'));
-    if (Number.isInteger(pref.period) && horizons[pref.period]) scrP.period = pref.period;
-    if (Number.isInteger(pref.risk) && riskNames[pref.risk]) scrP.risk = pref.risk;
-    if (sfMeta(pref.sort)) scrP.sort = pref.sort;
-    if (typeof pref.desc === 'boolean') scrP.desc = pref.desc;
-    if (['watch','ndx','all'].includes(pref.only)) scrP.only = pref.only;
-    if (Array.isArray(pref.f)) scrP.f = pref.f.filter(x => Array.isArray(x) && sfMeta(x[0]) &&
-      ['>=','<='].includes(x[1]) && Number.isFinite(x[2]));
-  } catch (e) {}
-  function scrSave() { store.set('scrPrefs', JSON.stringify(scrP)); }
-  function sfMeta(k) { return SF.filter(function (x) { return x[0] === k; })[0]; }
-  var SF_RATIO = ['pe', 'fpe', 'ps', 'peg', 'ev_ebitda'];   // 배수는 분모가 적자면 뜻이 없어 값 없음으로 본다
-  function sfVal(r, k) { var v = r[k]; return v == null || (SF_RATIO.indexOf(k) >= 0 && v <= 0) ? null : k === 'market_cap' ? v / 1e9 : v; }
-  function sfFmt(r, k) {
-    var v = r[k], m = sfMeta(k);
-    if (v == null) return '<span class="flat">–</span>';
-    if (SF_RATIO.indexOf(k) >= 0 && v <= 0) return '<span class="flat" title="이익이 0 이하라 배수가 뜻이 없습니다">적자</span>';
-    if (m[2] === 'cap') return money(v, 'USD', true);
-    if (m[2] === '%') return ['r1m', 'r3m', 'r1y', 'from_high', 'vs_ma200', 'target_upside', 'rev_growth', 'eps_growth'].indexOf(k) >= 0 ? '<span class="' + dir(v) + '">' + signed(v, 1, '%') + '</span>' : fmt(v, 1) + '%';
-    return fmt(v, k === 'peg' || k === 'beta' ? 2 : 1) + (m[2] === 'x' ? '배' : '');
-  }
+  const screener=Screener({store,icon,esc,money,dir,signed,fmt,md,csvBtn});
+  const {horizons,riskNames,fitsPeriod,screenRisk,periodRule,sfVal}=screener;
   SECTIONS.screener = function () {
-    return '<div id="scr">' + (SCR ? scrBody() : '<section class="card"><p class="empty">' + (scrErr ? '스크리너 표를 불러오지 못했습니다 (' + esc(scrErr) + '). <button type="button" class="btn small" data-retry-scr>다시 받기</button>' : '불러오는 중입니다…') + '</p></section>') + '</div>';
+    return '<div id="scr">' + (SCR ? '' : '<section class="card"><p class="empty">' + (scrErr ? '스크리너 표를 불러오지 못했습니다 (' + esc(scrErr) + '). <button type="button" class="btn small" data-retry-scr>다시 받기</button>' : '불러오는 중입니다…') + '</p></section>') + '</div>';
   };
   // ───────── S&P 500 지도 (산업 탭, AI 아님): 업종 → 세부 업종 → 종목, 넓이 = 시가총액, 색 = 등락률 ─────────
   var SMAP = null, smapErr = null, smapLoading = false;
@@ -1753,10 +1667,16 @@
     var narrow = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
     var box = $('smap'), cs = box && getComputedStyle(box);
     var avail = box ? box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : 1180;   // 칸 너비에 맞춘다
-    var W = narrow ? 900 : Math.max(700, Math.floor(avail)), H = narrow ? 620 : Math.round(Math.max(520, Math.min(700, W * 0.55))), HEAD = 18;
-    var sectors = {};
-    SMAP.rows.forEach(function (r) {
-      var s = sectors[r[ix.s]] = sectors[r[ix.s]] || { name: r[ix.s], v: 0, ind: {} };
+    const zoom=narrow && !!state.mapZoom;
+    const W=zoom?900:Math.floor(avail);
+    const H=zoom?620:narrow?Math.round(Math.min(570,Math.max(426,W*1.24))):Math.round(Math.max(520,Math.min(700,W*.55))), HEAD=18;
+    const names=[...new Set(SMAP.rows.map(r=>r[ix.s]))].sort((a,b)=>
+      String(SECTOR_KO[a] || a).localeCompare(SECTOR_KO[b] || b,'ko'));
+    const sector=names.includes(state.mapSector)?state.mapSector:'';
+    const rows=sector?SMAP.rows.filter(r=>r[ix.s]===sector):SMAP.rows;
+    var sectors = Object.create(null);
+    rows.forEach(function (r) {
+      var s = sectors[r[ix.s]] = sectors[r[ix.s]] || { name: r[ix.s], v: 0, ind: Object.create(null) };
       var g = s.ind[r[ix.i]] = s.ind[r[ix.i]] || { name: r[ix.i], v: 0, st: [] };
       s.v += r[ix.cap]; g.v += r[ix.cap]; g.st.push({ v: r[ix.cap], r: r });
     });
@@ -1773,7 +1693,7 @@
         squarify(g.st.sort(byV), ib.x, ib.y + ihead, ib.w, ib.h - ihead).forEach(function (tb) {
           var r = tb.it.r, v = r[ix[key]], t = r[ix.t];
           var fs = Math.max(9, Math.min(34, Math.min(tb.w / (t.length * 0.66 + 0.6), tb.h / 2.3)));
-          var lab = tb.w > 22 && tb.h > 14 ? '<b style="font-size:' + fs.toFixed(0) + 'px">' + esc(t) + '</b>' + (tb.h > fs * 2.1 && tb.w > 30 ? ' <small style="font-size:' + Math.max(9, fs * 0.55).toFixed(0) + 'px">' + (v == null ? '–' : signed(v, 1, '%')) + '</small>' : '') : '';
+          var lab = tb.w > Math.max(21,t.length*6.5+4) && tb.h > 14 ? '<b style="font-size:' + fs.toFixed(0) + 'px">' + esc(t) + '</b>' + (tb.h > Math.max(25,fs * 2.1) && tb.w > 37 ? ' <small style="font-size:' + Math.max(9, fs * 0.55).toFixed(0) + 'px">' + (v == null ? '–' : signed(v, 1, '%')) + '</small>' : '') : '';
           const label = [t, v == null ? '–' : signed(v, 1, '%'), r[ix.n],
             DATA.stocks[t] ? '관심 종목' : 'Yahoo Finance 새 창'].join(' ');
           html += '<a class="sm-t' + (DATA.stocks[t] ? ' watch' : '') + '" data-sm="' + esc(t) + '" tabindex="-1" aria-label="' + esc(label) + '" href="' + (DATA.stocks[t] ? '#stocks/' + encodeURIComponent(t) : 'https://finance.yahoo.com/quote/' + encodeURIComponent(t)) + '"' + (DATA.stocks[t] ? '' : ' target="_blank" rel="noopener"') +
@@ -1783,22 +1703,21 @@
     });
     var PERIODS = [['d1', '1일'], ['w1', '1주'], ['m1', '1개월'], ['ytd', '연초 이후']];
     // One native keyboard picker, instead of up to 500 links in the tab order.
-    const options = SMAP.rows.slice().sort((a,b) => a[ix.t].localeCompare(b[ix.t])).map(row => {
+    const options = rows.slice().sort((a,b) => a[ix.t].localeCompare(b[ix.t])).map(row => {
       const t = row[ix.t], label = [t, row[ix.n], signed(row[ix[key]],1,'%')].join(' · ');
       return '<option value="'+esc(t)+'"'+(t === state.mapSymbol ? ' selected' : '')+'>'+esc(label)+'</option>';
     }).join('');
-    var buttons = PERIODS.map(function (p) { return '<button type="button" class="btn small" data-map-p="' + p[0] + '" aria-pressed="' + (p[0] === key) + '">' + p[1] + '</button>'; }).join('');
     var c = SMAP_CAP[key], steps = [-c, -c * 2 / 3, -c / 3, 0, c / 3, c * 2 / 3, c];
     var legend = '<div class="sm-legend">' + steps.map(function (v) { return '<span style="background:' + smapColor(v, key) + '">' + (v > 0 ? '+' : '') + fmt(v, 0) + '%</span>'; }).join('') + '</div>';
-    var up = SMAP.rows.filter(function (r) { return r[ix[key]] > 0; }).length, dn = SMAP.rows.filter(function (r) { return r[ix[key]] < 0; }).length;
-    return '<div class="card-head"><h2>S&amp;P 500 지도' + (SMAP.stale ? ' · 이전 값' : '') + '</h2><div class="seg wrap">' + buttons + '</div></div>' +
-      '<p class="lead">' + PERIODS.filter(function (p) { return p[0] === key; })[0][1] + ' 기준 오른 종목 <b class="' + dir(1) + '">' + up + '개</b> · 내린 종목 <b class="' + dir(-1) + '">' + dn + '개</b></p>' +
+    const top=Markets.mapHeader({rows,ix,sector,sectorNames:SECTOR_KO,sectors:names,key,periods:PERIODS,
+      asof:SMAP.asof,stale:SMAP.stale,narrow,zoom,esc,md});
+    return '<div class="sm-tools">'+top+
       '<div class="sm-find"><label>종목<select id="map-symbol">'+options+'</select></label>' +
-      '<button type="button" class="btn small" data-map-find>지도에서 찾기</button></div>' +
+      '<button type="button" class="btn small" data-map-find>지도에서 찾기</button></div></div>' +
       '<div class="scroll-x" tabindex="0" role="group" aria-label="S&amp;P 500 종목 지도"><div class="sm-map" style="width:' + W + 'px;height:' + H + 'px">' + html + '</div></div><div class="sm-tip" hidden></div>' + legend +
       '<p class="src">칸 넓이는 시가총액, 색은 등락률입니다(±' + c + '% 이상이면 가장 진함, 대시보드가 정한 값). 업종 → 세부 업종(GICS) → 종목 순으로 묶었습니다. 테두리 굵은 칸은 관심 종목이고 누르면 종목 화면, 나머지는 Yahoo가 열립니다. ' +
       '시가총액은 발행 주식 수(Yahoo 시가총액 또는 SEC 공시, 7일에 한 번 갱신) × 최근 종가이고, 주식 종류가 여러 개인 회사는 하나만 넣었습니다. 종목·업종: ' + esc((SMAP.universe || {}).source || '') + ' · 가격: Yahoo Finance · ' + md(SMAP.asof) + ' 종가 기준' +
-      (narrow ? '. 휴대폰에서는 옆으로 밀어서 봅니다.' : '') + '</p>';
+      (zoom ? '. 옆으로 밀어서 봅니다.' : '') + '</p>';
   }
   // 탭을 옮기는 동안 끝난 요청도 같은 갱신 시점의 자료일 때만 보관한다.
   async function loadRows(name, accept, fail, done) {
@@ -1842,11 +1761,30 @@
       cell?.focus({preventScroll:true});
       return;
     }
-    const b = ev.target.closest('[data-map-p]');
+    const b=ev.target.closest('[data-map-p],#map-zoom');
     if (!b) return;
-    state.mapP = b.dataset.mapP;
-    $('smap').innerHTML = smapBody();
-    $('smap').querySelector('[data-map-p][aria-pressed="true"]').focus({preventScroll:true});
+    if (b.id==='map-zoom') state.mapZoom=!state.mapZoom;
+    else state.mapP=b.dataset.mapP;
+    redrawMap(b.id?'#map-zoom':'[data-map-p][aria-pressed="true"]');
+  });
+  function redrawMap(target) {
+    const box=$('smap');
+    if (!box || !SMAP) return;
+    const left=box.querySelector('.scroll-x')?.scrollLeft || 0;
+    box.innerHTML=smapBody();
+    if (target) box.querySelector(target)?.focus({preventScroll:true});
+    if (left && target!=='#map-sector') box.querySelector('.scroll-x').scrollLeft=left;
+  }
+  let mapFrame;
+  window.addEventListener('resize',()=>{
+    if (!$('smap') || !SMAP) return;
+    cancelAnimationFrame(mapFrame);
+    mapFrame=requestAnimationFrame(()=>{
+      const el=document.activeElement;
+      const target=el.id?'#'+CSS.escape(el.id):el.hasAttribute('data-map-p')?'[data-map-p][aria-pressed="true"]':
+        el.hasAttribute('data-sm')?'[data-sm="'+CSS.escape(el.dataset.sm)+'"]':el.hasAttribute('data-map-find')?'[data-map-find]':null;
+      redrawMap(target);
+    });
   });
   function mapTip(a, pointer) {
     const tip = $('smap')?.querySelector('.sm-tip');
@@ -4025,6 +3963,7 @@
     if (b.hasAttribute('data-flow')) document.querySelector('[data-flow="' + explore.lane + '"]').focus({preventScroll:true});
   });
   function loadScr() {
+    if (SCR && $('scr')) screener.mount($('scr'),SCR);
     if ((!$('scr') && !$('od-root')) || SCR || scrLoading) return;
     scrLoading = true;
     scanUpdate();
@@ -4035,7 +3974,7 @@
       reviewList.refreshPrice();
       refreshOpportunities();
       scanUpdate();
-      if ($('scr')) $('scr').innerHTML = scrBody();
+      if ($('scr')) screener.mount($('scr'),SCR);
     }, error => {
       SCR = null; scrErr = error.message;
       reviewList.refreshPrice();
@@ -4044,92 +3983,10 @@
       if ($('scr')) $('scr').outerHTML = SECTIONS.screener();
     }, () => { scrLoading = false; });
   }
-  function scrBody() {
-    var rows = SCR.rows || [], f = scrP.f.filter(function (x) { return sfMeta(x[0]); });
-    var pool = rows.filter(function (r) { return scrP.only === 'all' || (scrP.only === 'watch' ? r.watch : r.ndx); });
-    var missing = 0;
-    var hit = pool.filter(function (r) {
-      return f.every(function (x) {
-        var v = sfVal(r, x[0]);
-        if (v == null) { r._miss = true; return false; }
-        return x[1] === '>=' ? v >= x[2] : v <= x[2];
-      });
-    });
-    pool.forEach(function (r) {
-      var ok = f.every(function (x) { var v = sfVal(r, x[0]); return v == null || (x[1] === '>=' ? v >= x[2] : v <= x[2]); });
-      if (ok && f.some(function (x) { return sfVal(r, x[0]) == null; })) missing++;
-    });
-    var controls = discovery(hit);
-    var period = scrP.period, risk = scrP.risk;
-    hit = hit.filter(function (r) { return fitsPeriod(r, period) && (!risk || screenRisk(r) === risk); });
-    var key = scrP.sort, desc = scrP.desc;
-    hit.sort(function (a, b) {
-      var x = sfVal(a, key), y = sfVal(b, key);
-      if (x == null) return 1; if (y == null) return -1;
-      return desc ? y - x : x - y;
-    });
-    var cols = horizons[period][2].map(function (test) { return test[0]; });
-    ['op_margin', 'fcf_yield', 'beta', 'market_cap'].forEach(function (k) { if (!cols.includes(k)) cols.push(k); });
-    f.forEach(function (x) { if (cols.indexOf(x[0]) < 0) cols.push(x[0]); });
-    ['pe', 'fpe', 'rev_growth', 'op_margin', 'r1m', 'from_high'].forEach(function (k) { if (cols.length < 9 && cols.indexOf(k) < 0) cols.push(k); });
-    if (cols.indexOf(key) < 0) cols.push(key);
-    var opt = function (sel) { return SF.map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === sel ? ' selected' : '') + '>' + esc(m[1]) + '</option>'; }).join(''); };
-    var frows = scrP.f.map(function (x, i) {
-      var m = sfMeta(x[0]) || SF[0];
-      return '<div class="sf"><select data-sf="k" data-i="' + i + '">' + opt(x[0]) + '</select>' +
-        '<select data-sf="op" data-i="' + i + '"><option value=">="' + (x[1] === '>=' ? ' selected' : '') + '>이상</option><option value="<="' + (x[1] === '<=' ? ' selected' : '') + '>이하</option></select>' +
-        '<input type="number" inputmode="decimal" step="any" data-sf="v" data-i="' + i + '" value="' + esc(x[2]) + '"><span class="u">' + (m[2] === 'cap' ? 'B$' : m[2] === '%' ? '%' : m[2] === 'x' ? '배' : '') + '</span>' +
-        '<button type="button" class="btn small" data-sf-del="' + i + '" aria-label="조건 지우기">✕</button>' + (SFH[x[0]] ? '<small>' + esc(SFH[x[0]]) + '</small>' : '') + '</div>';
-    }).join('');
-    var presets = '<div class="seg wrap">' + SP.map(function (p, i) { return '<button type="button" class="btn small" data-sp="' + i + '">' + esc(p.name) + '</button>'; }).join('') + '</div>';
-    var only = '<div class="seg">' + [['all', '전체'], ['ndx', '나스닥 100'], ['watch', '관심 종목']].map(function (o) {
-      return '<button type="button" class="btn small" data-sonly="' + o[0] + '" aria-pressed="' + (scrP.only === o[0]) + '">' + o[1] + '</button>';
-    }).join('') + '</div>';
-    var head = '<div class="ctr scr th" style="--cols:' + cols.length + '"><span>종목 · 위험 등급</span>' + cols.map(function (k) {
-      return '<button type="button" class="sortbtn" data-ssort="' + k + '">' + esc(sfMeta(k)[1]) + (k === key ? (desc ? ' ▼' : ' ▲') : '') + '</button>';
-    }).join('') + '</div>';
-    var body = hit.map(function (r) {
-      var link = r.watch ? '<a href="#stocks/' + encodeURIComponent(r.ticker) + '">' : '<a href="https://finance.yahoo.com/quote/' + encodeURIComponent(r.ticker) + '" target="_blank" rel="noopener">';
-      return '<div class="ctr scr" style="--cols:' + cols.length + '"><span>' + link + '<b>' + esc(r.ticker) + '</b></a>' + (r.watch ? ' ★' : '') + (r.stale ? ' <small>이전 값</small>' : '') +
-        '<small>' + esc(r.name || '') + '</small><small class="risk-label">' + riskNames[screenRisk(r)] + '</small></span>' + cols.map(function (k) { return '<span>' + sfFmt(r, k) + '</span>'; }).join('') + '</div>';
-    }).join('');
-    var u = SCR.universe || {};
-    var scrCsv = csvBtn('scr', ['티커', '이름', '섹터', '업종', '관심 종목', '나스닥 100', '주가', '기준일', '해당 기간', '위험 등급'].concat(SF.map(function (m) { return m[1] + (m[2] === '%' ? ' (%)' : m[2] === 'x' ? ' (배)' : ''); })),
-      hit.map(function (r) { return [r.ticker, r.name, r.sector, r.industry, r.watch ? 'O' : '', r.ndx ? 'O' : '', r.price, r.asof, horizons.slice(1).map(function (h, i) { return fitsPeriod(r, i + 1) ? h[0] : ''; }).filter(Boolean).join(' / '), riskNames[screenRisk(r)]].concat(SF.map(function (m) { return r[m[0]]; })); }), 'screener_results');
-    return '<section class="card" aria-label="조건 스크리너"><div class="card-head"><h2>조건 스크리너</h2>' + only + '</div>' +
-      controls + '<div class="card-head"><p class="hint">숫자는 다른 조건을 적용한 종목 수입니다. 선택은 이 브라우저에 저장됩니다.</p><button type="button" class="btn small" data-clear-screen>전체 초기화</button></div>' +
-      '<h3 class="sub">예시 조건</h3>' + presets + (f.length ? '<h3 class="sub">추가 조건 ' + f.length + '개</h3>' + frows : ' ') +
-      '<button type="button" class="btn small" data-sf-add>+ 조건 추가</button></section>' +
-      '<section class="card" aria-label="스크리너 결과"><div class="card-head"><h2>결과 ' + hit.length + '개 <small>/ ' + pool.length + '개 중</small></h2>' + (hit.length ? scrCsv : '') + '</div>' +
-      (missing ? '<p class="hint">기간·위험 등급 적용 전, 추가 조건의 지표가 없거나 배수를 계산할 수 없는 종목 ' + missing + '개는 결과에서 뺐습니다.</p>' : '') +
-      (hit.length ? '<div class="scroll-x"><div class="ctable wide">' + head + body + '</div></div>' : '<p class="empty">조건에 맞는 종목이 없습니다.</p>') +
-      '<p class="src">대상: 나스닥 100(' + esc(u.source || '') + (u.asof ? ', ' + esc(u.asof) + ' 기준' : '') + ') + 관심 종목(미국). ★ = 관심 종목(누르면 종목 화면), 나머지는 Yahoo 페이지로 열립니다. ' +
-      '숫자는 Yahoo Finance 종목 요약 값(Yahoo 정의)이고, 1개월·3개월·1년은 21·63·252거래일 전 종가 대비입니다. 52주 고점은 최근 최대 252거래일의 최고 종가입니다. 하루 한 번 받습니다(' + md(SCR.fetched) + ' 수집' + (SCR.failed ? ', 실패 ' + SCR.failed + '개는 이전 값' : '') + '). ' +
-      '예시 조건의 숫자는 대시보드가 정한 값입니다. 투자 권유가 아닙니다.</p></section>';
-  }
-  function scrRedraw() { scrSave(); if ($('scr') && SCR) $('scr').innerHTML = scrBody(); }
-  document.addEventListener('change', function (ev) {
-    var el = ev.target, k = el.dataset && el.dataset.sf;
-    if (!k) return;
-    var i = Number(el.dataset.i), row = scrP.f[i];
-    if (k === 'k') { row[0] = el.value; } else if (k === 'op') row[1] = el.value; else { var v = Number(el.value); if (el.value === '' || !Number.isFinite(v)) { el.value = row[2]; return; } row[2] = v; }
-    scrRedraw();
-  });
-  document.addEventListener('click', function (ev) {
-    var b = ev.target.closest && ev.target.closest('[data-discover],[data-clear-screen],[data-sp],[data-sf-del],[data-sf-add],[data-sonly],[data-ssort]');
-    if (!b || !SCR) return;
-    if (b.dataset.discover) scrP[b.dataset.discover] = Number(b.dataset.choice);
-    else if (b.hasAttribute('data-clear-screen')) Object.assign(scrP, {period: 0, risk: 0, only: 'all', f: [], sort: 'market_cap', desc: true});
-    else if (b.dataset.sp != null) scrP.f = SP[Number(b.dataset.sp)].f.map(function (x) { return x.slice(); });
-    else if (b.dataset.sfDel != null) scrP.f.splice(Number(b.dataset.sfDel), 1);
-    else if (b.dataset.sfAdd != null) scrP.f.push(['pe', '<=', 30]);
-    else if (b.dataset.sonly) scrP.only = b.dataset.sonly;
-    else if (b.dataset.ssort) { if (scrP.sort === b.dataset.ssort) scrP.desc = !scrP.desc; else { scrP.sort = b.dataset.ssort; scrP.desc = true; } }
-    scrRedraw();
-  });
-
   // ───────── 캘린더 탭 ─────────
   var KINDS = ['실적', '경제지표', 'FOMC', '만기', '내 이벤트', '발사', ...Milestones.kinds];
+  const calendarBoard=Agenda({esc,md,weekday,pad,kinds:KINDS,icon});
+  let openCatalysts=false;
   SECTIONS.milestones = () => Milestones.panel(kstToday(),esc);
   document.addEventListener('click',event=>{
     const button=event.target.closest('[data-milestone]');
@@ -4178,7 +4035,7 @@
       }).join('') : '<p class="empty">관심 종목 실적 발표가 없습니다.</p>';
       return '<h3 class="sub">' + w.label + ' <small>' + md(w.from) + '~' + md(w.to) + '</small></h3>' + rows;
     }).join('');
-    return '<section class="card" aria-label="실적 발표 2주"><h2>실적 발표 · 2주</h2>' + body +
+    return '<section id="cal-earn" class="card" aria-label="실적 발표 2주"><h2>실적 발표 · 2주</h2>' + body +
       '<p class="src">날짜는 한국 시간이고, "미국"·"한국" 뒤에 붙은 시각은 그 나라 현지 시각입니다. 장 전·장 마감 후 구분은 Yahoo 시각 기준이라 회사 공지와 다를 수 있습니다. 종목을 누르면 지난 12번의 실적과 발표 후 주가 반응을 봅니다. 출처: Yahoo Finance</p></section>';
   }
   // 실적은 한국 날짜, 거시 일정은 원자료의 현지 날짜를 유지한다.
@@ -4284,7 +4141,7 @@
     return '<div class="card-head"><h2>촉매 추적 <small>'+rows.length+'건</small></h2><a href="#opportunities">기회 발굴 →</a></div>'+
       '<div class="seg wrap">'+tabs.map(function (a) {return '<button type="button" class="btn small" data-ct-mode="'+a[0]+'" aria-pressed="'+(f.mode===a[0])+'">'+a[1]+'</button>';}).join('')+'</div>'+
       '<div class="ct-options">'+filters+'</div><p class="hint">'+note[f.mode]+'</p>'+
-      (rows.length?'<div class="ct-stream" tabindex="0" aria-label="촉매 목록">'+rows.map(catalystRow).join('')+'</div>':
+      (rows.length?'<div class="ct-stream" tabindex="0" role="region" aria-label="촉매 목록">'+rows.map(catalystRow).join('')+'</div>':
         '<p class="empty">'+empty+' <button type="button" class="btn small" data-ct-reset>전체 보기</button></p>');
   }
   function refreshCatalysts(selector) {
@@ -4301,6 +4158,7 @@
       catalysts={ticker:b.dataset.ctOpen,mode:'upcoming',days:b.dataset.ctOpen?0:30};
       var next=catalystData(kstToday(),catalysts)[0];
       state.month=next?next.date.slice(0,7):null;
+      openCatalysts=true;
       location.hash='calendar';
       return;
     }
@@ -4350,35 +4208,15 @@
   });
   SECTIONS.calendar = function () {
     var today = kstToday();
-    var ym = state.month || today.slice(0, 7), y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
+    const ym=state.month || today.slice(0,7), m=Number(ym.slice(5));
     var inMonth = calendarMonth(ym);
     visibleEvents=inMonth;
     const include=inMonth.some(e=>e.personal) ? '<label class="milestone-export"><input type="checkbox" id="include-local">직접 등록한 일정도 파일에 포함합니다. 이름·종류·날짜·상태와 출처 도메인이 저장됩니다.</label>' : '';
     const download = inMonth.length ? '<button type="button" class="btn small" data-ical="'+esc(ym)+'"'+(inMonth.every(e=>e.personal)?' disabled':'')+'>선택한 일정 받기 (.ics)</button>' : '';
-    var byDay = {};
-    inMonth.forEach(function (e) { (byDay[e.date] = byDay[e.date] || []).push(e); });
-    function shift(step) { var d = new Date(y, m - 1 + step, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
-    var nav = '<div class="seg"><button type="button" class="btn" data-month="' + shift(-1) + '" aria-label="이전 달">←</button>' +
-      '<button type="button" class="btn" data-month="' + today.slice(0, 7) + '">이번 달</button>' +
-      '<button type="button" class="btn" data-month="' + shift(1) + '" aria-label="다음 달">→</button></div>';
-    var filters = '<div class="seg wrap">' + KINDS.map(function (k) {
-      return '<button type="button" class="btn small" data-kind="' + k + '" aria-pressed="' + !state.kinds[k] + '">' + k + '</button>';
-    }).join('') + '</div>';
-    var first = new Date(y, m - 1, 1).getDay(), days = new Date(y, m, 0).getDate(), cells = '';
-    for (var i = 0; i < first; i++) cells += '<div class="day off"></div>';
-    for (var d = 1; d <= days; d++) {
-      var iso = ym + '-' + pad(d), list = byDay[iso] || [];
-      cells += '<div class="day' + (iso === today ? ' today' : '') + (iso < today ? ' past' : '') + '"><span class="n">' + d + '</span>' +
-        list.map(function (e) { return '<span class="chip k' + KINDS.indexOf(e.kind) + '" title="' + esc(e.title) + '">' + esc(e.title.replace(' 발표', '')) + '</span>'; }).join('') + '</div>';
-    }
-    var grid = '<div class="cal" aria-hidden="true"><div class="dow">' + '일월화수목금토'.split('').map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div><div class="days">' + cells + '</div></div>';
-    var list = inMonth.length ? inMonth.map(function (e) {
-      return '<div class="event' + (e.date < today ? ' past' : '') + '"><div class="date' + (e.date === today ? ' today' : '') + '"><b>' + md(e.date) + '</b><span>' + weekday(e.date) + '</span></div>' +
-        '<div class="what"><b>' + esc(e.title) + (e.timing ? ' <small>' + esc(e.timing) + '</small>' : '') + '</b><span>' + esc(e.kind) + (e.local ? ' · ' + esc(e.local) : '') + ' · ' + esc(e.source || '') + (e.stale?' · 이전 자료':'') + '</span></div>'+
-        (e.personal?'<button type="button" class="btn small" data-milestone="'+esc(e.id)+'">수정</button>':'')+'</div>';
-    }).join('') : '<p class="empty">이 달에 잡힌 일정이 없습니다. 실적일과 경제지표 발표일은 다음 한 건씩만 미리 알 수 있어, 먼 달은 FOMC와 만기일만 보입니다.</p>';
-    return '<section class="card" id="catalysts">'+catalystPanel()+'</section>' + earnWeeks(today) + '<section class="card" aria-label="캘린더"><div class="card-head"><h2>' + y + '년 ' + m + '월</h2>' + nav + '</div>' + filters + grid + '</section>' +
-      SECTIONS.milestones()+'<section class="card" aria-label="' + m + '월 일정 목록"><div class="card-head"><h2>' + m + '월 일정 ' + inMonth.length + '건</h2>' + download + '</div>' + include +
+    const list=inMonth.length ? inMonth.map(e=>calendarBoard.event(e,today)).join('') : '<p class="empty">이 달에 잡힌 일정이 없습니다. 실적일과 경제지표 발표일은 다음 한 건씩만 미리 알 수 있어, 먼 달은 FOMC와 만기일만 보입니다.</p>';
+    return '<div id="calendar-board">'+calendarBoard.layout(inMonth,today,ym,state.kinds)+'</div>'+
+      '<section class="card" id="catalysts">'+catalystPanel()+'</section>'+earnWeeks(today)+
+      SECTIONS.milestones()+'<section id="month-list" class="card" aria-label="' + m + '월 일정 목록"><div class="card-head"><h2>' + m + '월 일정 ' + inMonth.length + '건</h2>' + download + '</div>' + include +
       (download ? '<p class="src">이번 달 필터에 남은 일정을 종일 일정으로 저장합니다. 변경 사항은 자동으로 반영되지 않습니다.</p>' : '') + list +
       '<p class="src">실적 발표와 발사는 한국 시간, 미국 경제지표와 FOMC는 미국 날짜 기준입니다(FOMC 결과는 한국 시간으로 다음 날 새벽). 실적일과 발사 예정 시각은 바뀔 수 있습니다. ' +
       '직접 적는 일정은 config/manual.json 의 events 에 넣습니다. 출처: Yahoo Finance, FRED, 연준' + (DATA.fomc && DATA.fomc.fetched ? ' (FOMC ' + md(DATA.fomc.fetched) + ' 확인)' : '') + '</p></section>';
@@ -4708,6 +4546,7 @@
     }
     tab.sections.forEach(function (sec) {
       var out = SECTIONS[sec.type] ? SECTIONS[sec.type](sec) : '';
+      out=Markets.bind(tab.id,sec,out,esc);
       if (tab.id==='home' && out) out=out.replace('<section ', '<section data-part="'+esc(sec.type)+'" ');
       if (sec.column === 'main' || sec.column === 'side') {
         cols = cols || { main: '', side: '' };
@@ -4717,6 +4556,12 @@
     flush();
     const nav=document.activeElement?.closest('.od-scope,.od-views');
     $('view').innerHTML = html;
+    Markets.mount(tab,DATA.series,esc);
+    if (tab.id==='calendar') {
+      const today=kstToday();
+      calendarBoard.mount({openCatalysts,rows:visibleEvents,today,ym:state.month || today.slice(0,7)});
+    }
+    openCatalysts=false;
     if (tab.id==='home') DashboardUI.outline('시장 항목',[
       ['시장 국면','[data-part=regime]'],['지수','[data-part=cards]'],['오늘의 뉴스','[data-part=briefing]'],
       ['관심 뉴스','[data-part=newsfeed]'],['알림','[data-part=alerts]'],['일정','[data-part=events]'],['금리·환율','[data-part=rows]']
@@ -4865,13 +4710,30 @@
     if (ht || cp) {
       if (ht) state.heat = ht.dataset.heat;
       else state.chainP = cp.dataset.chainP;
-      renderView();
-      $('view').querySelector(ht ? '[data-heat][aria-pressed="true"]' : '[data-chain-p][aria-pressed="true"]')?.focus({preventScroll:true});
+      // The same period applies to all chains. Preserve the map and the active industry.
+      const current=(ht || cp).closest('[data-board]');
+      const type=ht?'heatmap':'chain';
+      const sectors=DATA.tabs.find(t=>t.id===state.tab)?.sections || [];
+      for (const sec of sectors.filter(s=>s.type===type)) {
+        const panel=$('view').querySelector('[data-board="'+CSS.escape(sec.group || type)+'"]');
+        if (panel) panel.innerHTML=SECTIONS[type](sec);
+      }
+      current?.querySelector(ht?'[data-heat][aria-pressed=true]':'[data-chain-p][aria-pressed=true]')?.focus({preventScroll:true});
       return;
     }
     var mo = e.target.closest('[data-month]'), ki = e.target.closest('[data-kind]');
-    if (mo) { state.month = mo.dataset.month; renderView(); return; }
-    if (ki) { state.kinds[ki.dataset.kind] = !state.kinds[ki.dataset.kind]; renderView(); return; }
+    const reset=e.target.closest('[data-cal-reset]');
+    if (mo || ki || reset) {
+      const show=!$('cal-kinds').hidden;
+      if (mo) state.month=mo.dataset.month;
+      else if (ki) state.kinds[ki.dataset.kind]=!state.kinds[ki.dataset.kind];
+      else state.kinds={};
+      renderView();
+      if (show) $('cal-filter').click();
+      const key=mo?`[data-step="${mo.dataset.step}"]`:ki?`[data-kind="${ki.dataset.kind}"]`:'[data-cal-reset]';
+      $('calendar-board').querySelector(key).focus({preventScroll:true});
+      return;
+    }
     var a = e.target.closest('[data-act]');
     if (!a) return;
     var act = a.dataset.act, t = a.dataset.t;
@@ -4890,6 +4752,11 @@
     if (ticker) window.open(issueUrl('추가', ticker, form.elements.namedItem('name').value.trim()), '_blank', 'noopener');
   });
   $('view').addEventListener('change', function (e) {
+    if (e.target.id==='map-sector') {
+      state.mapSector=e.target.value;
+      redrawMap('#map-sector');
+      return;
+    }
     if (e.target.id === 'map-symbol') { state.mapSymbol = e.target.value; return; }
     if (e.target.matches('[data-ntype]')) { state.newsType = e.target.value; filterNews('[data-ntype]'); return; }
     if (!e.target.matches('[data-compare]') || !DATA) return;
@@ -4898,10 +4765,10 @@
   });
 
   function viewingDetails() {
-    return state.edit || !!document.querySelector('#watch-form:not([hidden]), #journal details[open], .tv-on, dialog[open], .week-grid details[open], #review-desk[data-reading], #od-root details[open], .od-stock-link[aria-expanded=true]') ||
+    return state.edit || !!document.querySelector('#watch-form:not([hidden]), #journal details[open], #scr details[open], #include-local:checked, #cal-kinds:not([hidden]), [data-cal-day][aria-pressed=true], #catalysts details[open], [data-board] details[open], .tv-on, dialog[open], .week-grid details[open], #review-desk[data-reading], #od-root details[open], .od-stock-link[aria-expanded=true]') ||
       document.activeElement?.matches('input, textarea, select') ||
       [...document.querySelectorAll('input[type="file"]')].some(input => input.files?.length) ||
-      [...document.querySelectorAll('[data-add] input, #watch-query, #kr-date, #journal-query, #od-root input[type=search]')].some(input => input.value);
+      [...document.querySelectorAll('[data-add] input, #watch-query, #kr-date, #journal-query, #scr-query, #od-root input[type=search]')].some(input => input.value);
   }
   function applyDashboard(data) {
     const previous = DATA;

@@ -97,11 +97,11 @@ const DashboardUI = (() => {
       else el.textContent=value;
     };
     const box=document.getElementById('page-actions');
-    const focused=box.contains(document.activeElement);
+    const focused=box.contains(document.activeElement), focusId=focused && document.activeElement.id;
     set('page-title',title);
     set('page-meta',meta);
     set('page-actions',actions,true);
-    if (focused) box.querySelector('[aria-current]')?.focus({preventScroll:true});
+    if (focused) (document.getElementById(focusId) || box.querySelector('[aria-current]'))?.focus({preventScroll:true});
   }
 
   // In-page links must not change the hash route or re-create forms and charts.
@@ -123,7 +123,7 @@ const DashboardUI = (() => {
       const button=document.createElement('button');
       button.type='button';
       button.textContent=name;
-      button.onclick=()=>jump(section);
+      button.onclick=()=>{jump(section);menu.sync(section);};
       menu.appendChild(button);
       return {button,section};
     });
@@ -137,16 +137,27 @@ const DashboardUI = (() => {
       view.focus({preventScroll:true});
       window.scrollTo(0,0);
     };
+    // Give the return action its own column when both rows are full.
     menu.appendChild(back);
+    if (list.length===8) menu.classList.add('has-eight');
     view.prepend(menu);
     // Follow the section nearest the top, including after asynchronous layout changes.
-    let active=null;
-    menu.sync=()=>{
+    let active=null, selected=null, selectedY;
+    menu.sync=target=>{
+      // Columns can share a row. Short sections at the end may also share a scroll position.
+      if (target) {
+        selected=list.find(item=>item.section===target);
+        selectedY=window.scrollY;
+      } else if (selectedY!==window.scrollY) selected=null;
       const threshold=menu.offsetHeight+24;
       let nearest=list[0], start=-Infinity;
       for (const item of list) {
         const y=item.section.getBoundingClientRect().top;
         if (y<=threshold && y>start) { start=y; nearest=item; }
+      }
+      if (selected) nearest=selected;
+      else if (window.scrollY>0 && Math.ceil(window.scrollY+window.innerHeight)>=document.documentElement.scrollHeight) {
+        nearest=list.at(-1);
       }
       if (nearest===active) return;
       active?.button.removeAttribute('aria-current');

@@ -3,6 +3,8 @@
 python tests/browser_smoke.py --data site/data [--chromium /usr/bin/chromium]
 """
 import argparse
+import csv
+import io
 import datetime as dt
 import json
 import re
@@ -209,6 +211,7 @@ class Snapshot:
         p.keyboard.press("Escape")
         loc("#od-picker[open] [data-ct-open]").click()
         loc("#catalysts").wait_for()
+        assert loc("#catalysts").evaluate("box=>box.contains(document.activeElement)")
         assert not loc("dialog[open]").count()
 
     def overview(self):
@@ -262,6 +265,7 @@ class Snapshot:
             button.focus()
             page.keyboard.press("Enter")
             assert page.url == address
+            assert button.get_attribute("aria-current") == "location"
             assert page.evaluate("""() => {
               const target=document.activeElement.closest('.jump-target');
               if (!target) return false;
@@ -270,6 +274,132 @@ class Snapshot:
             }"""), (label, button.inner_text())
         nav.locator(".outline-top").click()
         assert page.evaluate("scrollY===0 && document.activeElement.id==='view'")
+        self.check()
+
+    def indicators(self):
+        loc = self.page.locator
+        self.outline(loc("#page-title").inner_text() + " 항목")
+        items = loc("[data-board] [data-indicator]")
+        assert items.count() == loc("#metric-select option").count() - 1 > 0
+        for i in (0, items.count() - 1):
+            loc("#metric-select").select_option(str(i))
+            assert items.nth(i).evaluate("""el => el.contains(document.activeElement)
+                && (document.activeElement.tagName!=='BUTTON' || document.activeElement.tabIndex===0)""")
+        for summary in loc(".expectations summary").all():
+            summary.click()
+            assert summary.evaluate("el=>el.parentNode.open")
+            self.check()
+        loc(".outline-top").click()
+
+    def screener(self):
+        p, loc = self.page, self.page.locator
+        self.visit("screener", "[data-sp]")
+        rows = json.loads((self.folder / "screener.json").read_text())["rows"]
+        result = loc("#scr-list a")
+        assert result.count() == min(len(rows), 20)
+        if len(rows) > 20:
+            loc('[data-scr-step="1"]').click()
+            assert p.evaluate("document.activeElement.id==='scr-count'")
+            assert result.count() == min(20, len(rows) - 20)
+            with p.expect_download() as download:
+                loc("[data-csv=scr]").click()
+            text = download.value.path().read_text(encoding="utf-8-sig")
+            body = list(csv.reader(io.StringIO(text)))[1:]
+            assert len(body) == len(rows) and len(body[0]) == 34
+            loc("[data-scr-all]").click()
+            assert [r[0] for r in body] == result.all_inner_texts()
+        if loc("[data-scr-more]").first.is_visible():
+            loc("[data-scr-more]").first.click()
+            assert loc(".scr-metric").first.is_visible()
+            self.check()
+        loc("#scr-sort").select_option("r3m")
+        loc("#scr-order").click()
+        assert loc("th[aria-sort=ascending] [data-ssort=r3m]").count()
+        loc("#scr-query").fill(rows[0]["ticker"].lower())
+        assert rows[0]["ticker"] in result.all_inner_texts()
+        loc("#scr-query").fill("no_result_at_all")
+        assert not result.count() and not loc("[data-csv=scr]").count()
+        loc("[data-clear-screen]").first.click()
+        loc("[data-sp='0']").click()
+        assert loc("[data-sf=k]").count() == 2
+        loc("[data-sf-add]").click()
+        loc("[data-sf=k]").last.select_option("r1m")
+        loc("[data-sf=v]").last.fill("-1")
+        loc("[data-sf=v]").last.press("Tab")
+        assert loc("[data-sf=v]").last.input_value() == "-1"
+        loc("[data-sf-del]").last.click()
+        loc("#scr-advanced>summary").click()
+        loc('[data-discover=period][data-choice="2"]').click()
+        loc('[data-discover=risk][data-choice="1"]').click()
+        loc("[data-sonly=watch]").click()
+        self.check()
+        prefs = json.loads(p.evaluate("localStorage.scrPrefs"))
+        assert (prefs["period"], prefs["risk"], prefs["only"]) == (2, 1, "watch")
+        assert len(prefs["f"]) == 2
+        assert "query" not in prefs
+        p.reload()
+        loc("[data-sonly=watch][aria-pressed=true]").wait_for()
+        assert loc("#scr-advanced summary b").inner_text() == "중기 · 저위험"
+        loc("[data-clear-screen]").first.click()
+        assert result.count() == min(len(rows), 20)
+        self.check()
+
+    def calendar(self):
+        p, loc = self.page, self.page.locator
+        self.visit("calendar", "[data-month]")
+        self.outline("캘린더 항목")
+        assert loc(".cal .days").is_visible()
+        loc("[data-step=today]").click()
+        assert p.evaluate("document.activeElement.dataset.step") == "today"
+        default = loc("#month-list .event").count()
+
+        def exported():
+            download = loc("[data-ical]")
+            if not download.count() or download.is_disabled():
+                return ""
+            with p.expect_download() as result:
+                download.click()
+            return result.value.path().read_text(encoding="utf-8")
+
+        original = exported()
+        today = self.data["generated_at"][:10]
+        loc("#cal-create").click()
+        form = loc(".milestone-form")
+        form.locator("[name=title]").fill("일정 내보내기 테스트")
+        form.locator("[name=date]").fill(today)
+        form.locator("[name=url]").fill("https://example.com/test")
+        form.locator("[type=submit]").click()
+        assert loc("#month-list .event").count() == default + 1
+        loc(f'[data-cal-day="{today}"]').click()
+        assert "일정 내보내기 테스트" in loc("#cal-agenda").inner_text()
+        self.check()
+        assert not loc("#include-local").is_checked()
+        assert exported() == original
+        loc("#include-local").check()
+        included = exported()
+        assert "일정 내보내기 테스트" in included and "example.com/test" not in included
+        assert included.count("BEGIN:VEVENT") == original.count("BEGIN:VEVENT") + 1
+        loc("[data-cal-clear]").click()
+        assert not loc("[data-cal-day][aria-pressed=true]").count()
+        loc("#cal-filter").click()
+        loc("[data-kind=IPO]").click()
+        assert not loc("#include-local").count()
+        assert loc("#month-list .event").count() == default
+        loc("[data-cal-reset]").click()
+        assert not loc("#include-local").is_checked()
+        for mode in ("plans", "past", "macro", "upcoming"):
+            loc(f"[data-ct-mode={mode}]").click()
+            assert p.evaluate("document.activeElement.dataset.ctMode") == mode
+            self.check()
+        loc("#month-list [data-milestone]").click()
+        form.locator("[name=title]").fill("일정 수정 테스트")
+        form.locator("[type=submit]").click()
+        assert "일정 수정 테스트" in loc("#month-list").inner_text()
+        loc("#month-list [data-milestone]").click()
+        p.once("dialog", lambda d: d.accept())
+        form.locator("[data-remove]").click()
+        assert loc("#month-list .event").count() == default
+        assert exported() == original
         self.check()
 
     def markets(self):
@@ -296,6 +426,7 @@ class Snapshot:
         self.check()
         p.keyboard.press("Escape")
         self.visit("macro", "[data-chart]")
+        self.indicators()
         card = loc("[data-chart]").first
         key = card.get_attribute("data-chart")
         original = json.loads((self.folder / "history.json").read_text(encoding="utf-8"))[key]
@@ -322,6 +453,7 @@ class Snapshot:
         self.check()
         p.keyboard.press("Escape")
         self.visit("flows", "#view .card")
+        self.indicators()
         self.visit("calendar", "[data-month]")
         months = loc("[data-month]")
         start = months.first.get_attribute("data-month")
@@ -344,8 +476,22 @@ class Snapshot:
             assert not loc("#tabs").is_visible()
         else:
             assert p.evaluate("document.activeElement.dataset.tab") == "industry"
+        self.outline("산업 항목")
         snapshot = json.loads((self.folder / "map.json").read_text())
         rows = snapshot["rows"]
+        sectors = Counter(row[snapshot["fields"].index("s")] for row in rows)
+        assert loc("#map-sector option").count() == len(sectors) + 1
+        for name, count in sectors.items():
+            loc("#map-sector").select_option(name)
+            assert loc("[data-sm]").count() == loc("#map-symbol option").count() == count
+            assert sum(map(int, loc(".sm-totals b").all_text_contents())) == count
+        loc("#map-sector").select_option("")
+        if loc("#map-zoom").count():
+            for zoom in (False, True, False):
+                if (loc("#map-zoom").get_attribute("aria-pressed") == "true") != zoom:
+                    loc("#map-zoom").click()
+                assert loc("#smap .scroll-x").evaluate("e=>e.scrollWidth>e.clientWidth") == zoom
+                self.check()
         assert loc("[data-sm][aria-label]").count() == loc("#map-symbol option").count() == len(rows)
         symbol = rows[-1][snapshot["fields"].index("t")]
         loc("#map-symbol").select_option(symbol)
@@ -367,6 +513,10 @@ class Snapshot:
                 assert button.get_attribute("aria-pressed") == "true", (key,period)
                 assert loc("#map-symbol").input_value() == symbol
                 self.check()
+        chain = loc("[data-chain-p]").last
+        chain.click()
+        assert chain.evaluate("e=>e===document.activeElement")
+        assert loc("#map-symbol").input_value() == symbol
 
     def review(self):
         p, loc = self.page, self.page.locator
@@ -608,6 +758,8 @@ def main():
             home.page.context.close()
             smoke = Snapshot(browser, args.data, width)
             smoke.markets()
+            smoke.calendar()
+            smoke.screener()
             smoke.stocks()
             smoke.dialogs(args.ticker)
             smoke.review()
