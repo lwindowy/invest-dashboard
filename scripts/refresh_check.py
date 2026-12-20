@@ -132,6 +132,11 @@ def verify_history(before, after):
     for acc, outcome in prior.get("outcomes", {}).items():
         if study.get("outcomes", {}).get(acc) != outcome:
             raise ValueError(f"{acc} 최초 후속 매출 변경")
+    for group in ("samples", "outcomes"):
+        new = (after.get("industryHistory") or {}).get(group, {})
+        for key, old in (before.get("industryHistory") or {}).get(group, {}).items():
+            if new.get(key) != old:
+                raise ValueError(f"{key} 산업별 최초 관측 기록 변경")
     log = after["weeklyAudit"]
     for week, old in before.get("weeklyAudit", {}).items():
         slot = log.get(week)
@@ -162,6 +167,15 @@ def verify_output(folder, previous):
         if len(rows) != len({s["ticker"] for s in rows}):
             raise ValueError(f"{market} 관심 종목 중복")
     verify_stock_files(folder, data)
+    if meta := data.get("industryScan"):
+        scan = json.loads((folder / "industry-scan.json").read_text(encoding="utf-8"))
+        if (scan.get("generated_at") != data["generated_at"] or scan.get("day") != data["reviewDay"]
+                or meta != dict(version=scan["version"], fresh=scan["fresh"], **scan["stats"])
+                or len(scan["rows"]) != meta["count"]
+                or len({r["cik"] for r in scan["rows"]}) != meta["count"]
+                or sum(r["status"] == "research" for r in scan["rows"]) != meta["research"]
+                or (not meta["fresh"] and meta["research"])):
+            raise ValueError("가치·성장 분석 시각, 건수 또는 수집 상태 불일치")
     if not data.get("replay", {}).get("counts"):
         raise ValueError("주간 후처리 결과 누락")
     print(f"갱신 검사 통과 · 주간 이력 {len(data['weeklyAudit'])}주 · 차트 {len(history)}개")
