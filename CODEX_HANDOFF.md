@@ -1,8 +1,21 @@
 # 투자 대시보드 | Codex Cloud 개발 인수인계
 
-2026-12-20 한국 시간 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [PR #62](https://github.com/lwindowy/invest-dashboard/pull/62)
+2026-12-20 한국 시간 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [PR #63](https://github.com/lwindowy/invest-dashboard/pull/63)
 
 > **기준 시점 기록** · 투자 대시보드의 설계와 검증을 이어가기 위한 문서다. 현재 요청과 관련된 항목을 확인하고, 개발에 앞서 최신 브랜치와 PR 상태를 대조한다.
+
+## 지금 이어갈 곳 · 여섯 탭과 1~3순위
+
+[사용법·근거와 검증 결과](docs/research-workflow.md) → [기회 발굴](docs/opportunities.md) → [변경 기록](CHANGELOG.md). 12월 20일 [PR #63](https://github.com/lwindowy/invest-dashboard/pull/63)이 `306b11a`로 병합된 뒤 [feature/market-research](https://github.com/lwindowy/invest-dashboard/compare/main...feature/market-research)에서 개발했다. 이 문서의 아래쪽 이전 기록은 각 작업 당시 기준이다. 새 브랜치의 PR·병합·배포 여부는 GitHub에서 확인한다.
+
+- **메뉴** · `d36f686`. 홈, 시장, 기회 발굴, 종목, 캘린더, 내 기록. `#home/market`, `#macro`, `#flows`, `#industry`, `#screener` 유지. 시장 하위 화면과 기회 발굴의 직접 탐색 → 스크리너, 기회 발굴 → 보관함에서 찾는다.
+- **자료** · `bedebad`, `e1e6562`. 관심 기업 CIK를 제출 내역으로 재확인하고 전체 상장 목록은 정상 수신한 같은 분기 자료만 7일 미만 재사용한다. `dailyReview.pending`은 재무 수신 중단 시 당일 동일 공시의 미완료 작업만 이어 가고 이전 공개 대기를 유지한다. `sourceHealth`는 SEC 비교·정상 심사와 FRED 일부·전체 수신 시각을 기록한다. 선택형 `SEC_CONTACT`와 `FRED_API_KEY`는 소유자가 직접 관리한다. 미국 재무부와 노동통계국 보완분은 별도로 센다.
+- **기업 검토** · `1a62973`, `36ac76c`, `2e40503`. `config/research_profiles.json`은 조사 가설, `research_evidence.json`은 SEC 원문과 한국어 근거, `review_groups.json`은 직접 정한 비교군 19개다. 새 후보와 바뀐 연차보고서는 원문을 대조한 뒤 추가한다. `issuerResearch`와 `reviewPrices`는 보조 자료다. 기업 번호·접수번호·분기 말과 출처를 대조하며 공개 심사·승인으로 승격하지 않는다.
+- **개인 결정** · `7baefee`, `7b4a878`. `weeklyStudy.v1`에 한국 시간 월요일부터 공부 중인 최대 3곳, 보류, 재점검, 정상 심사 후 명시적으로 남긴 0곳의 이유를 보관한다. 가설·북마크와 분리하고 외부 전송하지 않는다. 다른 창에서 변경되면 저장을 멈추고 복원은 비어 있는 주만 허용한다.
+- **검사** · [17시 01분 운영 자료](https://github.com/lwindowy/invest-dashboard/actions/runs/50599315962)와 같은 자료에 새 계산을 추가한 두 형태로 Chromium 1280·390px 전 메뉴, 15개 종목과 개인 기록을 검사했다. Python 208개, Node.js 58개, 날짜 전환과 후처리 11단계, 7개 화면 폭, axe-core 68·71개 상태 통과. 대기 34곳의 한국어 근거와 원문·분기 손익을 대조했다. 추가 시세 없이 선행 PER 비교 8곳, 주가만 확인 6곳, 주가 미확인 20곳이었다.
+- **남은 운영 확인** · #63 배포는 성공했지만 FRED 36개 원계열과 SEC 종목 목록이 HTTP 403으로 막혔다. 지표 55개 중 28개는 이전 값이고 12월 19일 대기가 유지됐다. 개발 환경도 외부 연결 거절로 실수신을 입증하지 못했다. 병합 후 상단 자료 상태에서 원천별 정상 수신과 가격 범위를 확인한다. 주간 선정을 추정해서 채우거나 실패한 날을 정상 0곳으로 바꾸지 않는다.
+
+### 이전 작업 기록
 
 **2026-12-20 화면 개편 1~6단계** · [전체 변경과 검증](docs/dashboard-ui-report.md) → [기회 발굴 사용법](docs/opportunities.md) → [1·2단계 기능 대조](docs/discovery-ui-report.md) 순서로 확인한다. 기준은 통합 PR #62가 병합된 `484334d`다. 화면 개편은 `feature/discovery-workspace`에서 검증했고 아직 운영 배포 전이다.
 
@@ -34,8 +47,8 @@
 
 | 대상 | 확인 시점의 상태 | 인수자가 할 일 |
 |---|---|---|
-| [main](https://github.com/lwindowy/invest-dashboard/tree/484334dfc8827469de8b19d26db63d22f174f002) | 484334d · #62 병합 | 최신 HEAD와 Pages 배포 결과를 따로 확인 |
-| [화면 개편](https://github.com/lwindowy/invest-dashboard/compare/main...feature/discovery-workspace) | 1~6단계 · 아홉 탭과 모바일 화면 검증 | PR과 병합 상태 확인 후 배포 파일 버전·개인 기록·기존 링크 대조 |
+| [main](https://github.com/lwindowy/invest-dashboard/tree/306b11af6b4af456155fe2d1e6d746a58cd6ef86) | 306b11a · #63 병합 | 최신 HEAD와 Pages 배포 결과를 따로 확인 |
+| [여섯 탭과 기업 검토](https://github.com/lwindowy/invest-dashboard/compare/main...feature/market-research) | 1~3순위 구현과 로컬 검증 | PR과 병합 상태 확인 후 실제 수신·후보·개인 기록·이전 주소 대조 |
 | [문서 PR #61](https://github.com/lwindowy/invest-dashboard/pull/61) | d24b07c · 확장본 병합 | 인수인계 갱신 유지 |
 | [통합 PR #62](https://github.com/lwindowy/invest-dashboard/pull/62) | 병합과 Pages 배포 확인. 18-7차 후속 검증·수집·재무·개인 기록 통합 | 원천별 이전 값과 다음 주 전환 확인. 운영 점검 순서는 12절 참고 |
 | [ai-results](https://github.com/lwindowy/invest-dashboard/tree/ai-results) | `e6d1284` · 뉴스 분류 결과 커밋 | 결과 전용 브랜치. 코드 개발 기준으로 쓰거나 main과 일괄 병합하지 않기 |
@@ -222,7 +235,7 @@ ai-results의 커밋은 과거 결과만 보여 준다. 외부 작업의 활성 
 
 | 우선순위 | 확인할 것 | 완료 기준 |
 |---|---|---|
-| 1 | 화면 개편 병합 후 운영 검증 | JS·CSS 29개와 글꼴, 휴대폰 메뉴, 기업 검토·업종 비교, 기존 가설·보관함, CSV·월간 파일 확인. FRED·SEC 복구와 첫 월요일의 전주·새 주 분리를 별도로 대조 |
+| 1 | 여섯 탭과 수집 변경의 운영 확인 | Pages JS·CSS 31개, 메뉴와 기존 주소, 가격별 대기 수, 주간 결정·가설·보관함과 내보내기 확인. FRED·SEC 실제 수신과 월요일 구분 확인 |
 | 2 | 새 원천 검증 | SEC 13F 정정과 N-PORT, 발사 일정, 선택한 한국 자료, 실제 TradingView를 확인. 13F 추정 단위와 미확인 Form 4 두 건은 원문 대조 |
 | 3 | 과거 검증의 표본과 날짜 | 국내 두 종목의 시세 차이와 DART 원문 시각, KRX 수정주가·정지·폐지 대가, 미국 당시 증권별 상장 이력을 검증. 18-7-3은 현재 파일 대조 단계 |
 | 4 | 18-7-5 장기 관측 | 완전한 주의 동일한 대상군에서 두 방식 모두 최대 3곳으로 비교. 첫 평가일 이후만 후속 매출·분모·결측·겹침을 보고 |
