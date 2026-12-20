@@ -3,6 +3,8 @@
 python tests/browser_smoke.py --data site/data [--chromium /usr/bin/chromium]
 """
 import argparse
+import csv
+import io
 import datetime as dt
 import json
 import re
@@ -73,9 +75,36 @@ class Snapshot:
 
     def stocks(self):
         p, loc = self.page, self.page.locator
-        self.visit("stocks/%", "[data-add]")
+        self.visit("stocks/%", "#watch-add")
+        assert loc("[data-add]").is_hidden()
+        watch = self.data["watchlist"]
+        items = watch["us"] + watch["kr"]
+        assert loc(".watch-row").count() == len(items)
+        loc("[data-watch-scope=kr]").click()
+        assert loc(".watch-row").count() == len(watch["kr"])
+        loc("[data-watch-scope=all]").click()
+        loc("#watch-sort").select_option("change_pct")
+        names = loc(".watch-row .stock-name a")
+        normal = [s for s in watch["us"] if s.get("change_pct") is not None and not s.get("error")]
+        if normal:
+            for select in (max, min):
+                top = select(normal, key=lambda s:s["change_pct"])
+                assert names.first.get_attribute("href") == "#stocks/" + top["ticker"]
+                loc("#watch-order").click()
+        loc("#watch-sort").select_option("market_cap")
+        assert loc(".watch-row").first.locator("[role=cell]").last.is_visible()
+        loc("#watch-sort").select_option("")
+        assert names.first.get_attribute("href") == "#stocks/" + items[0]["ticker"]
+        loc("#watch-add").click()
         loc("[name=ticker]").fill("brk-b")
         loc("[name=name]").fill("예시 & A")
+        loc("#watch-query").fill(items[0]["ticker"].lower())
+        assert names.first.get_attribute("href") == "#stocks/" + items[0]["ticker"]
+        loc("#watch-query").fill("no-matching-watchlist-query")
+        loc("[data-watch-reset]").click()
+        loc("[data-act=edit]").click()
+        loc("[data-act=edit]").click()
+        assert loc("[name=ticker]").input_value() == "brk-b"
         loc("[data-add] button").click()
         url = urlsplit(p.evaluate("window.issue"))
         assert url.hostname == "github.com" and url.path == "/" + self.data["site"]["repo"] + "/issues/new"
@@ -98,8 +127,11 @@ class Snapshot:
         loc(f'[data-act=hide][data-t="{second}"]').click()
         loc("[data-act=edit]").click()
         p.reload()
-        loc("[data-add]").wait_for()
+        loc("#watch-add").wait_for()
         assert not loc(f'.stock-name a[href="#stocks/{second}"]').count()
+        loc("[data-watch-scope=fav]").click()
+        assert names.count() == 1 and names.first.get_attribute("href") == "#stocks/" + first
+        loc("[data-watch-scope=all]").click()
         self.check()
         for ticker in self.data["stocks"]:
             self.visit("stocks/" + ticker, f'#fin[data-t="{ticker}"]')
@@ -111,6 +143,21 @@ class Snapshot:
         p, loc = self.page, self.page.locator
         self.visit("stocks/" + ticker, f'#fin[data-t="{ticker}"]')
         loc("#calcout").wait_for()
+        self.outline("종목 분석 항목")
+        assert loc("#stock-change").input_value() == ticker
+        loc(".stock-sources summary").click()
+        assert loc(".stock-sources a").count() >= 4
+        if loc("[data-quality-jump]").count():
+            loc("[data-quality-jump]").click()
+            assert p.evaluate("document.activeElement.closest('.card').contains(document.getElementById('quality'))")
+        if loc("#stock-news").count():
+            loc("[data-calc=years]").fill("7")
+            p.evaluate("window.activeChart = document.querySelector('#tv')")
+            loc("[data-nimp='12']").click()
+            loc("[data-ntype]").select_option("실적")
+            assert loc("[data-calc=years]").input_value() == "7"
+            assert p.evaluate("window.activeChart === document.querySelector('#tv')")
+            assert loc(".stock-sources[open]").count()
         loc("[data-calc=years]").fill("0")
         assert "년 뒤 예상 주가" not in loc("#calcout").inner_text()
         loc("[data-calc-reset]").click()
@@ -135,29 +182,251 @@ class Snapshot:
             modal.wait_for(state="hidden")
         self.visit("journal", "#journal-items")
         assert "로컬 검증용 가설" in loc("#journal-items").inner_text()
-        self.visit("opportunities", "#pick45")
+        loc("#journal-query").fill("로컬 검증용 가설")
+        assert loc(".journal-entry").count() == 1
+        loc("#journal-query").fill("non-matching-query")
+        assert not loc(".journal-entry").count()
+        loc("#journal-reset").click()
+        assert loc(".journal-entry").count() == 1
+        loc("#journal-filter").select_option("archive")
+        assert not loc(".journal-entry").count()
+        loc("#journal-reset").click()
+        loc("#journal-backup summary").click()
+        with p.expect_download() as download:
+            loc("#journal-export").click()
+        payload = download.value.path().read_bytes()
+        before = p.evaluate("t => localStorage.getItem('hypothesis.v1.'+t)", ticker)
+        loc("#journal-file").set_input_files(dict(name="restore.json", mimeType="application/json", buffer=payload))
+        loc("#journal-status").filter(has_text="기존 기록 유지 1곳").wait_for()
+        assert loc("#journal-restore").is_disabled()
+        assert p.evaluate("t => localStorage.getItem('hypothesis.v1.'+t)", ticker) == before
+        self.check()
+        self.visit("opportunities", "#od-tools")
+        loc("#od-tools").click()
         loc("#pick45").select_option(ticker)
         loc("[data-scenario45='']").click()
         loc("[data-record45]:enabled").click()
         assert "저장했습니다" in loc(".sc-msg").inner_text()
         self.check()
         p.keyboard.press("Escape")
+        loc("#od-picker[open] [data-ct-open]").click()
+        loc("#catalysts").wait_for()
+        assert loc("#catalysts").evaluate("box=>box.contains(document.activeElement)")
+        assert not loc("dialog[open]").count()
+
+    def overview(self):
+        page, loc = self.page, self.page.locator
+        self.visit("home", "#week-hyp")
+        assert loc(".week-days > span").count() == 7
+        assert loc(".week-days .today").count() == 1
+        review = self.data.get("dailyReview") or {}
+        if review.get("paused"):
+            assert review["paused"] in loc(".week-discoveries").inner_text()
+        if loc(".week-study summary").count():
+            loc(".week-study summary").click()
+            loc(".week-study .sector-story").wait_for()
+            self.check()
+        if loc(".rd-home").count():
+            number = loc(".queue-title strong").inner_text().removesuffix("곳")
+            loc(".rd-home").click()
+            loc("#rd-count").wait_for()
+            assert loc("#rd-count").inner_text() == number
+            page.go_back()
+            loc("#week-hyp").wait_for()
+        assert self.count["history"] == 0
+        if loc(".week-quote[data-chart]").count():
+            quote = loc(".week-quote[data-chart]").first
+            quote.click()
+            loc("#chart-plot svg").wait_for()
+            assert self.count["history"] == 1
+            page.keyboard.press("Escape")
+            assert quote.evaluate("q => document.activeElement===q")
+        loc('.page-switch a[href="#home/market"]').click()
+        loc(".regime-grid").wait_for()
+        self.outline("시장 항목")
+        if loc("[data-bsort]").count():
+            sort = loc("[data-bsort]").first
+            for marker in ("▼", "▲", ""):
+                sort.click()
+                assert sort.evaluate("s => document.activeElement===s")
+                assert sort.get_attribute("aria-pressed") == str(bool(marker)).lower()
+                if marker:
+                    assert marker in sort.inner_text()
+        loc('.page-switch a[href="#home"]').click()
+        loc("#week-hyp").wait_for()
+        self.check()
+
+    def outline(self, label):
+        page, loc = self.page, self.page.locator
+        nav = loc(".page-outline")
+        assert nav.get_attribute("aria-label") == label
+        address = page.url
+        for button in nav.locator("button:not(.outline-top)").all():
+            button.focus()
+            page.keyboard.press("Enter")
+            assert page.url == address
+            assert button.get_attribute("aria-current") == "location"
+            assert page.evaluate("""() => {
+              const target=document.activeElement.closest('.jump-target');
+              if (!target) return false;
+              const r=target.getBoundingClientRect();
+              return r.top>=document.querySelector('.page-outline').getBoundingClientRect().bottom-1 && r.top<innerHeight;
+            }"""), (label, button.inner_text())
+        nav.locator(".outline-top").click()
+        assert page.evaluate("scrollY===0 && document.activeElement.id==='view'")
+        self.check()
+
+    def indicators(self):
+        loc = self.page.locator
+        self.outline(loc("#page-title").inner_text() + " 항목")
+        items = loc("[data-board] [data-indicator]")
+        assert items.count() == loc("#metric-select option").count() - 1 > 0
+        for i in (0, items.count() - 1):
+            loc("#metric-select").select_option(str(i))
+            assert items.nth(i).evaluate("""el => el.contains(document.activeElement)
+                && (document.activeElement.tagName!=='BUTTON' || document.activeElement.tabIndex===0)""")
+        for summary in loc(".expectations summary").all():
+            summary.click()
+            assert summary.evaluate("el=>el.parentNode.open")
+            self.check()
+        loc(".outline-top").click()
+
+    def screener(self):
+        p, loc = self.page, self.page.locator
+        self.visit("screener", "[data-sp]")
+        rows = json.loads((self.folder / "screener.json").read_text())["rows"]
+        result = loc("#scr-list a")
+        assert result.count() == min(len(rows), 20)
+        if len(rows) > 20:
+            loc('[data-scr-step="1"]').click()
+            assert p.evaluate("document.activeElement.id==='scr-count'")
+            assert result.count() == min(20, len(rows) - 20)
+            with p.expect_download() as download:
+                loc("[data-csv=scr]").click()
+            text = download.value.path().read_text(encoding="utf-8-sig")
+            body = list(csv.reader(io.StringIO(text)))[1:]
+            assert len(body) == len(rows) and len(body[0]) == 34
+            loc("[data-scr-all]").click()
+            assert [r[0] for r in body] == result.all_inner_texts()
+        if loc("[data-scr-more]").first.is_visible():
+            loc("[data-scr-more]").first.click()
+            assert loc(".scr-metric").first.is_visible()
+            self.check()
+        loc("#scr-sort").select_option("r3m")
+        loc("#scr-order").click()
+        assert loc("th[aria-sort=ascending] [data-ssort=r3m]").count()
+        loc("#scr-query").fill(rows[0]["ticker"].lower())
+        assert rows[0]["ticker"] in result.all_inner_texts()
+        loc("#scr-query").fill("no_result_at_all")
+        assert not result.count() and not loc("[data-csv=scr]").count()
+        loc("[data-clear-screen]").first.click()
+        loc("[data-sp='0']").click()
+        assert loc("[data-sf=k]").count() == 2
+        loc("[data-sf-add]").click()
+        loc("[data-sf=k]").last.select_option("r1m")
+        loc("[data-sf=v]").last.fill("-1")
+        loc("[data-sf=v]").last.press("Tab")
+        assert loc("[data-sf=v]").last.input_value() == "-1"
+        loc("[data-sf-del]").last.click()
+        loc("#scr-advanced>summary").click()
+        loc('[data-discover=period][data-choice="2"]').click()
+        loc('[data-discover=risk][data-choice="1"]').click()
+        loc("[data-sonly=watch]").click()
+        self.check()
+        prefs = json.loads(p.evaluate("localStorage.scrPrefs"))
+        assert (prefs["period"], prefs["risk"], prefs["only"]) == (2, 1, "watch")
+        assert len(prefs["f"]) == 2
+        assert "query" not in prefs
+        p.reload()
+        loc("[data-sonly=watch][aria-pressed=true]").wait_for()
+        assert loc("#scr-advanced summary b").inner_text() == "중기 · 저위험"
+        loc("[data-clear-screen]").first.click()
+        assert result.count() == min(len(rows), 20)
+        self.check()
+
+    def calendar(self):
+        p, loc = self.page, self.page.locator
+        self.visit("calendar", "[data-month]")
+        self.outline("캘린더 항목")
+        assert loc(".cal .days").is_visible()
+        loc("[data-step=today]").click()
+        assert p.evaluate("document.activeElement.dataset.step") == "today"
+        default = loc("#month-list .event").count()
+
+        def exported():
+            download = loc("[data-ical]")
+            if not download.count() or download.is_disabled():
+                return ""
+            with p.expect_download() as result:
+                download.click()
+            return result.value.path().read_text(encoding="utf-8")
+
+        original = exported()
+        today = self.data["generated_at"][:10]
+        loc("#cal-create").click()
+        form = loc(".milestone-form")
+        form.locator("[name=title]").fill("일정 내보내기 테스트")
+        form.locator("[name=date]").fill(today)
+        form.locator("[name=url]").fill("https://example.com/test")
+        form.locator("[type=submit]").click()
+        assert loc("#month-list .event").count() == default + 1
+        loc(f'[data-cal-day="{today}"]').click()
+        assert "일정 내보내기 테스트" in loc("#cal-agenda").inner_text()
+        self.check()
+        assert not loc("#include-local").is_checked()
+        assert exported() == original
+        loc("#include-local").check()
+        included = exported()
+        assert "일정 내보내기 테스트" in included and "example.com/test" not in included
+        assert included.count("BEGIN:VEVENT") == original.count("BEGIN:VEVENT") + 1
+        loc("[data-cal-clear]").click()
+        assert not loc("[data-cal-day][aria-pressed=true]").count()
+        loc("#cal-filter").click()
+        loc("[data-kind=IPO]").click()
+        assert not loc("#include-local").count()
+        assert loc("#month-list .event").count() == default
+        loc("[data-cal-reset]").click()
+        assert not loc("#include-local").is_checked()
+        for mode in ("plans", "past", "macro", "upcoming"):
+            loc(f"[data-ct-mode={mode}]").click()
+            assert p.evaluate("document.activeElement.dataset.ctMode") == mode
+            self.check()
+        loc("#month-list [data-milestone]").click()
+        form.locator("[name=title]").fill("일정 수정 테스트")
+        form.locator("[type=submit]").click()
+        assert "일정 수정 테스트" in loc("#month-list").inner_text()
+        loc("#month-list [data-milestone]").click()
+        p.once("dialog", lambda d: d.accept())
+        form.locator("[data-remove]").click()
+        assert loc("#month-list .event").count() == default
+        assert exported() == original
+        self.check()
 
     def markets(self):
         p, loc = self.page, self.page.locator
         self.visit("home", "#week-hyp")
+        loc("#btn-settings").click()
         loc("#btn-color").click()
+        loc("#density").select_option("compact")
+        loc("#display-settings [data-sync-open]").click()
+        loc("#sync-dialog[open] #sync-details").wait_for()
+        self.check()
+        p.keyboard.press("Escape")
+        loc("#display-settings [data-ui-close]").click()
         loc("#btn-theme").click()
         style = loc("html").evaluate("e=>[e.dataset.color,e.dataset.theme]")
         p.reload()
         loc("#week-hyp").wait_for()
+        assert style == ["us", "dark"]
         assert loc("html").evaluate("e=>[e.dataset.color,e.dataset.theme]") == style
+        assert loc("html").get_attribute("data-density") == "compact"
         self.visit("home/market", "[data-help]")
         loc("[data-help]").first.click()
         loc("#help-dialog[open]").wait_for()
         self.check()
         p.keyboard.press("Escape")
         self.visit("macro", "[data-chart]")
+        self.indicators()
         card = loc("[data-chart]").first
         key = card.get_attribute("data-chart")
         original = json.loads((self.folder / "history.json").read_text(encoding="utf-8"))[key]
@@ -184,6 +453,7 @@ class Snapshot:
         self.check()
         p.keyboard.press("Escape")
         self.visit("flows", "#view .card")
+        self.indicators()
         self.visit("calendar", "[data-month]")
         months = loc("[data-month]")
         start = months.first.get_attribute("data-month")
@@ -191,13 +461,37 @@ class Snapshot:
         assert months.first.get_attribute("data-month") != start
         months.first.click()
         assert months.first.get_attribute("data-month") == start
+        collapsed = loc("#btn-menu").is_visible()
+        if collapsed:
+            loc("#btn-menu").click()
+            p.keyboard.press("Escape")
+            assert loc("#btn-menu").get_attribute("aria-expanded") == "false"
+            loc("#btn-menu").click()
         loc('#tabs a[data-tab="industry"]').focus()
         p.keyboard.press("Enter")
-        loc('#tabs [data-tab="industry"][aria-current="page"]').wait_for()
+        loc('#tabs [data-tab="industry"][aria-current="page"]').wait_for(state="attached")
         loc(".sm-map").wait_for()
-        assert p.evaluate("document.activeElement.dataset.tab") == "industry"
+        if collapsed:
+            assert p.evaluate("document.activeElement.id") == "btn-menu"
+            assert not loc("#tabs").is_visible()
+        else:
+            assert p.evaluate("document.activeElement.dataset.tab") == "industry"
+        self.outline("산업 항목")
         snapshot = json.loads((self.folder / "map.json").read_text())
         rows = snapshot["rows"]
+        sectors = Counter(row[snapshot["fields"].index("s")] for row in rows)
+        assert loc("#map-sector option").count() == len(sectors) + 1
+        for name, count in sectors.items():
+            loc("#map-sector").select_option(name)
+            assert loc("[data-sm]").count() == loc("#map-symbol option").count() == count
+            assert sum(map(int, loc(".sm-totals b").all_text_contents())) == count
+        loc("#map-sector").select_option("")
+        if loc("#map-zoom").count():
+            for zoom in (False, True, False):
+                if (loc("#map-zoom").get_attribute("aria-pressed") == "true") != zoom:
+                    loc("#map-zoom").click()
+                assert loc("#smap .scroll-x").evaluate("e=>e.scrollWidth>e.clientWidth") == zoom
+                self.check()
         assert loc("[data-sm][aria-label]").count() == loc("#map-symbol option").count() == len(rows)
         symbol = rows[-1][snapshot["fields"].index("t")]
         loc("#map-symbol").select_option(symbol)
@@ -219,26 +513,169 @@ class Snapshot:
                 assert button.get_attribute("aria-pressed") == "true", (key,period)
                 assert loc("#map-symbol").input_value() == symbol
                 self.check()
+        chain = loc("[data-chain-p]").last
+        chain.click()
+        assert chain.evaluate("e=>e===document.activeElement")
+        assert loc("#map-symbol").input_value() == symbol
+
+    def review(self):
+        p, loc = self.page, self.page.locator
+        self.visit("opportunities/review", "#rd-query")
+        narrow = p.viewport_size["width"] <= 820
+        desk = self.data.get("dailyReview") or {}
+        entries = {r["ticker"] for k in ["queue", "conditional"] for r in desk.get(k, []) if r.get("acc")}
+        rows = loc("[data-rd-ticker]")
+        assert rows.count() == len(entries)
+        assert not loc("#scan-panel, #opportunities, #weekly-audit").count()
+        if not entries:
+            return
+        first = rows.first.get_attribute("data-rd-ticker")
+        loc("#rd-query").fill("NO_MATCH_999")
+        assert rows.count() == 0
+        loc("#rd-query").fill(first.lower())
+        row = loc(f'[data-rd-ticker="{first}"]')
+        row.click()
+        detail = loc("#rd-detail")
+        detail.wait_for()
+        detail.locator("[data-rd=save]").click()
+        assert detail.locator("[data-rd=save]").get_attribute("aria-pressed") == "true"
+        detail.locator("[data-rd=evidence]").click()
+        loc("#rd-body .rd-title").wait_for()
+        assert first in loc("#rd-body").inner_text()
+        self.check()
+        p.keyboard.press("Escape")
+        if narrow:
+            p.go_back()
+            loc("#rd-query").wait_for()
+            assert p.evaluate("document.activeElement.dataset.rdTicker") == first
+        assert loc("#rd-query").input_value() == first.lower()
+        loc("#rd-query").fill("")
+        loc("#rd-kept").click()
+        assert rows.count() == 1
+        row.click()
+        loc("[data-rd=save]").click()
+        loc("#rd-query").wait_for()
+        assert rows.count() == 0
+        loc("#rd-kept").click()
+        if len(entries) > 1 and not narrow:
+            self.visit("opportunities/review/" + first, f'#rd-firms [data-rd-ticker="{first}"][aria-pressed=true]')
+            rows.first.focus()
+            p.keyboard.press("ArrowDown")
+            assert rows.nth(1).get_attribute("aria-pressed") == "true"
+            assert urlsplit(p.url).fragment == "opportunities/review"
+            self.visit("opportunities/review/" + first, f'#rd-firms [data-rd-ticker="{first}"][aria-pressed=true]')
+            loc("#rd-query").fill("NO_MATCH_999")
+            assert not rows.count() and urlsplit(p.url).fragment == "opportunities/review"
+            loc("#rd-query").fill("")
+        loc("#rd-filter").click()
+        loc("#rd-sort").select_option("growth")
+        loc("#rd-apply").click()
+        assert rows.count() == len(entries)
+        loc("#rd-filter").click()
+        loc("#rd-reset").click()
+        loc("[data-od-view=history]").click()
+        loc("#od-history").wait_for()
+        loc("#kr-disclosure summary").first.click()
+        self.check()
+        loc("[data-od-view=explore]").click()
+        loc("[data-scan-view=old]").click()
+        loc("#opportunities").wait_for()
+        self.check()
+
+    def peers(self):
+        p, loc = self.page, self.page.locator
+        self.visit("opportunities/explore/old", "#opportunities")
+        groups = (self.data.get("industry") or {}).get("groups", {})
+        keys = loc("[data-sector-key]").evaluate_all("bs=>bs.map(b=>b.dataset.sectorKey)")
+        if not keys:
+            assert not groups
+            return
+        loc("#peer-sectors>summary").click()
+        loc("#peer-options>summary").click()
+        for key in keys:
+            loc(f'[data-sector-key="{key}"]').click()
+            rows = groups[key]["rows"]
+            for i in range(-1, len(rows)):
+                button = loc(f'[data-flow="{i}"]')
+                button.click()
+                assert button.get_attribute("aria-pressed") == "true"
+                assert button.evaluate("b=>b===document.activeElement")
+                expected = [m["symbol"] for j, row in enumerate(rows) if i in (-1, j)
+                            for m in row["members"]]
+                assert loc(".peer-row").evaluate_all("ds=>ds.map(d=>d.dataset.peer)") == expected
+                self.check()
+        loc(f'[data-sector-key="{keys[0]}"]').click()
+        loc("[data-flow='-1']").click()
+        first = loc(".peer-row").first
+        if not first.count():
+            return
+        ticker = first.get_attribute("data-peer")
+        first.locator(":scope>summary").focus()
+        p.keyboard.press("Enter")
+        first.locator(".op-review>summary").click()
+        loc("[data-explore=exit]").select_option("2")
+        assert loc(".peer-row[open] .op-review[open]").is_visible()
+        assert first.get_attribute("data-peer") == ticker
+        assert loc("[data-explore=exit]").evaluate("el=>el===document.activeElement")
+        first.locator("[data-business]").click()
+        loc(".business-body").wait_for()
+        p.keyboard.press("Escape")
+        loc("[data-lag]").click()
+        assert loc("[data-lag]").get_attribute("aria-pressed") == "true"
+        loc("[data-op-reset]").click()
+        assert loc("[data-lag]").get_attribute("aria-pressed") == "false"
+        assert loc("[data-explore=exit]").input_value() == "0"
+        assert loc("#peer-options>summary").evaluate("el=>el===document.activeElement")
+        self.check()
 
     def search(self):
         loc = self.page.locator
-        self.visit("opportunities", "#pick45")
+        self.visit("opportunities/explore", "[data-scan-view=new]")
         for view, kind, scope in [("new","scan","scan-field"), ("hidden","discover","discover")]:
             loc(f"[data-scan-view={view}]").click()
             loc(f"[data-{scope}=scope]").select_option("all")
             if view == "hidden":
+                assert "성장 가속" in loc("#od-conditions").inner_text()
+                loc("[data-od-filters]").click()
                 loc("[data-discover=signal]").select_option("all")
                 loc("[data-discover=base]").select_option("all")
+                loc("[data-od-filters]").click()
+                assert not loc("#od-conditions").text_content()
             field = loc(f"#{kind}-query")
             key = "data-" + kind + "-save"
             buttons = loc(f"[{key}]")
             ticker = buttons.first.get_attribute(key)
+            pages = loc("[data-od-start]")
+            if pages.count():
+                def symbols():
+                    return loc("[data-od-row]").evaluate_all("rows=>rows.map(r=>r.dataset.odRow)")
+
+                first = symbols()
+                pages.last.click()
+                second = symbols()
+                assert second and not set(first) & set(second)
+                pages.first.click()
+                assert symbols() == first
+                loc(f"[data-{kind}-more]").click()
+                assert symbols() == first + second
             field.fill("NO_MATCH_999")
             assert buttons.count() == 0
             field.fill(ticker)
             chosen = loc(f'[{key}="{ticker}"]')
+            loc(".od-stock-link").first.click()
+            loc(".od-stock-more:not([hidden]) [data-business]").first.wait_for()
+            # An opened detail spanning hidden columns would squeeze the entire mobile table.
+            self.page.evaluate("document.fonts.ready")
+            assert loc(".od-market-table").evaluate("""table=>{
+                const cols = [...table.querySelectorAll('thead th')].filter(el=>el.clientWidth);
+                const expanded = table.querySelector('.od-stock-more:not([hidden]) > td');
+                return expanded.colSpan === cols.length &&
+                    Math.abs(cols.at(-1).getBoundingClientRect().right-table.getBoundingClientRect().right)<2 &&
+                    [...table.querySelectorAll('.od-stock > td')].every(cell=>cell.scrollWidth<=cell.clientWidth+1);
+            }""")
             chosen.click()
             assert chosen.get_attribute("aria-pressed") == "true"
+            assert loc(".od-stock-link").first.get_attribute("aria-expanded") == "true"
             loc(f"[data-{scope}=scope]").select_option("saved")
             assert buttons.count() == 1
             chosen.click()
@@ -258,13 +695,26 @@ class Snapshot:
             if name == "map":
                 self.visit("industry", retry)
             if name == "hidden":
-                self.visit("opportunities", "[data-scan-view=hidden]")
+                self.visit("opportunities/explore", "[data-scan-view=hidden]")
                 loc("[data-scan-view=hidden]").click()
             loc(retry).wait_for()
             self.failed.remove(name)
             loc(retry).click()
             loc(ready).first.wait_for()
             self.check()
+        self.failed.add("screener")
+        self.visit("opportunities/explore/new", ".od-stock-link")
+        p.reload()
+        retry = loc("#scan-results [data-retry-scr]")
+        retry.wait_for()
+        loc("[data-od-filters]").click()
+        loc("[data-scan-field=mode]").select_option("profit")
+        assert retry.is_visible() and not loc(".od-blank").count()
+        self.failed.remove("screener")
+        retry.click()
+        loc("#scan-results .od-market-total").wait_for()
+        assert loc("[data-scan-field=mode]").input_value() == "profit"
+        self.check()
         self.visit("stocks/" + ticker, "#fin [data-retry-stock]")
         loc("#multi [data-retry-stock]").wait_for()
         key = "ai/" + ticker
@@ -281,12 +731,57 @@ class Snapshot:
         assert self.count[key] == 3 and not loc("[data-retry-stock]").count()
         self.check()
 
+    def issuer_and_refresh(self):
+        """A legacy queue can acquire an issuer later, including after a failed request."""
+        p, loc = self.page, self.page.locator
+        review = self.data.get("dailyReview") or {}
+        listings = json.loads((self.folder / "hidden.json").read_text(encoding="utf-8"))["rows"]
+        refs = [r for b in review.get("bySector", {}).values() for r in b.get("results", [])]
+        candidates = {(x["ticker"], x["acc"]) for status in ("queue", "conditional")
+                      for x in review.get(status, []) if x["ticker"] not in self.data["stocks"]}
+        example = next((x for x in listings if (x.get("t"), x.get("acc")) in candidates and
+                        any(r.get("ticker") == x["t"] and r.get("acc") == x["acc"] and
+                            r.get("scale", {}).get("end") == x.get("end") for r in refs)), None)
+        if not example:
+            return
+        t = example["t"]
+        legacy = {**review, "paused": "최신 SEC 자료 대기"}
+        for group in ("queue", "conditional"):
+            legacy[group] = [{"ticker": t, "acc": x["acc"]} if x["ticker"] == t else x
+                             for x in review.get(group, [])]
+        self.override["dashboard"] = {**self.data, "dailyReview": legacy}
+        self.failed.add("hidden")
+        self.visit("opportunities/review/" + t, "[data-rd=identity]")
+        p.wait_for_load_state("networkidle")
+        loc("[data-rd=identity]").click()
+        self.failed.remove("hidden")
+        loc("#rd-retry-id").click()
+        loc(f'#rd-note [data-hyp="{t}"]').click()
+        assert self.count["ai/" + t] == 0
+        assert example["acc"] in loc("#hyp-dialog").inner_text()
+        loc("#hyp-dialog [name=idea]").fill("개인 기록 보존 검사")
+        when = dt.datetime.fromisoformat(self.data["generated_at"]) + dt.timedelta(minutes=30)
+        self.override["dashboard"]["generated_at"] = when.isoformat()
+        p.evaluate("window.refresh()")
+        loc("#apply-update").wait_for()
+        assert loc("#hyp-dialog [name=idea]").input_value() == "개인 기록 보존 검사"
+        loc("#hyp-dialog [type=submit]").click()
+        entry = p.evaluate("t=>JSON.parse(localStorage.getItem('hypothesis.v1.'+t))[0]", t)
+        assert entry["issuer"]["cik"] == example["cik"] and entry["q"] is None
+        p.keyboard.press("Escape")
+        self.visit("journal", "#journal-items")
+        p.reload()
+        loc(f'#journal-ticker option[value="{t}"]').wait_for(state="attached")
+        assert "개인 기록 보존 검사" in loc("#journal-items").inner_text()
+        assert self.count["ai/" + t] == 0
+        self.check()
+
     def empty_watchlist(self):
         self.override["dashboard"] = {**self.data, "stocks": {}}
         self.visit("stocks", "[data-retry-dashboard]")
         self.override["dashboard"]["watchlist"] = {"us": [], "kr": []}
         self.page.locator("[data-retry-dashboard]").click()
-        self.page.locator("[data-add]").wait_for()
+        self.page.locator("#watch-add").wait_for()
         assert self.page.get_by_text("등록한 종목이 없습니다.", exact=False).count() == 2
         self.check()
         self.visit("home", ".week-grid")
@@ -304,15 +799,25 @@ def main():
     with sync_playwright() as engine:
         browser = engine.chromium.launch(executable_path=args.chromium)
         for width in args.widths:
+            home = Snapshot(browser, args.data, width)
+            home.overview()
+            home.page.context.close()
             smoke = Snapshot(browser, args.data, width)
             smoke.markets()
+            smoke.calendar()
+            smoke.screener()
             smoke.stocks()
             smoke.dialogs(args.ticker)
+            smoke.review()
+            smoke.peers()
             smoke.search()
             smoke.page.context.close()
             recovery = Snapshot(browser, args.data, width)
             recovery.recovery(args.ticker)
             recovery.page.context.close()
+            issuer = Snapshot(browser, args.data, width)
+            issuer.issuer_and_refresh()
+            issuer.page.context.close()
             empty = Snapshot(browser, args.data, width)
             empty.empty_watchlist()
             empty.page.context.close()

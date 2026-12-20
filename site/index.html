@@ -15,28 +15,68 @@
   } catch (e) {}
 })();
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="preload" href="fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="discovery.css">
+<link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="stocks.css">
+<link rel="stylesheet" href="markets.css">
+<link rel="stylesheet" href="screener.css">
+<link rel="stylesheet" href="agenda.css">
 </head>
 <body>
-<div class="page">
-  <header class="top">
-    <div>
-      <h1 id="site-title">나의 투자 대시보드</h1>
-      <p class="sub" id="updated">데이터를 불러오는 중입니다…</p>
-    </div>
+<a class="skip" href="#view" id="skip">본문으로 이동</a>
+<header class="masthead">
+  <div class="top shell">
+    <a class="brand" href="#home" aria-label="투자 대시보드 홈">
+      <svg aria-hidden="true" viewBox="0 0 36 36" width="32" height="32" fill="none">
+        <rect width="36" height="36" rx="10" fill="#2859ef"/>
+        <path d="M7.5 26V18L13.2 14.7V26H7.5Z" fill="#9bbcff"/>
+        <path d="M15.2 26V13.5L20.8 10.2V26H15.2Z" fill="#d5e4ff"/>
+        <path d="M22.8 26V9L28.5 5.8V26H22.8Z" fill="white"/>
+      </svg>
+      <span id="site-title">투자 대시보드</span>
+    </a>
+    <nav class="tabs" id="tabs" aria-label="주요 화면"></nav>
     <div class="controls">
-      <button type="button" class="btn" id="btn-color" title="상승·하락 색상 방식 바꾸기"></button>
-      <button type="button" class="btn" id="btn-theme" title="밝은 화면과 어두운 화면 전환"></button>
+      <button type="button" class="icon-btn" id="btn-theme" aria-label="어두운 화면"></button>
+      <button type="button" class="icon-btn" id="btn-settings" aria-label="화면 설정" title="화면 설정" aria-haspopup="dialog"></button>
+      <button type="button" class="icon-btn" id="btn-menu" aria-label="전체 메뉴" aria-expanded="false" aria-controls="tabs"></button>
     </div>
-  </header>
-  <nav class="tabs" id="tabs" aria-label="주요 화면"></nav>
-  <div id="notice"></div>
-  <main id="view"></main>
+  </div>
+</header>
+<div class="page shell">
+  <div id="notice">
+    <div id="page-top">
+      <div>
+        <div class="page-heading"><h1 id="page-title" hidden></h1><span id="page-meta" hidden></span></div>
+        <div class="sync-line">
+          <p class="sub" id="updated" role="status">데이터를 불러오는 중입니다…</p>
+          <button type="button" data-sync-open id="sync-summary" aria-haspopup="dialog" hidden></button>
+        </div>
+      </div>
+      <div id="page-actions" hidden></div>
+    </div>
+    <div id="alerts"></div>
+  </div>
+  <main id="view" tabindex="-1"></main>
   <footer class="foot sub" id="foot"></footer>
 </div>
+<dialog id="display-settings" class="narrow ui-dialog" aria-labelledby="display-title">
+  <div class="ui-head"><h2 id="display-title">화면 설정</h2><button type="button" class="icon-btn" data-ui-close aria-label="닫기"></button></div>
+  <div class="ui-body">
+    <div class="setting"><span>등락 색상</span><button type="button" class="btn" id="btn-color"></button></div>
+    <label class="setting">기회 발굴 목록 간격
+      <select id="density"><option value="normal">보통</option><option value="compact">좁게</option></select>
+    </label>
+    <p class="sub">설정은 이 브라우저에 저장합니다.</p>
+    <button class="btn" type="button" data-sync-open aria-haspopup="dialog">자료 기준일과 수집 상태</button>
+  </div>
+</dialog>
+<dialog id="sync-dialog" class="narrow ui-dialog" aria-labelledby="sync-title">
+  <div class="ui-head"><h2 id="sync-title">자료 기준일과 수집 상태</h2><button type="button" class="icon-btn" data-ui-close aria-label="닫기"></button></div>
+  <div class="ui-body" id="sync-details"></div>
+</dialog>
 <dialog id="chart-dialog" aria-labelledby="chart-title">
   <div class="dlg">
     <div class="card-head">
@@ -57,9 +97,11 @@
     <a class="src" id="help-link" target="_blank" rel="noopener">노션 「용어·지표」에서 자세히 보기 (본인만 열립니다)</a>
   </div>
 </dialog>
+<script src="ui.js"></script>
 <script src="csv.js"></script>
 <script src="stock-charts.js"></script>
 <script src="calendar.js"></script>
+<script src="agenda.js"></script>
 <script src="milestones.js"></script>
 <script src="dart.js"></script>
 <script src="investor-flows.js"></script>
@@ -67,8 +109,15 @@
 <script src="us-coverage.js"></script>
 <script src="signal-study.js"></script>
 <script src="review-desk.js"></script>
+<script src="review-model.js"></script>
+<script src="review-list.js"></script>
+<script src="discovery.js"></script>
 <script src="journal.js"></script>
 <script src="valuation.js"></script>
+<script src="markets.js"></script>
+<script src="screener.js"></script>
+<script src="stocks.js"></script>
+<script src="overview.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -31,7 +31,11 @@ def audit(snapshot, axe, ticker, theme):
 
     def style(key, value):
         if loc("html").get_attribute("data-" + key) != value:
+            if key == "color":
+                loc("#btn-settings").click()
             loc("#btn-" + key).click()
+            if key == "color":
+                page.keyboard.press("Escape")
         assert loc("html").get_attribute("data-" + key) == value
 
     def dialog(name, opener, ready="dialog[open]"):
@@ -43,14 +47,27 @@ def audit(snapshot, axe, ticker, theme):
 
     style("theme", theme)
     check("home")
+    if loc(".week-study summary").count():
+        loc(".week-study summary").click()
+        check("weekly study")
+        loc(".week-study summary").click()
+    dialog("settings", "#btn-settings")
+    dialog("sync", "#sync-summary")
+    if loc("#btn-menu").is_visible():
+        loc("#btn-menu").click()
+        check("menu")
+        page.keyboard.press("Escape")
     routes = [
         ("home/market", "[data-help]"), ("macro", "[data-chart]"),
         ("flows", "#view .card"), ("calendar", "[data-month]"),
-        ("screener", "[data-sp]"), ("opportunities", "#pick45"),
-        ("stocks", "[data-add]"), ("journal", "#journal-items"),
+        ("screener", "[data-sp]"), ("opportunities", "#review-desk"),
+        ("opportunities/explore", "[data-scan-view=new]"),
+        ("opportunities/explore/new", "[data-scan-save]"),
+        ("opportunities/explore/hidden", "[data-discover-save]"),
+        ("opportunities/explore/old", "#opportunities"),
+        ("opportunities/history", "#od-history"),
+        ("stocks", "#watch-add"), ("journal", "#journal-items"),
     ]
-    if snapshot.data.get("dailyReview"):
-        routes.append(("opportunities/review", "#review-desk[open]"))
     kr = snapshot.data["watchlist"]["kr"]
     if kr:
         routes.append(("stocks/" + kr[0]["ticker"], "#calc p"))
@@ -58,14 +75,75 @@ def audit(snapshot, axe, ticker, theme):
     for route, ready in routes:
         snapshot.visit(route, ready)
         check(route)
-        if route == "macro":
+        if route == "stocks":
+            loc("#watch-add").click()
+            check("add stock")
+            loc("#watch-add").click()
+            if loc("#watch-metrics").is_visible():
+                loc("#watch-metrics").click()
+                check("watch metrics")
+            loc("[data-act=edit]").click()
+            check("edit stocks")
+        elif route == "macro":
             dialog("help", "[data-help]")
             dialog("chart", "[data-chart]", "#chart-plot svg")
+            for summary in loc(".expectations summary").all():
+                summary.click()
+            check("rate details")
+        elif route == "flows":
+            for summary in loc(".series-notes summary").all():
+                summary.click()
+            check("indicator notes")
+        elif route == "screener":
+            loc("#scr-advanced>summary").click()
+            loc(".discover-help summary").click()
+            loc("[data-sp='1']").click()
+            loc("[data-sf-add]").click()
+            check("screener filters")
+            loc("[data-clear-screen]").first.click()
+            if loc("[data-scr-more]").first.is_visible():
+                loc("[data-scr-more]").first.click()
+                check("screener metrics")
         elif route == "calendar":
             dialog("milestone", '[data-milestone=""]')
+            loc("#cal-filter").click()
+            if loc("[data-cal-day]").count():
+                loc("[data-cal-day]").first.click()
+            check("month choices")
+            loc("[data-ct-mode=past]").click()
+            check("earnings events")
         elif route == "opportunities":
+            dialog("filters", "#rd-filter")
+            dialog("review criteria", "[data-rd=criteria]")
+            loc("#od-tools").click()
+            check("stock tools", "#od-picker")
             loc("#pick45").select_option(ticker)
-            dialog("scenario", '[data-scenario45=""]')
+            loc('[data-scenario45=""]').click()
+            loc("[data-record45]").wait_for()
+            check("scenario", "dialog[open]:not(#od-picker)")
+            page.keyboard.press("Escape")
+            page.keyboard.press("Escape")
+            if loc("[data-rd-ticker]").count():
+                loc("[data-rd-ticker]").first.click()
+                loc("[data-rd=evidence]").wait_for()
+                check("company")
+                dialog("evidence", "[data-rd=evidence]", "#rd-body")
+                if loc(".od-bar").count():
+                    dialog("sales", ".od-bar")
+        elif route == "opportunities/explore/old":
+            for summary in loc(".peer-fold>summary").all():
+                summary.click()
+            if loc(".peer-row").count():
+                loc(".peer-row>summary").first.click()
+                for summary in loc(".peer-row[open] .op-item summary").all():
+                    summary.click()
+            check("peer analysis")
+        elif route in ("opportunities/explore/new", "opportunities/explore/hidden"):
+            loc("[data-od-filters]").click()
+            check(route + " filters", "#scan-panel")
+            loc("[data-od-filters]").click()
+            loc(".od-stock-link").first.click()
+            check(route + " detail", "#scan-panel")
         elif route == "stocks/" + ticker:
             for name in ("research", "business", "payoff", "hyp"):
                 dialog(name, f'[data-{name}="{ticker}"]')

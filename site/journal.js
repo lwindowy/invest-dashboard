@@ -135,29 +135,59 @@ const Journal = (() => {
     const age=(Date.parse(today)-Date.parse(end))/86400000;
     return !day(end) || !day(today) || age>180 || age<0;
   }
-  function panel(data,esc,index=new Map()) {
+  function tickerOptions(data,esc,index) {
     const option=(t,name)=>'<option value="'+esc(t)+'">'+esc(t)+' · '+esc(name)+'</option>';
     const watched=Object.entries(data.stocks).map(([t,s])=>option(t,s.name)).join('');
     const extra=[...index.entries()].filter(([t])=>!data.stocks[t]).map(([t,c])=>option(t,c.id.name)).join('');
-    const options='<optgroup label="관심 종목">'+watched+'</optgroup>'+
+    return '<optgroup label="관심 종목">'+watched+'</optgroup>'+
       (extra?'<optgroup label="검토 대기 기업">'+extra+'</optgroup>':'');
-    return '<section id="journal" class="card"><div class="card-head"><h2>내 투자 가설</h2>'+
-      '<details id="journal-backup"><summary>백업과 복원</summary>'+
-      '<p>가설과 판단 이력만 담는 암호화되지 않은 JSON 파일입니다. 안전한 곳에 보관하세요. 복원할 때 이미 기록이 있는 종목은 건너뜁니다.</p>'+
-      '<button type="button" class="btn small" id="journal-export">가설 백업 받기</button>'+
-      '<label>백업 파일 선택<input type="file" id="journal-file" accept=".json,application/json"></label>'+
-      '<button type="button" class="btn small" id="journal-restore" disabled>빈 종목만 복원</button>'+
-      '<p id="journal-status" role="status"></p></details></div>'+
-      '<p class="hint">이 브라우저에만 저장됩니다. 같은 프로필을 쓰는 사람이 볼 수 있고, 브라우저 데이터를 지우면 사라집니다.</p>'+
-      '<div id="journal-warning" role="status"></div><div id="journal-stats"></div>'+
-      '<div class="journal-tools"><label>기록할 회사<select id="journal-ticker">'+options+'</select></label>'+
-      '<button type="button" class="btn" id="journal-write">가설 기록하기</button>'+
-      '<label>표시할 기록<select id="journal-filter"><option value="all">전체 기록</option><option value="due">재점검</option>'+
-      '<option value="archive">관심 목록 밖</option>'+verdicts.map(v=>'<option>'+v+'</option>').join('')+'</select></label>'+
-      '<label>기록 검색<input type="search" id="journal-query" placeholder="종목·가설·메모" autocomplete="off"></label></div>'+
-      '<div id="journal-items"></div><div id="journal-models"></div></section>';
+  }
+  function panel(data,esc,index=new Map()) {
+    const options=tickerOptions(data,esc,index);
+    return `<div id="journal">
+      <aside class="journal-side" aria-label="기록 작성과 보관">
+        <section class="card journal-compose">
+          <h2>가설 작성</h2>
+          <div class="journal-tools">
+            <label>기록할 회사<select id="journal-ticker">${options}</select></label>
+            <button type="button" class="btn primary" id="journal-write">가설 기록하기</button>
+          </div>
+          <p class="hint">이 브라우저에만 저장됩니다. 같은 프로필을 쓰는 사람이 볼 수 있고, 브라우저 데이터를 지우면 사라집니다.</p>
+          <details id="journal-backup"><summary>백업과 복원</summary>
+            <p>가설과 판단 이력만 담는 암호화되지 않은 JSON 파일입니다. 안전한 곳에 보관하세요. 복원할 때 이미 기록이 있는 종목은 건너뜁니다.</p>
+            <button type="button" class="btn small" id="journal-export">가설 백업 받기</button>
+            <label>백업 파일 선택<input type="file" id="journal-file" accept=".json,application/json"></label>
+            <button type="button" class="btn small" id="journal-restore" disabled>빈 종목만 복원</button>
+            <p id="journal-status" role="status"></p>
+          </details>
+        </section>
+        <div class="card" id="journal-models"></div>
+      </aside>
+      <section class="card journal-board">
+        <h2>내 투자 가설</h2>
+        <div id="journal-warning" role="status"></div>
+        <div id="journal-stats"></div>
+        <div class="journal-tools">
+          <label>표시할 기록<select id="journal-filter"><option value="all">전체 기록</option><option value="due">재점검</option>
+            <option value="archive">관심 목록 밖</option>${verdicts.map(v=>'<option>'+v+'</option>').join('')}</select></label>
+          <label>기록 검색<input type="search" id="journal-query" placeholder="종목·가설·메모" autocomplete="off"></label>
+        </div>
+        <div class="journal-filtered" hidden>
+          <span id="journal-count" role="status"></span><button class="ui-link" type="button" id="journal-reset">검색과 필터 초기화</button>
+        </div>
+        <div id="journal-items"></div>
+      </section>
+    </div>`;
   }
   const el=id=>document.getElementById('journal-'+id);
+  function updateTickers(data,h) {
+    const ticker=el('ticker');
+    if (!ticker) return;
+    const previous=ticker.value;
+    ticker.innerHTML=tickerOptions(data,h.esc,h.index());
+    if (previous && [...ticker.options].some(o=>o.value===previous)) ticker.value=previous;
+    el('write').disabled=!ticker.value;
+  }
   function render(data, h) {
     if (!el('items')) return;
     const {esc, due, history, today, scenarios, payoff}=h;
@@ -180,6 +210,9 @@ const Journal = (() => {
     const shown=rows.filter(({active,r,signals,t,records})=>
       (filter==='all' || filter==='due' && signals.length || filter==='archive' && !active || filter===r.verdict) &&
       (!query || [t,r.issuer?.name,data.stocks[t]?.name,...records.flatMap(v=>[v.idea,v.counter,v.note])].some(v=>v?.toLowerCase().includes(query))));
+    const filtered=!!query || filter!=='all';
+    el('count').parentElement.hidden=!filtered;
+    el('count').textContent=filtered?'조건에 맞는 기록 '+shown.length+'곳':'';
     el('items').innerHTML=shown.map(({t,active,r,records,signals,ctx})=>{
       const name=active?'<a href="#stocks/'+encodeURIComponent(t)+'">'+esc(t)+' · '+esc(data.stocks[t].name)+'</a>':esc(t)+' · '+
         (r.issuer?esc(r.issuer.name)+' · ':'')+(ctx.candidate?'검토 대기':'관심 목록 밖');
@@ -194,7 +227,9 @@ const Journal = (() => {
         '<p><b>다음 점검</b> '+esc(r.due || '날짜 미정')+' · '+esc(r.condition || '조건 미설정')+'</p>'+
         '<details data-journal-log="'+esc(t)+'"'+(opened.has(t)?' open':'')+'><summary>전체 판단과 당시 분기 수치 · '+records.length+'건</summary>'+
         history(records)+'</details></article>';
-    }).join('') || '<p class="empty">'+(rows.length?'조건에 맞는 기록이 없습니다.':'관심 종목을 고르고 가설과 가장 강한 반론을 기록해 보세요.')+'</p>';
+    }).join('') || (rows.length?'<p class="empty">조건에 맞는 기록이 없습니다.</p>':
+      x.blocked || x.invalid.length?'<p class="empty">열 수 있는 기록이 없습니다.</p>':
+      '<div class="journal-empty"><strong>아직 기록한 가설이 없습니다.</strong><p>관심 종목이나 검토 대기 기업을 골라 가설과 가장 강한 반론을 남겨 보세요.</p></div>');
     const models=Object.keys(data.stocks).map(t=>{
       const saved=scenarios(t), years=[1,3,5].filter(y=>payoff(t,y));
       if (!saved.length && !years.length) return '';
@@ -209,6 +244,12 @@ const Journal = (() => {
     if (!el('items')) return;
     const refresh=()=>render(data,h), status=el('status');
     el('query').oninput=el('filter').onchange=refresh;
+    el('reset').onclick=()=>{
+      el('query').value=''; el('filter').value='all';
+      refresh();
+      el('query').focus();
+    };
+    el('write').disabled=!el('ticker').value;
     el('write').onclick=()=>h.open(el('ticker').value);
     el('export').onclick=()=>{
       try {
@@ -248,6 +289,6 @@ const Journal = (() => {
     };
     refresh();
   }
-  return {candidates, context, read, list, append, backup, decode, restore, outdated, panel, mount, render};
+  return {candidates, context, read, list, append, backup, decode, restore, outdated, panel, mount, render, updateTickers};
 })();
 if (typeof module!=='undefined') module.exports=Journal;

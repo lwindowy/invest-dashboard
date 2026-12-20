@@ -23,7 +23,7 @@ test('only identical accession, issuer, period and status may share evidence',()
   d.dailyReview.bySector={};
   d.dailyReview.notes={[item.acc]:{...row,sector:'old'}};
   assert.deepEqual(desk.entries(d)[0].refs.map(x=>x.name),['old']);
-  assert.equal(desk.panel({},false),'');
+  assert.deepEqual(desk.entries({}),[]);
 });
 test('filter stale, future, different dates and identical company from price sample',()=>{
   const rows=['A','B','C','D'].map(ticker=>({ticker,asof:'2026-12-18',fpe:10}));
@@ -47,4 +47,22 @@ test('no untrusted or late filing links, markup and invalid comment IDs',()=>{
   assert.doesNotMatch(render(old),/<img|news.ycombinator/);
   for (const change of [{filed:'2026-12-21'},{url:'javascript:bad'},{url:old.url.replace('/1/','/2/')}])
     assert.doesNotMatch(render({...old,...change}),/form.htm|&lt;img|javascript/);
+});
+
+test('legacy queue requires a unique SEC listing, filing, issuer and period before enabling notes',()=>{
+  const legacy={ticker:item.ticker,acc:item.acc};
+  const listing={t:item.ticker,cik:1,name:'Issuer A',end:item.end,acc:item.acc};
+  const resolve=(rows,extra={})=>make([]).entries({dailyReview:{
+    queue:[legacy],bySector:{one:{results:[{...row,...extra}]}}
+  }},rows)[0];
+  const identified=resolve([listing]);
+  assert.equal(identified.name,listing.name);
+  assert.equal(identified.cik,1);
+  assert.equal(identified.end,item.end);
+  for (const change of [{t:'B'},{acc:'other'},{cik:0},{cik:2},{end:'2025-12-01'}])
+    assert.equal(resolve([{...listing,...change}]).cik,undefined);
+  assert.equal(resolve([listing,listing]).cik,undefined);
+  assert.equal(resolve([listing],{annual:{url:'https://www.sec.gov/Archives/edgar/data/2/000000000226000001/form.htm'}}).cik,undefined);
+  assert.equal(resolve([listing],{scale:{}}).cik,undefined);
+  assert.deepEqual(legacy,{ticker:item.ticker,acc:item.acc});
 });
