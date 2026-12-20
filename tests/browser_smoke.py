@@ -146,12 +146,21 @@ class Snapshot:
     def markets(self):
         p, loc = self.page, self.page.locator
         self.visit("home", "#week-hyp")
+        loc("#btn-settings").click()
         loc("#btn-color").click()
+        loc("#density").select_option("compact")
+        loc("#display-settings [data-sync-open]").click()
+        loc("#sync-dialog[open] #sync-details").wait_for()
+        self.check()
+        p.keyboard.press("Escape")
+        loc("#display-settings [data-ui-close]").click()
         loc("#btn-theme").click()
         style = loc("html").evaluate("e=>[e.dataset.color,e.dataset.theme]")
         p.reload()
         loc("#week-hyp").wait_for()
+        assert style == ["us", "dark"]
         assert loc("html").evaluate("e=>[e.dataset.color,e.dataset.theme]") == style
+        assert loc("html").get_attribute("data-density") == "compact"
         self.visit("home/market", "[data-help]")
         loc("[data-help]").first.click()
         loc("#help-dialog[open]").wait_for()
@@ -191,11 +200,21 @@ class Snapshot:
         assert months.first.get_attribute("data-month") != start
         months.first.click()
         assert months.first.get_attribute("data-month") == start
+        collapsed = loc("#btn-menu").is_visible()
+        if collapsed:
+            loc("#btn-menu").click()
+            p.keyboard.press("Escape")
+            assert loc("#btn-menu").get_attribute("aria-expanded") == "false"
+            loc("#btn-menu").click()
         loc('#tabs a[data-tab="industry"]').focus()
         p.keyboard.press("Enter")
-        loc('#tabs [data-tab="industry"][aria-current="page"]').wait_for()
+        loc('#tabs [data-tab="industry"][aria-current="page"]').wait_for(state="attached")
         loc(".sm-map").wait_for()
-        assert p.evaluate("document.activeElement.dataset.tab") == "industry"
+        if collapsed:
+            assert p.evaluate("document.activeElement.id") == "btn-menu"
+            assert not loc("#tabs").is_visible()
+        else:
+            assert p.evaluate("document.activeElement.dataset.tab") == "industry"
         snapshot = json.loads((self.folder / "map.json").read_text())
         rows = snapshot["rows"]
         assert loc("[data-sm][aria-label]").count() == loc("#map-symbol option").count() == len(rows)

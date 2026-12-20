@@ -45,6 +45,8 @@
   }
   var root = document.documentElement;
   var $ = function (id) { return document.getElementById(id); };
+  const icon = DashboardUI.icon;
+  DashboardUI.init({$,store});
 
   // ───────── 표시 형식 ─────────
   function esc(s) {
@@ -4559,6 +4561,7 @@
     displayedLaunches=launchState();
     var tab = DATA.tabs.filter(function (t) { return t.id === state.tab; })[0] || DATA.tabs[0];
     state.tab = tab.id;
+    root.dataset.section = tab.id;
     if (renderView.last !== state.tab + '/' + state.stock) { renderView.last = state.tab + '/' + state.stock; window.scrollTo(0, 0); }
     if (tab.id==='home' && state.stock!=='market') {
       $('view').innerHTML=weeklyHome();
@@ -4604,29 +4607,44 @@
   let pendingData = null, refreshFailed = false, displayedDay = null;
   function renderChrome() {
     document.title = DATA.site.title;
-    $('site-title').textContent = DATA.site.title;
+    $('site-title').textContent = DATA.site.title === '나의 투자 대시보드' ? '투자 대시보드' : DATA.site.title;
     var t = new Date(DATA.generated_at);
     var when = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(t);
-    $('updated').textContent = '마지막 갱신 ' + when + ' (한국 시간) · 약 30분마다 자동 갱신 · 주가 15분가량 지연';
+    $('updated').textContent = when + ' 갱신 · 한국 시간 · 주가 약 15분 지연';
     var notes = [];
     var hours = (Date.now() - t.getTime()) / 36e5;
     if (hours > 3) notes.push('자동 갱신이 ' + Math.floor(hours) + '시간째 멈춰 있습니다. 아래 숫자는 마지막 갱신 시점의 값입니다.');
     var issues = (DATA.errors || []).map(function (e) { return e.where; }).filter(Boolean);
     var stale = Object.values(DATA.series || {}).filter(function (s) { return s.stale; }).length;
     var missing = Object.values(DATA.series || {}).filter(function (s) { return s.value == null; }).length;
-    const expanded = $('notice').querySelector('details[open]');
-
-    $('notice').innerHTML = (pendingData ? '<p class="notice" role="status">새 자료가 도착했습니다. 화면을 바꾸거나 지금 적용하면 작성 중인 내용과 차트가 초기화됩니다. <button type="button" class="btn small" id="apply-update">지금 적용</button></p>' : '') +
+    const summary = issues.length || stale || missing ?
+      '수집 오류 '+issues.length+'건 · 이전 값 '+stale+'개 · 값 없음 '+missing+'개' : '수집 상태';
+    const status = $('sync-summary');
+    status.hidden = false;
+    status.classList.toggle('has-issues', !!(issues.length || missing || stale));
+    status.innerHTML = summary + icon('info',15);
+    const review=DATA.dailyReview;
+    $('sync-details').innerHTML =
+      '<p>마지막 갱신 ' + esc(when) + ' (한국 시간)<br>약 30분마다 자동 갱신 · 주가 15분가량 지연</p>' +
+      (review?.paused ? '<p class="notice">기업 심사 · '+esc(review.paused)+(review.date?' · '+esc(review.date)+' 목록 유지':'')+'</p>' : '') +
+      '<p><b>' + summary + '</b></p>' +
+      (issues.length ? '<p>갱신하지 못한 항목은 마지막 기준일을 확인하세요.</p><ul>'+
+        [...new Set(issues)].map(k=>'<li>'+esc(k)+'</li>').join('')+'</ul>' : '') +
+      (stale || missing ? '<details><summary>이전 값과 미확인 지표</summary><ul>'+
+        Object.values(DATA.series).filter(s=>s.stale || s.value==null).map(s=>
+          '<li>'+esc(s.name)+' · '+(s.value==null?'값 없음':esc(s.asof || s.period || '기준일 미확인')+' 이전 값')+'</li>').join('')+'</ul></details>' : '');
+    $('alerts').innerHTML = (pendingData ? '<p class="notice" role="status">새 자료가 도착했습니다. 화면을 바꾸거나 지금 적용하면 작성 중인 내용과 차트가 초기화됩니다. <button type="button" class="btn small" id="apply-update">지금 적용</button></p>' : '') +
       (refreshFailed ? '<p class="notice" role="status">새 자료를 확인하지 못해 마지막으로 읽은 화면을 유지합니다. 10분 후 다시 확인합니다. <button type="button" class="btn small" data-retry-dashboard>지금 다시 받기</button></p>' : '') +
-      notes.map(function (n) { return '<p class="notice" role="status">' + esc(n) + '</p>'; }).join('') +
-      (issues.length ? '<details class="notice"'+(expanded?' open':'')+'><summary>수집 오류 '+issues.length+'건 · 지표 중 이전 값 '+stale+'개 · 값 없음 '+missing+'개</summary>'+
-        '<p>갱신하지 못한 항목은 마지막 기준일을 확인하세요.</p><p>'+esc([...new Set(issues)].join(' · '))+'</p></details>' : '');
+      notes.map(function (n) { return '<p class="notice" role="status">' + esc(n) + '</p>'; }).join('');
     $('foot').innerHTML = esc(DATA.site.disclaimer) + '<br>출처: Yahoo Finance(주가·환율·지수·원자재·재무), FRED(금리·스프레드·경제지표), 연준(FOMC 일정), CFTC(선물 포지션), SEC(공시·내부자 매매·13F). 무료 데이터는 개인 용도로만 씁니다.';
   }
   function renderButtons() {
     var dark = root.dataset.theme === 'dark', us = root.dataset.color === 'us';
-    $('btn-theme').textContent = dark ? '밝은 화면' : '어두운 화면';
-    $('btn-color').textContent = us ? '색: 미국식 (상승 초록)' : '색: 한국식 (상승 빨강)';
+    const button=$('btn-theme');
+    button.title=dark ? '밝은 화면' : '어두운 화면';
+    button.setAttribute('aria-label',button.title);
+    button.innerHTML=icon(dark?'sun':'moon',20);
+    $('btn-color').textContent = us ? '미국식 (상승 초록)' : '한국식 (상승 빨강)';
   }
   function render() { renderChrome(); renderTabs(); renderView(); displayedDay = kstToday(); }
 

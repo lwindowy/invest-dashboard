@@ -31,7 +31,11 @@ def audit(snapshot, axe, ticker, theme):
 
     def style(key, value):
         if loc("html").get_attribute("data-" + key) != value:
+            if key == "color":
+                loc("#btn-settings").click()
             loc("#btn-" + key).click()
+            if key == "color":
+                page.keyboard.press("Escape")
         assert loc("html").get_attribute("data-" + key) == value
 
     def dialog(name, opener, ready="dialog[open]"):
@@ -43,6 +47,12 @@ def audit(snapshot, axe, ticker, theme):
 
     style("theme", theme)
     check("home")
+    dialog("settings", "#btn-settings")
+    dialog("sync", "#sync-summary")
+    if loc("#btn-menu").is_visible():
+        loc("#btn-menu").click()
+        check("menu")
+        page.keyboard.press("Escape")
     routes = [
         ("home/market", "[data-help]"), ("macro", "[data-chart]"),
         ("flows", "#view .card"), ("calendar", "[data-month]"),
