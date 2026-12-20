@@ -69,6 +69,8 @@ def audit(snapshot, axe, ticker, theme):
         ("opportunities/history", "#od-history"),
         ("stocks", "#watch-add"), ("journal", "#journal-items"),
     ]
+    if (snapshot.folder / "industry-scan.json").is_file():
+        routes.append(("opportunities/explore/value", "#ig-scope"))
     kr = snapshot.data["watchlist"]["kr"]
     if kr:
         routes.append(("stocks/" + kr[0]["ticker"], "#calc p"))
@@ -95,6 +97,13 @@ def audit(snapshot, axe, ticker, theme):
             for summary in loc(".series-notes summary").all():
                 summary.click()
             check("indicator notes")
+        elif route == "opportunities/explore/value":
+            if loc("#ig-tools").is_visible():
+                loc("#ig-tools").click()
+            loc("[data-ig-mode=all]").click()
+            for summary in loc("#ig summary").all():
+                summary.click()
+            check("industry screen and issuer evidence")
         elif route == "opportunities/explore/screener":
             loc("#scr-advanced>summary").click()
             loc(".discover-help summary").click()

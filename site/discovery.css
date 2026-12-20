@@ -660,7 +660,6 @@ margin:0; padding:0; background:none; }
   .od-saved { padding:17px; }
   .od-scope { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); padding:5px 10px; gap:0 6px; }
   .od-scope a { grid-column:span 2; font-size:14px; min-height:40px; }
-  .od-scope a:nth-child(n+4) { grid-column:span 3; }
   .od-scope a[aria-current] { background:var(--accent-bg); }
   .od-scope a[aria-current]::after { display:none; }
 }

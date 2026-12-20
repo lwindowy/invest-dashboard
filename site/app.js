@@ -3938,6 +3938,8 @@
       route();
     }});
   const discoveryUI=createDiscovery({esc,fmt,today:kstToday,weekRange,weeklyCompanies,weeklyPicks,entries:reviewEntries,studyBoard});
+  const industryScan=IndustryScan.create({readData,esc,saved:scanSaved,toggle:changeBookmark,csvBtn,
+    today:kstToday,entries:reviewEntries});
   function sectorBoard() {
     const list=DATA.sectors || [];
     if (!list[sectorIndex]) sectorIndex=0;
@@ -3990,7 +3992,7 @@
   });
   SECTIONS.opportunities = function () {
     const view=['history','explore','saved'].includes(state.stock)?state.stock:'review';
-    const scope=['old','new','hidden','screener'].includes(state.detail)?state.detail:'sectors';
+    const scope=['old','new','hidden','screener','value'].includes(state.detail)?state.detail:'sectors';
     discover.active=view==='explore' && scope==='hidden';
     scan.active=discover.active || (view==='explore' && scope==='new');
     let section;
@@ -4002,6 +4004,7 @@
       section='<section class="od-pane od-browse">'+discoveryUI.nav(scope,DATA,discover.data)+
         (scan.active?'<section class="od-market" id="scan-panel">'+scanBody()+'</section>':
           scope==='old'?'<div id="opportunities">'+opportunities()+'</div>':
+          scope==='value'?'<section id="ig" aria-label="산업별 가치와 성장"></section>':
           scope==='screener'?SECTIONS.screener():sectorBoard())+'</section>';
     } else section=reviewList.panel(DATA);
     return '<div id="od-root" class="od-root">'+discoveryUI.intro(DATA,view,scenarioPicker())+section+'</div>';
@@ -4639,7 +4642,8 @@
       ['관심 뉴스','[data-part=newsfeed]'],['알림','[data-part=alerts]'],['일정','[data-part=events]'],['금리·환율','[data-part=rows]']
     ]);
     if (tab.id==='opportunities') {
-      discoveryUI.mount(()=>reviewList.visibleTicker());
+      discoveryUI.mount(()=>industryScan.visibleTicker() || reviewList.visibleTicker());
+      if ($('ig')) industryScan.mount(DATA);
       if ($('saved-companies')) mountSaved();
       reviewList.mount(DATA,state.detail);
       if (nav) document.querySelector(nav.matches('.od-scope')?'.od-scope [aria-current]':'.od-views [aria-current]')?.focus({preventScroll:true});

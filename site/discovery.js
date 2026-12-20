@@ -12,7 +12,7 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
     table.querySelectorAll('.od-stock-more>td').forEach(cell=>{cell.colSpan=count;});
   });
   const views=[['review','list','기업 검토'],['explore','compass','직접 탐색'],['saved','book','보관함'],['history','history','검증 기록']];
-  const scopes=[['sectors','산업별'],['screener','스크리너'],['new','S&P 500'],['hidden','미국 상장사'],['old','업종 비교']];
+  const scopes=[['sectors','산업별'],['value','가치·성장'],['screener','스크리너'],['new','S&P 500'],['hidden','미국 상장사'],['old','업종 비교']];
   const md=iso=>esc(iso.slice(5).replace('-','.'));
   const current=(k,key)=>k===key?' aria-current="page"':'';
   function status(d) {
@@ -106,7 +106,7 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
     const point=(name,value)=>`<div><dt>${name}</dt><dd>${esc(value || '미확인')}</dd></div>`;
     const n=members.length;
     return `<div class="od-between"><h2>${esc(s.name)}</h2><span class="od-source">${last?.date?md(last.date)+' 검토':'심사 전'}</span></div>
-      <p>${esc(s.demand)}</p>
+      <p>${esc(s.demand)} <a class="ui-link" href="#opportunities/explore/value/theme/${encodeURIComponent(s.name)}">이 산업의 가치·성장 비교 ${icon('arrow',16)}</a></p>
       <dl class="od-points">${point('현재 병목',s.now)}${point('다음 병목',s.next)}
         ${point('수혜 가설',s.value)}${point('반론',s.risk)}</dl>
       <div class="od-between"><h3>검토 대기 ${n}곳</h3>
@@ -273,6 +273,7 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
         <div>${r?`<a class="ui-link" href="#opportunities/review/${url}">검토 보기</a>`:''}
         ${watch?`<a class="ui-link" href="#stocks/${url}">종목 분석</a>`:
           `<a class="ui-link" href="https://finance.yahoo.com/quote/${url}" target="_blank" rel="noopener noreferrer">시세 ↗</a>`}
+        ${listed.has(t)?`<a class="ui-link" href="#opportunities/explore/value/${url}">가치·성장</a>`:''}
         ${studyBoard.control(studyBoard.find(t))}
         <button type="button" class="btn small" data-unsave="${esc(t)}" aria-label="${esc(t)} 보관 해제">보관 해제</button></div></article>`;
     }).join('');

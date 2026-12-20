@@ -912,6 +912,88 @@ class Snapshot:
         assert len(p.evaluate("JSON.parse(localStorage['weeklyStudy.v1'])")) == 3
         self.check()
 
+    def industry(self):
+        """Start with a real scan. Exercise the independent error, CSV and private-note paths."""
+        p, loc = self.page, self.page.locator
+        g = json.loads((self.folder / "industry-scan.json").read_text(encoding="utf-8"))
+        assert g["generated_at"] == self.data["generated_at"]
+        self.failed.add("industry-scan")
+        self.visit("opportunities/explore/value", "#ig .ig-empty button")
+        self.failed.clear()
+        self.override["industry-scan"] = dict(g, generated_at="old")
+        loc("#ig .ig-empty button").click()
+        p.wait_for_function("document.querySelector('#ig .ig-empty button') !== null")
+        assert loc("#ig-title").count() == 0
+        self.override.clear()
+        loc("#ig .ig-empty button").click()
+        if not g["rows"]:
+            loc("#ig .ig-empty").wait_for()
+            return
+        loc("#ig-scope").wait_for()
+        assert loc("[data-ig-mode=both] b").inner_text().replace(",", "") == str(g["stats"]["both"])
+        loc("[data-ig-mode=all]").click()
+        if len(g["rows"]) > 15:
+            loc("[data-ig-more]").click()
+            assert loc("[data-ig-company]").count() == min(30, len(g["rows"]))
+        for mode in ["growth", "sales", "priced", "both", "all"]:
+            loc(f"[data-ig-mode={mode}]").click()
+            self.check()
+        if loc("#ig-tools").is_visible():
+            loc("#ig-tools").click()
+        loc("#ig-sort").select_option("discount")
+        loc("#ig-scope").select_option(index=1)
+        loc("#ig-query").fill("____NO_COMPANY____")
+        loc("#ig-list .ig-empty").wait_for()
+        loc("#ig-list [data-ig-reset]").click()
+        sample = next((r for r in g["rows"] if "median" in r["value"] and r["t"] not in self.data["stocks"]),
+                      g["rows"][0])
+        t = sample["t"]
+        loc("#ig-query").fill(t)
+        loc(f'[data-ig-company="{t}"]').click()
+        assert t in loc("#ig-title").inner_text()
+        for item in loc("#ig-report summary").all():
+            item.click()
+            self.check()
+        if "median" in sample["value"]:
+            loc("[data-ig-eps]").fill("10")
+            assert "33.1%" in loc("[data-ig-output]").inner_text()
+            loc("[data-ig-per]").select_option(index=1)
+            loc("[data-ig-eps]").fill("")
+            assert "정수" in loc("[data-ig-output]").inner_text()
+        with p.expect_download() as file:
+            loc("#ig-export button").click()
+        table = list(csv.reader(io.StringIO(file.value.path().read_text(encoding="utf-8-sig"))))
+        assert any(r[3] == t for r in table[1:])
+        assert all(len(r) == len(table[0]) for r in table)
+        loc("[data-ig-save]").click()
+        assert loc("[data-ig-save]").get_attribute("aria-pressed") == "true"
+        assert t in p.evaluate("JSON.parse(localStorage.getItem('scanSaved.v1'))")
+        form = loc(".ig-note")
+        if form.count():
+            form.locator("[name=idea]").fill("테스트 가설")
+            form.locator("[name=evidence]").fill("보상 기준 확인 <img src=x>")
+            form.locator("[name=due]").fill(g["day"])
+            form.locator("button").click()
+            assert "추가했습니다" in form.locator("[role=status]").inner_text()
+            rec = p.evaluate("t=>JSON.parse(localStorage.getItem('hypothesis.v1.'+t))[0]", t)
+            assert rec["issuer"]["cik"] == sample["cik"] and rec["issuer"]["acc"] == sample["acc"]
+            assert rec["q"]["cash"] is None and rec["q"]["shares"] is None
+            assert "보상 기준 확인" in rec["note"]
+            self.visit("journal", ".journal-entry")
+            assert "보상 기준 확인" in loc("#journal-items").inner_text()
+            assert not loc("#journal-items img").count()
+        self.visit("opportunities/saved", "[data-unsave]")
+        loc(f'#saved-companies a[href="#opportunities/explore/value/{t}"]').click()
+        loc("#ig-title").wait_for()
+        assert t in loc("#ig-title").inner_text()
+        self.check()
+        self.visit("opportunities/explore", '#sector-content a[href*="/value/theme/"]')
+        loc('#sector-content a[href*="/value/theme/"]').click()
+        loc("#ig-scope").wait_for()
+        assert loc("#ig-scope").input_value().startswith("theme:")
+        self.check()
+
+
     def empty_watchlist(self):
         self.override["dashboard"] = {**self.data, "stocks": {}}
         self.visit("stocks", "[data-retry-dashboard]")
@@ -939,6 +1021,10 @@ def main():
             home.overview()
             home.saved()
             home.page.context.close()
+            if (args.data / "industry-scan.json").is_file():
+                scan = Snapshot(browser, args.data, width)
+                scan.industry()
+                scan.page.context.close()
             smoke = Snapshot(browser, args.data, width)
             smoke.markets()
             smoke.calendar()

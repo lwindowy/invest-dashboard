@@ -220,7 +220,8 @@ const Journal = (() => {
       const label=prev?.verdict && prev.verdict!==r.verdict ? prev.verdict+' → '+r.verdict : r.verdict || '판단 미기록';
       return '<article class="journal-entry"><header><h3>'+name+'</h3>'+
         '<span>'+esc(r.day)+' · '+esc(label)+'</span>'+
-        (active || ctx.candidate?'<button type="button" class="btn small" data-hyp="'+esc(t)+'">다시 점검</button>':'')+'</header>'+
+        (active || ctx.candidate?'<button type="button" class="btn small" data-hyp="'+esc(t)+'">다시 점검</button>':
+          r.issuer && !ctx.conflict?'<a class="ui-link" href="#opportunities/explore/value/'+encodeURIComponent(t)+'">가치·성장 다시 보기</a>':'')+'</header>'+
         (signals.length?'<b class="journal-due">'+esc(signals.join(' · '))+'</b>':'')+
         '<p class="journal-idea">'+esc(r.idea)+'</p><p><b>반론</b> '+esc(r.counter || '미기록')+'</p>'+
         '<p><b>판단 근거</b> '+esc(r.note || '미기록')+'</p>'+
