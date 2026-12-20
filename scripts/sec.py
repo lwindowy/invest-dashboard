@@ -107,9 +107,12 @@ def stopped():
 def verify_watch(config, previous, today):
     """Confirm known issuers on data.sec.gov before requesting any archive documents."""
     prior = (previous or {}).get("sec") or {}
-    if prior.get("fetched") == str(today) and not prior.get("stale"):
+    companies = prior.get("companies") or {}
+    entries = config["watchlist"].get("us", [])
+    if (prior.get("fetched") == str(today) and not prior.get("stale")
+            and all(companies.get(e["ticker"]) and not companies[e["ticker"]].get("stale") for e in entries)):
         return
-    for entry in config["watchlist"].get("us", []):
+    for entry in entries:
         ticker = entry["ticker"]
         cik = (prior.get("companies") or {}).get(ticker, {}).get("cik")
         if not str(cik).isdigit() or stopped():
@@ -138,6 +141,16 @@ def directory(tickers):
     if not rows:
         raise ValueError("SEC 종목 목록 없음")
     return rows
+
+
+def watch_directory(tickers, warn, label):
+    """A missing ticker in an incomplete response does not mean the issuer left EDGAR."""
+    try:
+        return directory(tickers), True
+    except Exception as exc:
+        warn(label, exc)
+        confirmed = {t: _client.verified[t] for t in tickers if t in _client.verified}
+        return confirmed or None, False
 
 
 def local(tag):
@@ -467,10 +480,8 @@ def build(config, prev, today, warn):
             and all(t in known and not (prev.get("companies") or {}).get(t, {}).get("stale") for t in us)):
         # 오늘 이미 받았고 새로 추가된 종목이 없다. 목록에서 뺀 종목만 지운다
         return {**prev, "companies": with_clusters({t: c for t, c in (prev.get("companies") or {}).items() if t in us}, config, today)}
-    try:
-        ciks = directory(us)
-    except Exception as exc:
-        warn("SEC 종목 목록", exc)
+    ciks, complete = watch_directory(us, warn, "SEC 종목 목록")
+    if ciks is None:
         return {**prev, "stale": True,
                 "companies": {t: c for t, c in (prev.get("companies") or {}).items() if t in us},
                 "managers": [previous_manager(m, us) for m in old_managers.values()],
@@ -479,7 +490,10 @@ def build(config, prev, today, warn):
     for entry in config["watchlist"].get("us", []):
         ticker = entry["ticker"]
         if ticker not in ciks:
-            not_on_sec.append(ticker)
+            if complete:
+                not_on_sec.append(ticker)
+            elif old := (prev.get("companies") or {}).get(ticker):
+                companies[ticker] = {**old, "stale": True}
             continue
         cik, title = ciks[ticker]
         watch_names[ticker] = (entry["name"], match_key(title))
@@ -499,6 +513,8 @@ def build(config, prev, today, warn):
     gaps = []
     for cfg in configured.values():
         try:
+            if not complete:
+                raise ValueError("일부 관심 기업의 SEC 번호 확인 대기")
             managers.append(manager(cfg, old_managers.get(int(cfg["cik"])), watch_names))
         except Exception as exc:
             warn(f"13F {cfg['name']}", exc)

@@ -171,6 +171,67 @@ class SecRecoveryTests(unittest.TestCase):
         self.assertEqual(data["dailyReview"]["queue"], previous["dailyReview"]["queue"])
         get.assert_called_once()
 
+    @patch("requests.get")
+    def test_partially_verified_watchlist_keeps_known_filings_and_flags_unknown_issuers(self, get):
+        config = {"watchlist": {"us": self.config["watchlist"]["us"] + [{"ticker": "NEW", "name": "New"}]}}
+        known = {"TEST": {"cik": 11}, "NEW": {"cik": 22}}
+        prior = {"fetched": "2026-12-19", "companies": known}
+        get.side_effect = [response({"cik": "00011", "tickers": ["TEST"], "name": "Test",
+                                     "filings": {"recent": {"form": ["10-Q"], "filingDate": [str(DAY)],
+                                      "accessionNumber": ["0000000011-26-123456"], "primaryDocument": ["test.htm"]}}}),
+                           response({}, 403)]
+        sec.verify_watch(config, {"sec": prior}, DAY)
+        warnings = []
+        def warn(label, exc):
+            warnings.append(label)
+        with patch("financials.yf.Ticker") as price:
+            fin = financials.build(config, dict(prior, v=financials.VERSION), DAY, warn, [])
+            price.assert_not_called()
+        self.assertEqual(set(fin["companies"]), set(known))
+        self.assertTrue(all(c["stale"] for c in fin["companies"].values()))
+        self.assertEqual(fin["not_on_sec"], [])
+        filings = sec.build(config, prior, DAY, warn)
+        self.assertEqual(filings["companies"]["TEST"]["filings"][0]["date"], str(DAY))
+        self.assertTrue(filings["companies"]["NEW"]["stale"])
+        self.assertEqual(filings["not_on_sec"], [])
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(warnings, ["SEC 종목 목록 (재무)", "SEC 종목 목록"])
+
+    @patch("requests.get")
+    def test_interrupted_batch_keeps_prior_evidence_then_resumes_unfinished_issuers(self, get):
+        rows = [dict(cik=i, t=f"T{i}", acc=f"a{i}", end="2026-09-30", tag="Revenues",
+                     base=20e6, sales=30e6, growth=50, prior=12, old=0, op=1e6) for i in range(1, 4)]
+        group = dict(name="Test", pool=["T1", "T2", "T3"], firms=[], extra={})
+        universe = dict(fetched=str(DAY), rows=rows)
+        yesterday = "2026-12-19"
+        old = dict(date=yesterday, results=[dict(ticker="OLD", acc="b", status="정성 검토")])
+        previous = dict(dailyReview=dict(date=yesterday, bySector={"Test": old}, index=0,
+                                        queue=[dict(ticker="OLD", acc="b")]))
+        get.side_effect = [response({}), response({}, 429), response({}), response({})]
+        data, recovered = {}, {}
+        with patch("daily_review.sector_catalog", return_value=[group]), patch("daily_review.expand"), \
+                patch("daily_review.metrics", return_value=dict(cash=1, liquidity=2, dilution=0, margin=1)):
+            self.assertEqual(daily_review.run(data, previous, universe, DAY, reviews=[]), [])
+            state = data["dailyReview"]
+            self.assertTrue(state["paused"])
+            self.assertEqual(state["bySector"]["Test"], old)
+            self.assertEqual(state["date"], yesterday)
+            self.assertEqual(state["pending"]["results"][1]["factsAttempts"], 0)
+            self.assertEqual(state["queue"], previous["dailyReview"]["queue"])
+            self.assertEqual(get.call_count, 2)
+            sec.begin_collection()
+            self.assertEqual(daily_review.run(recovered, data, universe, DAY, reviews=[]), [])
+        resumed = recovered["dailyReview"]
+        self.assertNotIn("paused", resumed)
+        self.assertNotIn("pending", resumed)
+        self.assertEqual(resumed["date"], str(DAY))
+        self.assertEqual(get.call_count, 4)
+        self.assertEqual([r.args[0] for r in get.call_args_list],
+                         [daily_review.FACTS % i for i in (1, 2, 2, 3)])
+        self.assertEqual(len(resumed["done"]), 3)
+        self.assertTrue(all(r["factsAttempts"] == 1 for r in resumed["results"]))
+        self.assertEqual(state["date"], yesterday)
+
     def test_stale_same_day_financials_retried(self):
         old = {"fetched": str(DAY), "v": financials.VERSION,
                "companies": {"TEST": {"stale": True, "cik": 11}}}

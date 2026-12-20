@@ -145,13 +145,15 @@ def annual(cik, index, model, get=download):
 
 def enrich(data, universe, folder, model_factory=Search, get=download):
     state=data.get("dailyReview",{})
-    if state.get("paused") or not state.get("results") or data.get("sourceHealth", {}).get("sec", {}).get("stopped"):
+    if state.get("paused") or not state.get("results"):
         return
     facts={r["acc"]:r for r in universe["rows"]}
     ciks={k:r["cik"] for k,r in facts.items()}
     for row in state["results"]:
         row["scale"]=fundamentals.scale(facts.get(row["acc"]))
     state["bySector"][state["sector"]]["results"]=state["results"]
+    if data.get("sourceHealth", {}).get("sec", {}).get("stopped"):
+        return  # The current financial summary above needs no additional SEC request.
     pending=[r for r in state["results"] if not r.get("annual") and r["acc"] in ciks]
     pending.sort(key=lambda r:r.get("attempts",0))
     pending=[r for r in pending if r.get("attempts",0)<2]

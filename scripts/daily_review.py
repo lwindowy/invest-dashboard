@@ -247,6 +247,21 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
         for firm in group["firms"]:
             firm["acc"] = by_symbol.get(firm["t"])
     done = state["done"] = {k:v for k,v in prior.get("done", {}).items() if k in candidates}
+    # Keep incomplete work apart from the last published batch and its evidence. A retry can
+    # only reuse the exact same issuers/filings on the same day, never yesterday's rotation.
+    pending = state.pop("pending", {})
+    if (pending.get("date") == day and pending.get("results") and
+            pending.get("index") in range(len(sectors)) and
+            sectors[pending["index"]]["name"] == pending.get("sector") and
+            all((r := candidates.get(i["acc"])) and (r["t"], r["cik"]) == (i["ticker"], i.get("cik"))
+                for i in pending["results"])):
+        for field in ("date", "index", "sector", "korea", "results"):
+            if field in pending:
+                state[field] = pending[field]
+        for item in state["results"]:
+            if item.get("metrics"):
+                done[item["acc"]] = item["status"]
+        state.setdefault("history", {})[state["sector"]] = pending["history"]
     selected, history = rotate(state, day, sectors, candidates.values(), compare)
     korea = state.get("korea", {})
     for group in sectors:
@@ -292,11 +307,14 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
             done.pop(r["acc"], None)
             item.update(status="수집 실패", reason="다음 갱신 때 한 번 더 확인" if not attempts else "당일 재시도 실패")
     if interrupted:
-        if not any(item.get("metrics") for item in state["results"]):
-            state = data["dailyReview"] = deepcopy(prior)
-        else:
-            state.setdefault("bySector", {})[state["sector"]] = dict(date=day, results=state["results"])
-        state["paused"] = "SEC 재무 수집 중단 · 다음 갱신 때 계속"
+        published = data["dailyReview"] = deepcopy(prior)
+        # Only a real attempt advances the retry budget. Never replace the queue's bySector
+        # references with unfinished results or treat a rollover as a completed day.
+        published.pop("pending", None)
+        if any(item.get("factsAttempts") or item.get("metrics") for item in state["results"]):
+            published["pending"] = dict(date=day, index=state["index"], sector=state["sector"],
+                                        results=state["results"], korea=korea, history=history)
+        published["paused"] = "SEC 재무 수집 중단 · 다음 갱신 때 계속"
         return []
     state["remaining"] = sum(t in by_symbol and t not in history for t in sectors[state["index"]]["pool"])
     previous_day = state.setdefault("bySector", {}).get(state["sector"], {})

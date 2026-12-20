@@ -107,6 +107,22 @@ def replay(source, temp, when=None):
 
     after = read(data / "dashboard.json")
     assert len(fred_calls) == 1, "FRED 거절 뒤 추가 요청"
+    health = after["sourceHealth"]
+    fred = health["fred"]
+    assert fred["stopped"] == "HTTP 403" and fred["received"] == 0
+    previous = before.get("sourceHealth", {})
+    for key in ("lastCompleteAt", "lastReceivedAt"):
+        assert fred[key] == previous.get("fred", {}).get(key), key
+    if after["dailyReview"].get("paused"):
+        assert health["sec"]["lastReviewAt"] == previous.get("sec", {}).get("lastReviewAt")
+    prices = after["reviewPrices"]
+    assert prices["day"] == after["reviewDay"]
+    for ticker, group in prices["targets"].items():
+        assert ticker not in group["peers"]
+        assert group["cik"] not in group["peerIds"].values()
+        if ticker in prices["quotes"]:
+            quote = prices["quotes"][ticker]
+            assert quote["cik"] == group["cik"] and quote["asof"] <= after["reviewDay"]
     assert after["valuation"]["history"] == before["valuation"]["history"], "이전 PER 변경"
     for key, old in before["series"].items():
         if old.get("source") == "FRED" and key in after["series"]:
@@ -138,6 +154,11 @@ def main():
         _, later = replay(again, Path(directory) / "monday", monday)
         assert later["reviewDay"] == str(monday.date()) and later["dailyReview"].get("paused")
         assert later["weeklyAudit"] == second["weeklyAudit"] and not later.get("discoveries")
+        assert not later["sourceHealth"]["sec"]["current"]
+        for key in ("date", "queue", "conditional"):
+            assert later["dailyReview"].get(key) == second["dailyReview"].get(key), key
+        for t, price in later["reviewPrices"]["quotes"].items():
+            assert price["asof"] < later["reviewDay"], t
         for key in ("days", "outcomes"):
             assert later["signalStudy"][key] == second["signalStudy"][key]
         for key, old in second["series"].items():

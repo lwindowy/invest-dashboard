@@ -461,20 +461,22 @@ def build(config, prev, today, warn, deferred=None):
               "labels": LABELS, "method": METHOD, "companies": companies, "not_on_sec": sorted(not_on_sec & keep)}
     if not todo:
         return result
-    try:
-        ciks = {t: c[0] for t, c in sec.directory(keep).items()}
-    except Exception as exc:
-        warn("SEC 종목 목록 (재무)", exc)
+    issuers, complete = sec.watch_directory(keep, warn, "SEC 종목 목록 (재무)")
+    if issuers is None:
         if not same_day:
             result["fetched"] = prev.get("fetched")
             result["companies"] = {t: {**c, "stale": True} for t, c in old.items() if t in keep}
         return result
-    weekly = weekly_prices([e["ticker"] for e in todo if e["ticker"] in ciks])
+    ciks = {t: c[0] for t, c in issuers.items()}
+    weekly = weekly_prices([e["ticker"] for e in todo if e["ticker"] in ciks]) if not sec.stopped() else {}
     for entry in todo:
         t = entry["ticker"]
         if t not in ciks:
-            companies.pop(t, None)
-            not_on_sec.add(t)
+            if complete:
+                companies.pop(t, None)
+                not_on_sec.add(t)
+            elif t in old:
+                companies[t] = {**old[t], "stale": True}
             continue
         cik = ciks[t]
         companies.pop(t, None)
@@ -482,6 +484,10 @@ def build(config, prev, today, warn, deferred=None):
         prior = old.get(t) or {}
         if str(prior.get("cik")) != str(cik) or prior.get("since") != entry.get("sec_since"):
             prior = {}
+        if sec.stopped():
+            if prior:
+                companies[t] = {**prior, "stale": True}
+            continue
         try:
             try:   # 주식 분할 이력 (Yahoo). 못 받으면 보정 없이 만들고 표시한다
                 sp = yf.Ticker(t).splits
