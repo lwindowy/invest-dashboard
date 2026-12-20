@@ -195,3 +195,37 @@ class SecRecoveryTests(unittest.TestCase):
             self.assertTrue(got["stale"])
             self.assertEqual(got["fetched"], prior["fetched"])
             read.assert_not_called()
+
+
+class SourceHealthTests(unittest.TestCase):
+    def test_last_success_belongs_to_the_source_not_a_replay_or_fallback(self):
+        first, later = (f"{DAY}T{hour}:10:00+09:00" for hour in (10, 11))
+        ids = {"A", "B"}
+        ctx = dict(config={"watchlist": {"us": [{}, {}]}}, today=DAY, fred_client=fetch.FredRequests(),
+                   fred_at=first, review_at=first, fred={"A": 1, "B": 2})
+        firm = dict(fetched=str(DAY), companies={"A": {}, "B": {"stale": True}})
+        universe = dict(fetched=str(DAY), checkedAt=first, rows=[{}, {}])
+        fresh = dict(sec=firm, dailyReview=dict(date=str(DAY), results=[dict(status="보류")]))
+        prior = fetch.source_health(ctx, fresh, firm, universe, ids)
+        self.assertEqual(prior["fred"]["lastCompleteAt"], first)
+        self.assertEqual(prior["sec"]["filings"], 1)
+        self.assertEqual(prior["sec"]["lastReviewAt"], first)
+        ctx.update(prev=dict(fresh, sourceHealth=prior), review_at=later, fred_at=later,
+                   alternate={"A": "미국 재무부"})
+        partial = fetch.source_health(ctx, fresh, firm, universe, ids)
+        self.assertEqual(partial["fred"]["lastReceivedAt"], later)
+        self.assertEqual(partial["fred"]["lastCompleteAt"], first)
+        self.assertEqual(partial["fred"]["received"], 1)
+        self.assertEqual(partial["fred"]["missing"], 0)
+        self.assertEqual(partial["sec"]["lastReviewAt"], first)
+        ctx["prev"] = fresh
+        self.assertIsNone(fetch.source_health(ctx, fresh, firm, universe, ids)["sec"]["lastReviewAt"])
+        ctx.update(prev=dict(fresh, sourceHealth=partial), fred={}, alternate={}, today=DAY + dt.timedelta(days=1))
+        paused = fetch.source_health(ctx, fresh, firm, dict(universe, stale=True), ids)
+        self.assertEqual(paused["fred"]["lastCompleteAt"], first)
+        self.assertEqual(paused["fred"]["lastReceivedAt"], later)
+        self.assertEqual(paused["fred"]["missing"], 2)
+        self.assertFalse(paused["sec"]["current"])
+        self.assertEqual(paused["sec"]["financials"], 0)
+        self.assertEqual(paused["sec"]["lastReviewAt"], first)
+        self.assertEqual(paused["sec"]["lastUniverseAt"], first)

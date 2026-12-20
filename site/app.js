@@ -3927,7 +3927,9 @@
   }
   const reviewDesk=createReviewDesk({esc,fmt,money,signed,peerPrice,impliedGrowth,today:kstToday,getScreen:()=>SCR,
     hypothesisButton:t=>canRecord(t)?hypothesisButton(t):'<small>가설 기록 전 발행사 확인 필요</small>'});
-  const reviewList=createReviewList({$,esc,fmt,signed,desk:reviewDesk,entries:reviewEntries,stockFile,
+  const studyBoard=createStudyBoard({esc,fmt,today:kstToday,data:()=>DATA,entries:reviewEntries,
+    listed:()=>discover.data,desk:reviewDesk,changed:()=>reviewList.refreshDecision()});
+  const reviewList=createReviewList({$,esc,fmt,signed,desk:reviewDesk,entries:reviewEntries,stockFile,studyBoard,
     bookmarks:scanSaved,changeBookmark,recorded:t=>!!hypothesisLog(t).length,canRecord,
     issuerStatus:()=>discover.error?'error':discover.loading?'loading':'ready',retryIssuer:loadDiscovery,
     priceStatus:()=>scrErr?'error':SCR?'ready':'loading',today:kstToday,
@@ -3935,7 +3937,7 @@
       history.replaceState(null,'','#opportunities/review');
       route();
     }});
-  const discoveryUI=createDiscovery({esc,fmt,today:kstToday,weekRange,weeklyCompanies,weeklyPicks,entries:reviewEntries});
+  const discoveryUI=createDiscovery({esc,fmt,today:kstToday,weekRange,weeklyCompanies,weeklyPicks,entries:reviewEntries,studyBoard});
   function sectorBoard() {
     const list=DATA.sectors || [];
     if (!list[sectorIndex]) sectorIndex=0;
@@ -4563,7 +4565,7 @@
     const today=kstToday();
     return Overview.render(DATA,today,weekRange(today),{
       esc,md,weekday,value,change,sparkline,weeklyCompanies,weeklyPicks,reviewEntries,
-      researchDigest,reviewStatus,weekHypotheses,weekIndustry,focusSector,lessons:weeklyLessons
+      researchDigest,reviewStatus,weekHypotheses,weekIndustry,focusSector,studyBoard,lessons:weeklyLessons
     });
   }
   // 발사 시각이나 보존 기한이 지나면 같은 배포본에서도 목록이 달라진다.
@@ -4598,7 +4600,7 @@
       return;
     }
     if (tab.id==='journal') {
-      $('view').innerHTML=journal ? journal.panel(DATA,esc,candidateIndex()) : '<p>기록 화면을 불러오지 못했습니다. 새로고침해 주세요.</p>';
+      $('view').innerHTML=journal ? '<div class="card study-journal" data-study-summary>'+studyBoard.summary()+'</div>'+journal.panel(DATA,esc,candidateIndex()) : '<p>기록 화면을 불러오지 못했습니다. 새로고침해 주세요.</p>';
       journal?.mount(DATA,journalHelpers);
       updateHypothesisAgenda();
       return;
@@ -4658,13 +4660,16 @@
   let pendingData = null, refreshFailed = false, displayedDay = null;
   function sourceDetails(health) {
     const {fred, sec}=health || {};
-    const rows=[];
+    const rows=[], timestamp=value=>String(value).replace('T',' ').slice(0,16);
     if (sec && Number.isInteger(sec.watch)) {
       const parts=[
         sec.current?`비교 기업 ${sec.comparable.toLocaleString('ko-KR')}곳 확인`:
           sec.universe?`비교 기업 ${sec.universe} 자료 유지`:'비교 기업 미확인',
         `관심 기업 ${sec.watch}곳 중 공시 ${sec.filings}곳 · 재무 ${sec.financials}곳 확인`
       ];
+      if (sec.lastUniverseAt) parts.push('비교 자료 수신 '+timestamp(sec.lastUniverseAt));
+      if (sec.lastReviewAt) parts.push('최근 정상 심사 '+timestamp(sec.lastReviewAt));
+      else parts.push('마지막 정상 심사 시각 미확인');
       if (sec.listed) parts.push(`상장 목록 ${sec.listed} 기준`);
       if (sec.stopped) parts.push('추가 요청 중단 · '+sec.stopped);
       rows.push(['SEC 공시와 재무',parts]);
@@ -4676,7 +4681,8 @@
       }
       if (fred.missing) parts.push(`${fred.missing}개 미갱신`);
       if (fred.stopped) parts.push('추가 요청 중단 · '+fred.stopped);
-      if (fred.lastComplete && fred.received!==fred.total) parts.push('최근 전체 확인 '+fred.lastComplete);
+      if (fred.lastReceivedAt && fred.lastCompleteAt!==fred.lastReceivedAt) parts.push('최근 일부 수신 '+timestamp(fred.lastReceivedAt));
+      parts.push(fred.lastCompleteAt?'최근 전체 수신 '+timestamp(fred.lastCompleteAt):'마지막 전체 수신 시각 미확인');
       rows.push(['경제지표 원자료',parts]);
     }
     return rows.map(([title,parts])=>`<div class="sync-source"><strong>${esc(title)}</strong>

@@ -53,17 +53,22 @@ const Overview = (() => {
     const review=data.dailyReview;
     const list=reviewEntries(), main=list.filter(x=>x.key==='queue').length;
     const picks=weeklyPicks(week,today);
-    const picked=picks.length?`<div class="week-approved"><strong>최종 선정 ${picks.length}곳</strong>${weeklyCompanies(week,today)}</div>`:
-      !Array.isArray(data.discoveries) || !review?.paused?weeklyCompanies(week,today):'<p>이번 주 최종 선정 내역이 없습니다.</p>';
-    const status=review?.paused?`<span class="week-delay">${icon('info',15)} 자동 심사 일시정지 · ${esc(review.paused)}</span>`:'';
+    const state=WeeklyStudy.publicState(data,today);
+    const picked=picks.length?`<div class="week-approved"><strong>공개 최종 선정 ${picks.length}곳</strong>${weeklyCompanies(week,today)}</div>`:
+      state==='complete' || state==='disconnected'?weeklyCompanies(week,today):'';
+    const delay=state==='paused'?'자동 심사 일시정지 · '+review.paused:
+      state==='partial'?'일부 기업 심사 미완료':state==='waiting'?'오늘 심사 자료 대기':'';
+    const prior=review?.date && review.date<week.start;
+    const status=delay?`<span class="week-delay">${icon('info',15)} ${esc(delay)}${date(review?.date)?' · '+date(review.date)+' 목록 유지':''}</span>`:'';
     const queue=list.length?`<div class="week-queue">
-      <div><div class="queue-title">검토 대기 <strong>${list.length}곳</strong></div>
+      <div><div class="queue-title">${prior?'전주까지 누적':'검토 대기'} <strong>${list.length}곳</strong></div>
         <div class="queue-breakdown">정성 검토 ${main}곳 <span>조건부 ${list.length-main}곳</span>
         ${date(review?.date)?`<span>${date(review.date)} 기준</span>`:''}</div>
       </div>
       <a class="btn primary rd-home" href="#opportunities/review">공시·반론·가격 확인 ${icon('arrow',16)}</a>
     </div>`:'';
-    return status+queue+`<div class="week-result">${picked}</div>`+researchDigest()+(review?.paused?'':reviewStatus());
+    return status+queue+(picked?`<div class="week-result">${picked}</div>`:'')+`
+      <div data-study-summary>${helpers.studyBoard.summary()}</div>`+researchDigest()+(review?.paused?'':reviewStatus());
   }
   function render(data,today,week,helpers) {
     const {esc,weekHypotheses,weekIndustry,focusSector,lessons}=helpers;

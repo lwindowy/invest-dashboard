@@ -51,6 +51,7 @@ def audit(snapshot, axe, ticker, theme):
         loc(".week-study summary").click()
         check("weekly study")
         loc(".week-study summary").click()
+    dialog("private weekly choices", "[data-study-open]")
     dialog("settings", "#btn-settings")
     dialog("sync", "#sync-summary")
     if loc("#btn-menu").is_visible():
@@ -127,6 +128,8 @@ def audit(snapshot, axe, ticker, theme):
                 loc("[data-rd-ticker]").first.click()
                 loc("[data-rd=evidence]").wait_for()
                 check("company")
+                if loc("[data-study-edit]").count():
+                    dialog("study decision", "[data-study-edit]")
                 if loc(".od-industry-question").count():
                     loc(".od-industry-question summary").click()
                     check("related industry")

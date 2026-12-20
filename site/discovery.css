@@ -661,3 +661,38 @@ margin:0; padding:0; background:none; }
   .od-scope a[aria-current]::after { display:none; }
 }
 @media(max-width:365px) { .od-views a { font-size:13px; } }
+
+/* Personal study decisions share the existing dialog and navigation. */
+.study-journal { margin-bottom:16px; }
+.study-line,.study-actions { display:flex; gap:8px 14px; flex-wrap:wrap; align-items:center; }
+.study-line { justify-content:space-between; }
+.study-line small { display:block; margin-top:3px; font-size:13px; color:var(--sub); }
+.study-line strong { font-weight:650; font-size:15px; }
+.study-line .ui-link { min-height:35px; }
+.week-discoveries [data-study-summary],.od-saved [data-study-summary] { padding-top:13px; border-top:1px solid var(--rule); }
+.od-saved [data-study-summary] { margin-top:15px; }
+.study-form, .study-filters { display:grid; gap:15px; }
+.study-form small,.study-choice summary,.study-filters label,.study-form [data-due] small { color:var(--sub); font-size:13px; }
+.study-form :is(input,textarea),.study-filters input,.study-transfer input { width:100%; min-width:0; padding:9px 11px; border:1px solid var(--line); border-radius:9px; font:inherit; font-weight:450; color:var(--ink); background:var(--card); resize:vertical; }
+.study-form [role=status],.study-due { color:var(--caution); font-weight:600; }
+.study-form [role=status]:empty { display:none; }
+.study-form .ui-link,.study-choice p .ui-link { font-size:inherit; display:inline; }
+.study-filters { grid-template-columns:1fr 1fr; gap:10px; }
+.study-count { font-weight:650; color:var(--ink); }
+.study-choice { border-top:1px solid var(--rule); padding:13px 0; }
+.study-choice p { font-size:14px; white-space:pre-line; margin:7px 0; }
+.study-choice p b { color:var(--sub); font-weight:600; margin-right:5px; }
+.study-choice .ui-actions { margin-top:9px; }
+.study-choice .study-line span { font-size:13px; }
+.study-choice details { margin-top:8px; }
+.study-transfer { padding-top:14px; border-top:1px solid var(--rule); }
+.study-transfer > * { margin-block:9px; }
+@media(max-width:600px) {
+  .study-actions { justify-content:space-between; }
+  .study-actions .ui-link { flex:1; }
+  .study-actions .btn { min-height:41px; }
+  .study-filters { grid-template-columns:1fr; }
+  .study-filters select,.study-filters input,.study-form :is(input,textarea,select) { font-size:16px; }
+  .study-line { gap:4px 10px; }
+  .study-line strong { font-size:14px; }
+}

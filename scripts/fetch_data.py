@@ -1498,6 +1498,7 @@ def fetch_fred_batch(ctx, fred_ids):
                 warn("FRED " + sid, "직전 자료보다 오래된 기준일")
                 continue
             ctx["fred"][sid] = values
+            ctx["fred_at"] = dt.datetime.now(KST).isoformat(timespec="seconds")
 
 
 def build_series(ctx, series):
@@ -1531,11 +1532,13 @@ def source_health(ctx, data, fin, universe, fred_ids):
     prior = (ctx.get("prev") or {}).get("sourceHealth", {})
     alternate = ctx.get("alternate", {})
     primary = set(ctx["fred"]) - alternate.keys()
+    last_fred, last_sec = prior.get("fred", {}), prior.get("sec", {})
     fred = dict(total=len(fred_ids), received=len(primary), missing=len(fred_ids - ctx["fred"].keys()),
                 stopped=ctx["fred_client"].reason, via="API" if ctx["fred_client"].key else "CSV",
                 alternate={source: sorted(k for k, v in alternate.items() if v == source)
                            for source in sorted(set(alternate.values()))},
-                lastComplete=day if primary == fred_ids else prior.get("fred", {}).get("lastComplete"))
+                lastReceivedAt=ctx.get("fred_at") if primary else last_fred.get("lastReceivedAt"),
+                lastCompleteAt=ctx.get("fred_at") if primary == fred_ids else last_fred.get("lastCompleteAt"))
 
     def count(obj):
         if obj.get("fetched") != day or obj.get("stale"):
@@ -1548,6 +1551,17 @@ def source_health(ctx, data, fin, universe, fred_ids):
                   universe=universe.get("fetched"), current=current,
                   comparable=len(universe.get("rows") or []), filings=count(filings), financials=count(fin),
                   watch=len(ctx["config"]["watchlist"].get("us", [])))
+    def complete(snapshot):
+        review = snapshot.get("dailyReview") or {}
+        return (review.get("date") == day and not review.get("paused") and review.get("results")
+                and all(r.get("status") in ("정성 검토", "조건부 검토", "자료 부족", "보류") for r in review["results"]))
+
+    # Old snapshots may have a successful day but no exact time. Do not timestamp a cache hit.
+    status["lastReviewAt"] = last_sec.get("lastReviewAt")
+    if (current and complete(data) and not complete(ctx.get("prev") or {})
+            and (status["lastReviewAt"] or "")[:10] != day):
+        status["lastReviewAt"] = ctx.get("review_at")
+    status["lastUniverseAt"] = universe.get("checkedAt") or last_sec.get("lastUniverseAt")
     return {"fred": fred, "sec": status}
 
 
@@ -1741,6 +1755,7 @@ def main():
     try:
         notices = daily_review.run(data, prev, universe, review_day, compare=kr_peers.compare,
                                    companies=fin.get("companies") if fin.get("fetched") == str(review_day) else None)
+        ctx["review_at"] = dt.datetime.now(KST).isoformat(timespec="seconds")
         if notices and os.getenv("RUNNER_TEMP"):
             (Path(os.environ["RUNNER_TEMP"]) / "new-reviews.json").write_text(json.dumps(notices))
     except Exception as exc:

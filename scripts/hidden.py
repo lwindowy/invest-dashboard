@@ -6,6 +6,7 @@ import datetime as dt
 import json
 import math
 import urllib.request
+from zoneinfo import ZoneInfo
 
 import sec
 
@@ -168,6 +169,7 @@ def update(folder, today, warn, reuse, previous_path=None):
                     and len(current["rows"]) < .8 * len(prev["rows"])):
                 raise ValueError("같은 분기 비교 기업이 20% 넘게 감소해 재확인 필요")
             data = validate(current, today)
+            data["checkedAt"] = dt.datetime.now(ZoneInfo("Asia/Seoul")).isoformat(timespec="seconds")
         except Exception as exc:
             warn("숨은 기회 SEC", exc)
             data = dict(prev, stale=True) if prev else None

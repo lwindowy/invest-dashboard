@@ -1,6 +1,6 @@
 // Routes remain plain hash links so an analysis can be opened or bookmarked directly.
 'use strict';
-function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,entries}) {
+function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,entries,studyBoard}) {
   const {icon}=DashboardUI;
   // Spanning hidden columns would reserve space for them and split percentages.
   const narrow=matchMedia('(max-width:820px)');
@@ -24,7 +24,9 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
   }
   function intro(d,view,tools) {
     const w=weekRange(), warning=status(d), approved=weeklyPicks(w,today());
-    const selected=approved.length?'이번 주 선정 '+approved.length+'곳':Array.isArray(d.discoveries)?'이번 주 선정 내역 없음':'선정 목록 미연결';
+    const gate=WeeklyStudy.publicState(d,today());
+    const selected=approved.length?'공개 선정 '+approved.length+'곳':gate==='disconnected'?'선정 목록 미연결':
+      gate!=='complete'?'공개 심사 대기':'공개 선정 없음';
     return `<header class="od-intro">
       <div><div class="od-heading"><h1>기회 발굴</h1>
         <button type="button" class="ui-link od-tools" id="od-tools" aria-haspopup="dialog">${icon('tools',16)}종목 도구</button></div>
@@ -138,7 +140,8 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
       <div class="od-week-info">
         <div><h3>주간 선정</h3>${picks.length?
           `<button class="ui-link" data-od-weeks>${picks.map(x=>esc(x.ticker)).join(' · ')} 근거 보기 ${icon('down',15)}</button>`:
-          '<p>저장된 최종 선정 내역이 없습니다.</p>'}
+          week.every(x=>x.kind==='확인')?'<p>7일 심사 완료 · 최종 선정 0곳</p>':
+          week.some(x=>x.kind==='확인')?'<p>확인한 날에 선정 없음 · 주간 결과 미확정</p>':'<p>정상 심사 기록 대기</p>'}
           <p>매주 최대 세 곳까지 직접 선정합니다. 대기 목록은 여러 날에 걸친 검토 대상입니다.</p></div>
         <div><h3>주간 기록이 있는 날</h3>
           ${observed.length?observed.map(({day,kind})=>`<p>${md(day)} · ${esc(batches[day].sector)} · ${kind}</p>`).join(''):
@@ -250,7 +253,8 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
   function saved(tickers) {
     return `<section class="od-pane od-saved"><div class="od-headrow"><h2>보관한 기업 <span>${tickers.length}곳</span></h2>
       <a class="ui-link" href="#opportunities/explore">직접 탐색 ${icon('right',15)}</a></div>
-      <p class="hint">이 브라우저에 보관한 전체 목록입니다. 기업 검토에서는 심사 대기 중인 기업만 보입니다.</p>
+      <div data-study-summary>${studyBoard.summary()}</div>
+      <p class="hint">이 브라우저에 보관한 전체 목록입니다. 기업 번호와 분기 공시가 확인되면 주간 결정을 남길 수 있습니다.</p>
       <p id="saved-message" role="status"></p><div id="saved-companies"></div></section>`;
   }
   function savedRows(d, tickers, map, hidden, screen) {
@@ -269,6 +273,7 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
         <div>${r?`<a class="ui-link" href="#opportunities/review/${url}">검토 보기</a>`:''}
         ${watch?`<a class="ui-link" href="#stocks/${url}">종목 분석</a>`:
           `<a class="ui-link" href="https://finance.yahoo.com/quote/${url}" target="_blank" rel="noopener noreferrer">시세 ↗</a>`}
+        ${studyBoard.control(studyBoard.find(t))}
         <button type="button" class="btn small" data-unsave="${esc(t)}" aria-label="${esc(t)} 보관 해제">보관 해제</button></div></article>`;
     }).join('');
   }

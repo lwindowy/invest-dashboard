@@ -814,6 +814,98 @@ class Snapshot:
         assert save.get_attribute("aria-pressed") == "false"
         self.check()
 
+    def weekly(self):
+        """Keep private decisions separate from a paused or completed public review."""
+        p, loc = self.page, self.page.locator
+        stamp = dt.datetime.fromisoformat(self.data["generated_at"]).astimezone(dt.timezone(dt.timedelta(hours=9)))
+        today = stamp.date()
+        earlier = today - dt.timedelta(days=1)
+        review = self.data.get("dailyReview") or {}
+        # Only override the state for this isolated test. Do not pretend to approve a public review.
+        paused = dict(review, paused="최신 SEC 자료 대기", date=str(earlier))
+        self.override["dashboard"] = dict(self.data, dailyReview=paused, discoveries=[])
+        self.visit("home", "[data-study-open]")
+        loc("[data-study-open]").click()
+        assert not loc("[data-study-zero]").count()
+        p.keyboard.press("Escape")
+        self.override["dashboard"]["dailyReview"] = dict(review, date=str(today), paused=None,
+                                                        results=[{"status": "보류"}])
+        p.reload()
+        loc("[data-study-open]").click()
+        loc("[data-study-zero]").click()
+        loc("#study-zero textarea").fill("더 관찰할 필요")
+        loc("#study-zero [type=submit]").click()
+        loc("#study-board").get_by_text("공부 0곳으로 결정", exact=False).wait_for()
+        assert "더 관찰할 필요" in loc("#study-board").inner_text()
+        p.keyboard.press("Escape")
+        assert "공부 0곳으로 기록" in loc("[data-study-summary]").inner_text()
+        self.check()
+
+        self.override["dashboard"]["dailyReview"] = paused
+        queue = review.get("queue", []) + review.get("conditional", [])
+        if not queue:
+            return
+        p.reload()
+        loc("[data-study-open]").wait_for()
+        self.visit("opportunities/review", "[data-rd-ticker]")
+        ticker = loc("[data-rd-ticker]").first.get_attribute("data-rd-ticker")
+        loc("[data-rd-ticker]").first.click()
+        loc("#rd-detail [data-study-edit]").wait_for()
+        loc("#rd-detail [data-study-edit]").click()
+        loc("#study-editor [name=kind]").select_option("study")
+        loc("#study-editor [name=reason]").fill("개인 검토 예시 <b>텍스트</b>")
+        loc("#study-editor [name=question]").fill("다음 실적에 바뀌는 것은?")
+        loc("#study-editor [name=due]").fill(str(today))
+        loc("#study-editor [type=submit]").click()
+        loc("#study-editor").wait_for(state="hidden")
+        assert "내 재점검" in loc("#rd-schedule").inner_text()
+        self.visit("journal", "[data-study-open]")
+        loc("[data-study-open]").click()
+        assert ticker in loc(".study-choice").inner_text()
+        assert "<b>텍스트</b>" in loc(".study-choice").inner_text()
+        assert not loc("[data-study-zero]").count()
+        loc("#study-board [type=search]").fill("다음 실적")
+        assert loc(".study-choice").count() == 1
+        loc(".study-transfer summary").click()
+        with p.expect_download() as download:
+            loc("[data-study-export]").click()
+        payload = download.value.path().read_bytes()
+        events = json.loads(payload)["events"]
+        assert [e["kind"] for e in events] == ["none", "study"]
+        assert events[-1]["ticker"] == ticker and events[-1]["acc"] in [x["acc"] for x in queue]
+        p.keyboard.press("Escape")
+        p.evaluate("localStorage.removeItem('weeklyStudy.v1')")
+        p.reload()
+        loc("[data-study-open]").click()
+        loc(".study-transfer summary").click()
+        file = dict(name="study.json", mimeType="application/json", buffer=payload)
+        loc(".study-transfer input").set_input_files(file)
+        loc("[data-study-restore]:enabled").wait_for()
+        loc("[data-study-restore]").click()
+        loc(".study-transfer [role=status]").filter(has_text="2건 복원").wait_for()
+        loc(".study-transfer input").set_input_files(file)
+        loc(".study-transfer [role=status]").filter(has_text="추가 0건").wait_for()
+        assert loc("[data-study-restore]").is_disabled()
+        p.keyboard.press("Escape")
+        monday = today + dt.timedelta(days=7 - today.weekday())
+        p.clock.set_fixed_time(dt.datetime.combine(monday, dt.time(0, 1), stamp.tzinfo))
+        self.visit("home", "[data-study-open]")
+        assert "전주까지 누적" in loc(".queue-title").inner_text()
+        assert "미결정" in loc("[data-study-summary]").inner_text()
+        loc("[data-study-open]").click()
+        loc("#study-board select").select_option("due")
+        loc("[data-study-again]").click()
+        loc("#study-editor [name=kind]").select_option("done")
+        loc("#study-editor [name=reason]").fill("재점검 완료")
+        loc("#study-editor [name=question]").fill("새 공시 확인")
+        loc("#study-editor [type=submit]").click()
+        assert not loc(".study-choice").count()
+        loc("#study-board select").select_option(str(monday))
+        loc("#study-board [type=search]").fill("다음 실적")
+        assert "다음 실적" in loc(".study-choice details[open]").inner_text()
+        assert len(p.evaluate("JSON.parse(localStorage['weeklyStudy.v1'])")) == 3
+        self.check()
+
     def empty_watchlist(self):
         self.override["dashboard"] = {**self.data, "stocks": {}}
         self.visit("stocks", "[data-retry-dashboard]")
@@ -857,10 +949,13 @@ def main():
             issuer = Snapshot(browser, args.data, width)
             issuer.issuer_and_refresh()
             issuer.page.context.close()
+            choices = Snapshot(browser, args.data, width)
+            choices.weekly()
+            choices.page.context.close()
             empty = Snapshot(browser, args.data, width)
             empty.empty_watchlist()
             empty.page.context.close()
-            print(f"{width}px · 전체 탭, {len(smoke.data['stocks'])}종목, 개인 기록, 탐색, 복구 통과", flush=True)
+            print(f"{width}px · 전체 탭, {len(smoke.data['stocks'])}종목, 개인 기록과 주간 결정, 탐색, 복구 통과", flush=True)
         browser.close()
 
 

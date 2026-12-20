@@ -1,12 +1,13 @@
 // The queue is shared across the list, the mobile detail route and industry links.
 // Filters live for this visit only. Bookmarks and notes use the existing storage keys.
 'use strict';
-function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,changeBookmark,
+function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,studyBoard,bookmarks,changeBookmark,
                            recorded,canRecord,issuerStatus,retryIssuer,priceStatus,today,clearRoute}) {
   const {icon,dialog}=DashboardUI;
   const model=ReviewModel;
   const narrow=matchMedia('(max-width:820px)');
-  const defaults={stage:'',sector:'',price:'',query:'',sort:'default',only:false};
+  const defaults={stage:'',sector:'',price:'',decision:'',query:'',sort:'default',only:false};
+  const decisions={new:'미결정',...WeeklyStudy.types};
   const pricing={ready:'선행 PER 비교 가능',partial:'주가 확인·PER 비교 대기',missing:'주가 미확인'};
   const filters={...defaults};
   const sorts={default:'기본 순서',growth:'매출 증가율순',date:'최근 검토순',name:'이름순'};
@@ -56,6 +57,8 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
         ${option('','전체',filters.price)}
         ${Object.entries(pricing).map(([v,n])=>option(v,n+' · '+items.filter(x=>desk.priceState(data,x)===v).length+'곳',filters.price)).join('')}
         </select></label>`:''}
+      <label class="ui-field">내 주간 결정<select id="rd-decision">${option('','전체',filters.decision)}
+        ${Object.entries(decisions).map(([v,n])=>option(v,n,filters.decision)).join('')}</select></label>
       <label class="ui-field">정렬<select id="rd-sort">
         ${Object.entries(sorts).map(([k,v])=>option(k,v,filters.sort)).join('')}</select></label>
       <div class="ui-actions"><button class="btn" id="rd-reset">조건 초기화</button><button class="btn primary" id="rd-apply">적용</button></div>`);
@@ -63,6 +66,7 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
       filters.sector=by('industry').value;
       filters.sort=by('sort').value;
       filters.price=by('pricing')?.value || '';
+      filters.decision=by('decision').value;
       sector='';
       modal.close();
       renderList();
@@ -97,7 +101,9 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
       list.scrollTop=b.offsetTop+b.offsetHeight-list.clientHeight;
   }
   function pricePool() {
-    return filters.price?items.filter(x=>desk.priceState(data,x)===filters.price):items;
+    const states=new Map(studyBoard.current().items.map(i=>[i.cik,i.kind]));
+    return items.filter(x=>(!filters.price || desk.priceState(data,x)===filters.price) &&
+      (!filters.decision || (states.get(x.cik) || 'new')===filters.decision));
   }
   function renderList(keep=false) {
     const saved=bookmarks(), {all,list}=model.filter(pricePool(),filters,saved);
@@ -113,8 +119,8 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
     }
     by('kept').setAttribute('aria-pressed',String(filters.only));
     by('kept').innerHTML=icon('book',18,filters.only);
-    by('filter').setAttribute('aria-pressed',String(!!filters.sector || !!filters.price || filters.sort!=='default'));
-    const markers=[filters.sector,pricing[filters.price],filters.only?'북마크':'',filters.sort!=='default'?sorts[filters.sort]:''].filter(Boolean);
+    by('filter').setAttribute('aria-pressed',String(!!filters.sector || !!filters.decision || !!filters.price || filters.sort!=='default'));
+    const markers=[filters.sector,pricing[filters.price],decisions[filters.decision],filters.only?'북마크':'',filters.sort!=='default'?sorts[filters.sort]:''].filter(Boolean);
     by('applied').innerHTML=markers.length?`<div class="od-between od-active-filters"><span>${esc(markers.join(' · '))}</span>
       <button class="ui-link" data-rd="reset">초기화</button></div>`:'';
     const blank=items.length?'조건에 맞는 기업이 없습니다.':paused()?'심사 자료를 기다리고 있습니다.':'현재 대기 기업이 없습니다.';
@@ -204,6 +210,16 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
   function updateNote() {
     if (by('note')) by('note').innerHTML=noteButton();
   }
+  function schedule() {
+    const now=today(), next=data.stocks[active.ticker]?.fund?.earnings?.next;
+    const prior=studyBoard.current().next.find(e=>e.cik===active.cik);
+    const proposed=WeeklyStudy.schedule(now,next);
+    const due=prior?.due || proposed.due;
+    const title=prior?'내 재점검':proposed.source==='earnings'?'실적 발표 예정':'재점검 제안';
+    const info=prior && proposed.source==='earnings' && next!==due?' · 실적 예정 '+md(next):
+      !prior && proposed.source==='suggestion'?' · 실적일 미확인':'';
+    return `${icon('day',16)}<span>${title} <b>${ymd(due)}</b>${info}</span>`;
+  }
   function renderDetail() {
     // A desktop selection or a filter may replace a company opened via a link.
     // Keep the route in sync so a refresh cannot reopen the old company.
@@ -221,7 +237,6 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
       return;
     }
     const ref=selected(), t=active.ticker, saved=bookmarks().includes(t);
-    const next=data.stocks[t]?.fund?.earnings?.next;
     const sectorInput=active.refs.length>1 && !filters.sector ?
       `<label class="od-choose-sector">${esc(ref.name)} ${icon('down',14)}
         <select id="rd-ref" aria-label="심사한 산업">${active.refs.map(r=>
@@ -241,8 +256,9 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
           <span class="od-source">SEC · ${ref.row.scale?.end?ymd(ref.row.scale.end)+' 기준':'기준일 미확인'}</span></div>
           <div class="od-financial"><div id="rd-plot"></div>${stats(ref)}</div></section>`:''}
         <div class="od-detail-foot">
-          <div class="od-schedule">${icon('day',16)}${next && next>=today()?'다음 실적 예정 <b>'+ymd(next)+'</b>':'다음 실적 발표일 미확인'}</div>
-          <button class="ui-link" data-rd="evidence" aria-haspopup="dialog">재무·가격·공시 보기 ${icon('arrow',17)}</button>
+          <div class="od-schedule" id="rd-schedule">${schedule()}</div>
+          <div class="study-actions"><button class="ui-link" data-rd="evidence" aria-haspopup="dialog">재무·가격·공시 보기 ${icon('arrow',17)}</button>
+            ${studyBoard.control(active)}</div>
         </div>
       </div>`;
     plot(active,ref);
@@ -351,6 +367,13 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
       const head=document.createElement('div');
       head.innerHTML=desk.card(data,active,selected());
       by('body').querySelector('.rd-title').replaceWith(head.querySelector('.rd-title'));
+      const facts=by('body').querySelector('.rd-facts > section'), updated=head.querySelector('.rd-facts > section');
+      if (facts && updated && facts.innerHTML!==updated.innerHTML) {
+        const opened=new Set([...facts.querySelectorAll('details[open] > summary')].map(s=>s.textContent));
+        for (const s of updated.querySelectorAll('details > summary'))
+          if (opened.has(s.textContent)) s.parentElement.open=true;
+        facts.replaceWith(updated);
+      }
       refreshPrice();
     }
   }
@@ -382,7 +405,7 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
       }
     }
     const reading=()=>{root.dataset.reading='';};
-    if (opened || filters.sector || filters.price || filters.only || filters.stage || scrollTop) reading();
+    if (opened || filters.sector || filters.price || filters.decision || filters.only || filters.stage || scrollTop) reading();
     root.addEventListener('focusin',reading);
     root.onclick=e=>{reading();click(e);};
     root.onkeydown=keydown;
@@ -414,5 +437,9 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
   function visibleTicker() {
     return by('detail')?.childElementCount ? active?.ticker : null;
   }
-  return {panel,mount,leave,reset,refreshPrice,refreshIdentity,updateNote,visibleTicker};
+  function refreshDecision() {
+    if (by('firms') && filters.decision) renderList(true);
+    else if (active && by('schedule')) by('schedule').innerHTML=schedule();
+  }
+  return {panel,mount,leave,reset,refreshPrice,refreshIdentity,updateNote,visibleTicker,refreshDecision};
 }
