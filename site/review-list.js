@@ -28,7 +28,7 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
           <div class="od-between">
             <h2>검토 대기 <span id="rd-count"></span><span class="od-count-unit">곳</span>${date?`<small class="od-asof">${md(date)} 기준</small>`:''}</h2>
             <div class="od-stack">
-              <button class="icon-btn" id="rd-kept" data-rd="kept" aria-label="북마크만 보기" title="북마크만 보기"></button>
+              <button class="icon-btn" id="rd-kept" data-rd="kept" aria-label="검토 대기 중 북마크만 보기" title="검토 대기 중 북마크만 보기"></button>
               <button class="icon-btn" id="rd-filter" data-rd="filter" aria-label="산업과 정렬" aria-haspopup="dialog" title="산업과 정렬">${icon('sliders',19)}</button>
             </div>
           </div>
@@ -110,7 +110,7 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
       <button class="ui-link" data-rd="reset">초기화</button></div>`:'';
     const blank=items.length?'조건에 맞는 기업이 없습니다.':paused()?'심사 자료를 기다리고 있습니다.':'현재 대기 기업이 없습니다.';
     by('firms').innerHTML=list.map(x=>row(x,saved)).join('') ||
-      `<div class="od-blank">${blank}${items.length?'<button class="ui-link" data-rd="reset">조건 초기화</button>':'<a href="#opportunities/explore">직접 탐색 열기</a>'}</div>`;
+      `<div class="od-blank">${blank}${items.length?'<button class="ui-link" data-rd="reset">조건 초기화</button> <a href="#opportunities/saved">보관함 전체 보기</a>':'<a href="#opportunities/explore">직접 탐색 열기</a>'}</div>`;
     by('firms').scrollTop=keep?scrollTop:0;
     ensureVisible();
     renderDetail();
@@ -395,5 +395,8 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
   window.addEventListener('storage',e=>{
     if (by('firms') && (!e.key || e.key==='scanSaved.v1')) renderList(true);
   });
-  return {panel,mount,leave,reset,refreshPrice,refreshIdentity,updateNote};
+  function visibleTicker() {
+    return by('detail')?.childElementCount ? active?.ticker : null;
+  }
+  return {panel,mount,leave,reset,refreshPrice,refreshIdentity,updateNote,visibleTicker};
 }

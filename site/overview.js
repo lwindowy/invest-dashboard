@@ -4,11 +4,15 @@
 const Overview = (() => {
   const {icon}=DashboardUI;
   const date=iso=>/^\d{4}-\d\d-\d\d$/.test(iso)?iso.slice(5).replace('-','.'):'';
-  function header(market,week) {
-    const views=[['#home','day','이번 주'],['#home/market','chart','전체 시장']];
-    DashboardUI.heading(market?'전체 시장':'이번 주 요약',market?'':date(week.start)+' – '+date(week.end),
-      `<nav class="page-switch" aria-label="홈 화면">${views.map(([href,key,label],i)=>
-        `<a href="${href}"${Boolean(i)===market?' aria-current="page"':''}>${icon(key,17)}${label}</a>`).join('')}</nav>`);
+  function header(week) {
+    DashboardUI.heading('이번 주 요약',date(week.start)+' – '+date(week.end),
+      `<a href="#market" class="ui-link">${icon('chart',17)}전체 시장 ${icon('right',15)}</a>`);
+  }
+  function marketHeader(section) {
+    const views=[['home','전체 시장'],['macro','거시경제'],['flows','큰손·유동성'],['industry','산업 지도']];
+    DashboardUI.heading(views.find(([k])=>k===section)[1],'',
+      `<nav class="page-switch market-switch" aria-label="시장 화면">${views.map(([id,label])=>
+        `<a href="#market${id==='home'?'':'/'+id}"${id===section?' aria-current="page"':''}>${label}</a>`).join('')}</nav>`);
   }
   function indicators(series,{esc,value,change,sparkline}) {
     const tiles=['sp500','nasdaq','kospi','usdkrw'].map(key=>{
@@ -86,9 +90,9 @@ const Overview = (() => {
     return indicators(data.series,helpers)+`<div class="week-grid">`+
       panel('compass','이번 주 발견 기업',link('opportunities','기회 발굴'),discoveries(data,today,week,helpers),'week-discoveries')+
       panel('day','주요 일정 · 오늘부터 7일',link('calendar','달력'),agenda(data,today,week,helpers),'week-agenda')+
-      panel('chart','산업 변화',link('industry','산업 보기'),weekIndustry(today),'week-industry')+
+      panel('chart','산업 변화',link('market/industry','산업 지도'),weekIndustry(today),'week-industry')+
       panel('pen','관심 기업 가설 변화',link('journal','내 기록'),`<div id="week-hyp">${weekHypotheses()}</div>`)+
       study+'</div>';
   }
-  return {header,render};
+  return {header,marketHeader,render};
 })();

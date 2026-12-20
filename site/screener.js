@@ -1,6 +1,6 @@
 // 스크리너와 업종 비교에서 같은 기간·위험 기준을 사용한다.
 'use strict';
-function Screener({store,icon,esc,money,dir,signed,fmt,md,csvBtn}) {
+function Screener({store,icon,esc,money,dir,signed,fmt,md,csvBtn,scanSaved,changeBookmark}) {
   var SF = [
     ['market_cap', '시가총액(달러)', 'cap'], ['pe', 'PER', 'x'], ['fpe', '선행 PER', 'x'], ['ps', 'PSR', 'x'], ['peg', 'PEG', 'x'], ['ev_ebitda', 'EV/EBITDA', 'x'],
     ['rev_growth', '매출 성장률', '%'], ['eps_growth', '이익 성장률', '%'], ['gross_margin', '매출총이익률', '%'], ['op_margin', '영업이익률', '%'],
@@ -163,12 +163,13 @@ function Screener({store,icon,esc,money,dir,signed,fmt,md,csvBtn}) {
       const state=k===sort?` aria-sort="${desc?'descending':'ascending'}"`:'';
       return `<th scope="col"${state}><button type="button" data-ssort="${k}">${esc(sfMeta(k)[1])}${state?(desc?' ↓':' ↑'):''}</button></th>`;
     }).join('');
+    const kept=new Set(scanSaved());
     const body=rows.map(r=>{
       const t=esc(r.ticker), url=encodeURIComponent(r.ticker);
       const link=r.watch?`href="#stocks/${url}"`:`href="https://finance.yahoo.com/quote/${url}" target="_blank" rel="noopener"`;
       const company=esc(r.name || '');
       return `<tr>
-        <th scope="row"><div class="scr-company"><a ${link}>${r.watch?icon('star',14,true):''}${t}${r.watch?'':icon('external',13)}</a>
+        <th scope="row"><div class="scr-company"><button type="button" class="icon-btn" data-scr-save="${t}" aria-pressed="${kept.has(r.ticker)}" aria-label="${t} 보관">${icon('book',15,kept.has(r.ticker))}</button><a ${link}>${r.watch?icon('star',14,true):''}${t}${r.watch?'':icon('external',13)}</a>
           ${r.stale?'<span class="scr-old">이전 값</span>':''}<small title="${company}">${company}</small></div></th>
         <td class="scr-risk">${riskNames[screenRisk(r)]}</td>
         ${cols.map(k=>`<td class="${sort===k?'scr-key':'scr-metric'}"><span class="scr-caption">${esc(sfMeta(k)[1])}</span><b>${sfFmt(r,k)}</b></td>`).join('')}
@@ -244,7 +245,7 @@ function Screener({store,icon,esc,money,dir,signed,fmt,md,csvBtn}) {
       by('#scr-csv').innerHTML=hit.length?csv(hit):'';
       by('#scr-window').hidden=pages<2;
       by('#scr-window').innerHTML=`<span>${all?'전체 표시':(start+1)+'–'+end+'번째 표시'} · CSV는 결과 전체</span>
-        <button type="button" class="ui-link" data-scr-all>${all?pageSize+'개씩 보기':'전체 보기'}</button>`;
+        <button type="button" class="ui-link" data-scr-all>${all?pageSize+'개씩 보기':'결과 전부 펼치기'}</button>`;
       by('#scr-missing').hidden=!missing;
       by('#scr-missing').textContent=`기간·위험 등급 적용 전, 추가 조건의 지표가 없거나 배수를 계산할 수 없는 종목 ${missing}개는 결과에서 뺐습니다.`;
       by('#scr-list').innerHTML=hit.length?grid(hit.slice(start,end)):`<p class="empty">조건에 맞는 종목이 없습니다. <button type="button" class="ui-link" data-clear-screen>모든 종목 보기</button></p>`;
@@ -280,6 +281,13 @@ function Screener({store,icon,esc,money,dir,signed,fmt,md,csvBtn}) {
       const b=e.target.closest('button');
       if (!b) return;
       const d=b.dataset;
+      if (d.scrSave) {
+        const result=changeBookmark(d.scrSave);
+        if (!result) {DashboardUI.dialog('save-error','보관 실패','<p>브라우저에 저장할 수 없습니다.</p>');return;}
+        b.setAttribute('aria-pressed',String(result.adding));
+        b.innerHTML=icon('book',15,result.adding);
+        return;
+      }
       if ('scrStart' in d) {
         input.focus({preventScroll:true});
         window.scrollTo(0,0);

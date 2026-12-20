@@ -11,8 +11,8 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
     const count=columnsFor(table.matches('.od-scan')?'scan':'discover');
     table.querySelectorAll('.od-stock-more>td').forEach(cell=>{cell.colSpan=count;});
   });
-  const views=[['review','list','기업 검토'],['explore','compass','직접 탐색'],['history','history','검증 기록']];
-  const scopes=[['sectors','산업별'],['new','S&P 500'],['hidden','미국 상장사'],['old','업종 비교']];
+  const views=[['review','list','기업 검토'],['explore','compass','직접 탐색'],['saved','book','보관함'],['history','history','검증 기록']];
+  const scopes=[['sectors','산업별'],['screener','스크리너'],['new','S&P 500'],['hidden','미국 상장사'],['old','업종 비교']];
   const md=iso=>esc(iso.slice(5).replace('-','.'));
   const current=(k,key)=>k===key?' aria-current="page"':'';
   function status(d) {
@@ -37,7 +37,7 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
         `<a href="#opportunities/${k}" data-od-view="${k}"${current(k,view)}>${icon(s,17)}${title}</a>`).join('')}</nav>
       <dialog class="ui-dialog narrow" id="od-picker" aria-labelledby="od-picker-title">
         <div class="ui-head"><h2 id="od-picker-title">종목 도구</h2><button class="icon-btn" data-ui-close aria-label="닫기">${icon('close',20)}</button></div>
-        <div class="ui-body">${tools}</div>
+        <div class="ui-body"><p class="notice" id="od-tool-notice" hidden></p>${tools}</div>
       </dialog>
     </header>
     <p class="notice" id="od-missing" hidden>이 기업은 현재 검토 대기 목록에 없습니다. 목록을 다시 확인해 주세요.</p>
@@ -50,7 +50,7 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
       `<a href="#opportunities/explore${k==='sectors'?'':'/'+k}" data-scan-view="${k}"${current(k,scope)}>${esc(title)}<span id="od-size-${k}">${count[k]?fmt(count[k]):''}</span></a>`).join('')}</nav>`;
   }
   let selectedTool='';
-  function mount() {
+  function mount(visibleTicker) {
     const button=document.getElementById('od-tools');
     if (!button) return;
     marketConditions();
@@ -59,7 +59,14 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
       if ([...ticker.options].some(x=>x.value===selectedTool)) ticker.value=selectedTool;
       ticker.onchange=()=>{selectedTool=ticker.value;};
     }
-    button.onclick=()=>document.getElementById('od-picker').showModal();
+    button.onclick=()=>{
+      const selected=visibleTicker(), notice=document.getElementById('od-tool-notice');
+      const available=selected && ticker && [...ticker.options].some(o=>o.value===selected);
+      if (available) ticker.value=selectedTool=selected;
+      notice.hidden=!selected || available;
+      notice.textContent=notice.hidden?'':selected+'은 관심 목록 밖입니다. 아래 도구는 선택한 관심 종목에만 적용됩니다.';
+      document.getElementById('od-picker').showModal();
+    };
     const jump=document.querySelector('[data-od-weeks]');
     if (jump) jump.onclick=()=>{
       const panel=document.getElementById('weekly-audit');
@@ -153,7 +160,7 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
       <div class="od-filter-bar">
         ${scope}
         <button class="btn small" data-od-filters aria-controls="od-options" aria-describedby="od-conditions" aria-expanded="${open}">${icon('sliders',16)}필터</button>
-        <button class="ui-link" data-od-all>전체 보기</button>
+        <button class="ui-link" data-od-all>조건 해제</button>
       </div>
       <div id="od-options"${open?'':' hidden'}>${options}</div>
       <p id="od-conditions"></p>
@@ -233,12 +240,37 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
     return rows?`<table class="od-market-table od-${kind}" aria-label="${map?'S&P 500 수익률':'미국 상장사 매출 비교'}">
       <thead><tr><th scope="col">기업</th>${columns.map(x=>`<th scope="col">${x}</th>`).join('')}
         <th scope="col"><span class="od-sr">보관</span></th></tr></thead><tbody>${rows}</tbody></table>`:
-      '<div class="od-blank">조건에 맞는 기업이 없습니다. 검색어와 필터를 확인하세요.<button class="ui-link" data-od-all>전체 보기</button></div>';
+      '<div class="od-blank">조건에 맞는 기업이 없습니다. 검색어와 필터를 확인하세요.<button class="ui-link" data-od-all>조건 해제</button></div>';
   }
   function toggleRow(row,open) {
     const button=row.querySelector('button[aria-controls]');
     row.nextElementSibling.hidden=!open;
     button.setAttribute('aria-expanded',String(open));
   }
-  return {intro,nav,mount,fold,sectors,sector,days,history,marketTop,marketRow,marketTable,marketConditions,toggleRow,pager,peerRow,peerTable,refreshPeers};
+  function saved(tickers) {
+    return `<section class="od-pane od-saved"><div class="od-headrow"><h2>보관한 기업 <span>${tickers.length}곳</span></h2>
+      <a class="ui-link" href="#opportunities/explore">직접 탐색 ${icon('right',15)}</a></div>
+      <p class="hint">이 브라우저에 보관한 전체 목록입니다. 기업 검토에서는 심사 대기 중인 기업만 보입니다.</p>
+      <p id="saved-message" role="status"></p><div id="saved-companies"></div></section>`;
+  }
+  function savedRows(d, tickers, map, hidden, screen) {
+    if (!tickers.length) return '<div class="od-blank">아직 보관한 기업이 없습니다. 기업 검토나 직접 탐색에서 북마크를 누르세요.</div>';
+    const reviews=new Map(entries().map(x=>[x.ticker,x]));
+    const listed=new Map((hidden?.rows || []).map(x=>[x.t,x.name]));
+    const sp=new Map((map?.rows || []).map(r=>[r[map.fields.indexOf('t')],r[map.fields.indexOf('n')]]));
+    const scr=new Map((screen?.rows || []).map(r=>[r.ticker,r.name]));
+    return tickers.map(t=>{
+      const r=reviews.get(t), watch=Object.hasOwn(d.stocks,t), url=encodeURIComponent(t);
+      const name=watch?d.stocks[t].name:r?.name || sp.get(t) || listed.get(t) || scr.get(t);
+      const areas=[r && (r.key==='queue'?'정성 검토':'조건부 검토'),watch && '관심 종목',sp.has(t) && 'S&amp;P 500',
+        listed.has(t) && '미국 상장사',scr.has(t) && '스크리너'].filter(Boolean);
+      return `<article class="od-save-row"><div><b>${esc(t)}</b> ${esc(name || '')}
+        <small>${areas.join(' · ') || '현재 자료에서 기업 확인 필요'}</small></div>
+        <div>${r?`<a class="ui-link" href="#opportunities/review/${url}">검토 보기</a>`:''}
+        ${watch?`<a class="ui-link" href="#stocks/${url}">종목 분석</a>`:
+          `<a class="ui-link" href="https://finance.yahoo.com/quote/${url}" target="_blank" rel="noopener noreferrer">시세 ↗</a>`}
+        <button type="button" class="btn small" data-unsave="${esc(t)}" aria-label="${esc(t)} 보관 해제">보관 해제</button></div></article>`;
+    }).join('');
+  }
+  return {intro,nav,mount,saved,savedRows,fold,sectors,sector,days,history,marketTop,marketRow,marketTable,marketConditions,toggleRow,pager,peerRow,peerTable,refreshPeers};
 }

@@ -241,7 +241,9 @@ class Snapshot:
             assert self.count["history"] == 1
             page.keyboard.press("Escape")
             assert quote.evaluate("q => document.activeElement===q")
-        loc('.page-switch a[href="#home/market"]').click()
+        assert loc('#tabs .tab').all_text_contents() == ["홈", "시장", "기회 발굴", "종목", "캘린더", "내 기록"]
+        loc('#page-actions a[href="#market"]').click()
+        loc('#tabs [data-tab=market][aria-current]').wait_for(state="attached")
         loc(".regime-grid").wait_for()
         self.outline("시장 항목")
         if loc("[data-bsort]").count():
@@ -252,7 +254,11 @@ class Snapshot:
                 assert sort.get_attribute("aria-pressed") == str(bool(marker)).lower()
                 if marker:
                     assert marker in sort.inner_text()
-        loc('.page-switch a[href="#home"]').click()
+        loc('.market-switch a[href="#market/macro"]').click()
+        loc(".market-switch [href='#market/macro'][aria-current]").wait_for()
+        loc('.market-switch a[href="#market/flows"]').click()
+        loc(".market-switch [href='#market/flows'][aria-current]").wait_for()
+        loc('.brand').click()
         loc("#week-hyp").wait_for()
         self.check()
 
@@ -467,15 +473,19 @@ class Snapshot:
             p.keyboard.press("Escape")
             assert loc("#btn-menu").get_attribute("aria-expanded") == "false"
             loc("#btn-menu").click()
-        loc('#tabs a[data-tab="industry"]').focus()
+        loc('#tabs a[data-tab="market"]').focus()
         p.keyboard.press("Enter")
-        loc('#tabs [data-tab="industry"][aria-current="page"]').wait_for(state="attached")
-        loc(".sm-map").wait_for()
+        loc('#tabs [data-tab="market"][aria-current="page"]').wait_for(state="attached")
+        loc(".regime-grid").wait_for()
         if collapsed:
             assert p.evaluate("document.activeElement.id") == "btn-menu"
             assert not loc("#tabs").is_visible()
         else:
-            assert p.evaluate("document.activeElement.dataset.tab") == "industry"
+            assert p.evaluate("document.activeElement.dataset.tab") == "market"
+        loc(".market-switch [href='#market/industry']").focus()
+        p.keyboard.press("Enter")
+        loc(".sm-map").wait_for()
+        assert loc(".market-switch [aria-current]").inner_text() == "산업 지도"
         self.outline("산업 항목")
         snapshot = json.loads((self.folder / "map.json").read_text())
         rows = snapshot["rows"]
@@ -776,6 +786,34 @@ class Snapshot:
         assert self.count["ai/" + t] == 0
         self.check()
 
+    def saved(self):
+        p, loc = self.page, self.page.locator
+        self.visit("screener", "[data-scr-save]")
+        assert loc("#tabs [aria-current]").text_content() == "기회 발굴"
+        assert loc(".od-scope [aria-current]").get_attribute("data-scan-view") == "screener"
+        save = loc("[data-scr-save]").first
+        symbol = save.get_attribute("data-scr-save")
+        save.click()
+        assert save.get_attribute("aria-pressed") == "true"
+        loc("[data-scan-view=new]").click()
+        loc("[data-scan-save]").first.wait_for()
+        second = next(b for b in loc("[data-scan-save]").all() if b.get_attribute("data-scan-save") != symbol)
+        ticker = second.get_attribute("data-scan-save")
+        second.click()
+        loc("[data-od-view=saved]").click()
+        loc("#saved-companies").wait_for()
+        assert loc("[data-unsave]").count() == 2
+        p.reload()
+        loc(f'[data-unsave="{ticker}"]').click()
+        assert p.evaluate("JSON.parse(localStorage['scanSaved.v1'])") == [symbol]
+        loc("[data-unsave]").click()
+        assert "아직 보관" in loc("#saved-companies").inner_text()
+        loc("[data-od-view=explore]").click()
+        loc("[data-scan-view=screener]").click()
+        save.wait_for()
+        assert save.get_attribute("aria-pressed") == "false"
+        self.check()
+
     def empty_watchlist(self):
         self.override["dashboard"] = {**self.data, "stocks": {}}
         self.visit("stocks", "[data-retry-dashboard]")
@@ -801,6 +839,7 @@ def main():
         for width in args.widths:
             home = Snapshot(browser, args.data, width)
             home.overview()
+            home.saved()
             home.page.context.close()
             smoke = Snapshot(browser, args.data, width)
             smoke.markets()

@@ -1,5 +1,5 @@
 /* 대시보드를 먼저 읽고 현재 화면의 차트·재무·지도·스크리너 파일을 필요할 때 불러온다.
-   탭과 섹션 배치는 config/dashboard.json 의 tabs 를 따르며 기회 발굴은 화면에서 추가한다.
+   기존 배포 자료의 섹션과 주소를 보존하고 상단 메뉴에서 여섯 영역으로 묶는다.
    공통 부품: 숫자 카드(numCard), 추이 그래프(sparkline), 표(watchlist), 신호등(pill) */
 (function () {
   'use strict';
@@ -10,6 +10,8 @@
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
   var state = { tab: 'home', stock: null, market: store.get('market', 'us'), edit: false, compare: '', month: null, kinds: {} };
+  const primaryTabs=[['home','홈'],['market','시장'],['opportunities','기회 발굴'],['stocks','종목'],['calendar','캘린더'],['journal','내 기록']];
+  const marketPages=['macro','flows','industry'];
   function route() {
     var h = (location.hash || '#home').slice(1).split('/');
     state.tab = h[0] || 'home';
@@ -17,6 +19,16 @@
     catch { state.stock = null; }
     try { state.detail = state.tab==='opportunities' && h[2] ? decodeURIComponent(h[2]) : null; }
     catch { state.detail = null; }
+    // Keep published hashes (including #home/market) and the original lazy loaders.
+    if (state.tab==='market') {
+      state.tab=marketPages.includes(state.stock)?state.stock:'home';
+      state.stock=state.tab==='home'?'market':null;
+    }
+    if (state.tab==='screener') {
+      state.tab='opportunities';
+      state.stock='explore';
+      state.detail='screener';
+    }
     if (state.tab !== 'stocks') state.edit = false;
   }
   route();
@@ -735,7 +747,7 @@
       fact('유동비율', dm.current_ratio == null ? '–' : fmt(dm.current_ratio, 2) + '배' + (dm.current_ratio < R.current_ratio_warn ? ' ' + pill('주의', 'warn', true) : ''), '1년 안에 현금화할 자산 ÷ 1년 안에 갚을 부채') +
       fact('1년 내 만기 부채', money(dm.short_debt, fc), dm.cash_to_short_debt == null ? '' : '보유 현금이 ' + fmt(dm.cash_to_short_debt, 1) + '배') +
       fact('분기 이자비용', iq.length ? money(iq[iq.length - 1].interest, fc) : '–', iq.length > 1 ? iq[0].period + ' 분기 ' + money(iq[0].interest, fc) + '에서 변화' : '') + '</div>' : none,
-      '개별 기업의 CDS와 회사채 가격은 무료 데이터가 없어 재무제표로 계산한 지표로 대신합니다. 기준: 이자보상배율 ' + R.coverage_bad + '배 미만 위험·' + R.coverage_warn + '배 미만 주의, 순부채÷EBITDA ' + R.leverage_bad + '배 이상 위험·' + R.leverage_warn + '배 이상 주의. 등급별 회사채 스프레드는 <a href="#macro">거시경제 탭</a>의 신용 묶음에서 봅니다. ' + fsrc);
+      '개별 기업의 CDS와 회사채 가격은 무료 데이터가 없어 재무제표로 계산한 지표로 대신합니다. 기준: 이자보상배율 ' + R.coverage_bad + '배 미만 위험·' + R.coverage_warn + '배 미만 주의, 순부채÷EBITDA ' + R.leverage_bad + '배 이상 위험·' + R.leverage_warn + '배 이상 주의. 등급별 회사채 스프레드는 <a href="#macro">시장 → 거시경제</a>의 신용 묶음에서 봅니다. ' + fsrc);
 
     var val = box('밸류에이션', s.fund ? '<div class="facts">' +
       fact('PER', ratio(f.per, 1, '배'), f.per == null ? '적자이거나 값 없음' : '') + fact('포워드 PER', ratio(f.forward_per, 1, '배')) + fact('PSR', ratio(f.psr, 1, '배')) + fact('PEG', ratio(f.peg, 2)) +
@@ -1618,12 +1630,12 @@
 
   // ───────── 스크리너 (나스닥 100 + 관심 종목, AI 아님) ─────────
   var SCR = null, scrErr = null, scrLoading = false;
-  const screener=Screener({store,icon,esc,money,dir,signed,fmt,md,csvBtn});
+  const screener=Screener({store,icon,esc,money,dir,signed,fmt,md,csvBtn,scanSaved,changeBookmark});
   const {horizons,riskNames,fitsPeriod,screenRisk,periodRule,sfVal}=screener;
   SECTIONS.screener = function () {
     return '<div id="scr">' + (SCR ? '' : '<section class="card"><p class="empty">' + (scrErr ? '스크리너 표를 불러오지 못했습니다 (' + esc(scrErr) + '). <button type="button" class="btn small" data-retry-scr>다시 받기</button>' : '불러오는 중입니다…') + '</p></section>') + '</div>';
   };
-  // ───────── S&P 500 지도 (산업 탭, AI 아님): 업종 → 세부 업종 → 종목, 넓이 = 시가총액, 색 = 등락률 ─────────
+  // ───────── S&P 500 지도 (산업 지도, AI 아님): 업종 → 세부 업종 → 종목, 넓이 = 시가총액, 색 = 등락률 ─────────
   var SMAP = null, smapErr = null, smapLoading = false;
   var SECTOR_KO = { 'Information Technology': '정보기술', 'Communication Services': '통신서비스', 'Consumer Discretionary': '경기소비재', 'Consumer Staples': '필수소비재',
     'Health Care': '헬스케어', 'Financials': '금융', 'Industrials': '산업재', 'Energy': '에너지', 'Materials': '소재', 'Utilities': '유틸리티', 'Real Estate': '부동산' };
@@ -1734,7 +1746,7 @@
     }
   }
   function loadMap() {
-    if ((!$('smap') && !(scan.active && $('scan-panel'))) || smapLoading) return;
+    if ((!$('smap') && !$('saved-companies') && !(scan.active && $('scan-panel'))) || smapLoading) return;
     if (SMAP) { if ($('smap')) $('smap').innerHTML = smapBody(); return; }
     smapLoading = true;
     loadRows('map', data => {
@@ -1750,7 +1762,7 @@
       SMAP = null;
       smapErr = error.message;
       if ($('smap')) $('smap').innerHTML = '<h2>S&amp;P 500 지도</h2><p class="empty">지도를 불러오지 못했습니다 (' + esc(smapErr) + '). <button type="button" class="btn small" data-scan-retry>다시 받기</button></p>';
-    }, () => { smapLoading = false; drawScan(); });
+    }, () => { smapLoading = false; drawScan(); refreshSaved(); });
   }
   document.addEventListener('click', function (ev) {
     if (!$('smap') || !SMAP) return;
@@ -1925,7 +1937,7 @@
         ${explore.group==='ai_chain'?spendSummary():''}
         <div class="op-guide">
           ${lines.map((v,i)=>`<div><b>${labels[i]}</b><span>${esc(v)}</span></div>`).join('')}
-        </div><p class="hint">후보는 산업 탭의 구성 종목입니다. 실제 납품 관계와 계약 규모는 별도로 확인하세요.</p>
+        </div><p class="hint">후보는 산업 지도의 구성 종목입니다. 실제 납품 관계와 계약 규모는 별도로 확인하세요.</p>
       </details></div>`;
   }
   // 현재 선행 EPS를 기준으로 미래에도 같은 방식의 선행 PER을 적용하는 시나리오.
@@ -2678,14 +2690,14 @@
       </div>${e.period?`<p class="hint">${periodRule(e.period)}</p>`:''}
       ${hurdlePanel(select,shown)}
     </details>`;
-    return '<section class="card"><div class="card-head"><h2>업종 비교</h2><a class="ui-link" href="#screener">조건 스크리너 →</a></div><div class="seg wrap">' +
+    return '<section class="card"><div class="card-head"><h2>업종 비교</h2><a class="ui-link" href="#opportunities/explore/screener">조건 스크리너 →</a></div><div class="seg wrap">' +
       keys.map(function (k) { return '<button type="button" class="btn small" data-sector-key="' + k + '" aria-pressed="' + (k === e.group) + '">' + esc(groups[k].name) + '</button>'; }).join('') +
       '</div><div class="peer-settings">' + flowPanel(group,guide,byTicker) + filters + '</div>' +
       (filtered && shown.length ? '<p class="hint">'+esc(selected)+' <button class="ui-link" type="button" data-op-reset>조건 초기화</button></p>':'') +
       '<div class="op-line peer-count"><h3 aria-live="polite">후보 <b>' + shown.length + '</b> / ' + list.length + '</h3><button type="button" class="btn small" data-lag aria-pressed="' + e.lag + '">매출 증가 · 업종 대비 부진 ' + lag.length + '</button></div>' +
       (!SCR ? '<p class="hint">' + (scrErr ? '재무 자료를 불러오지 못해 주가만 표시합니다. <button class="btn small" data-retry-scr>다시 받기</button>' : '재무 자료를 불러오는 중입니다.') + '</p>' : '') +
       discoveryUI.peerTable(cards) +
-      '<p class="src">출처 · Yahoo Finance 및 산업 탭 구성 종목. 업종 대비는 3개월 수익률에서 같은 줄의 종목 단순 평균을 뺀 값입니다. 유효한 종목이 2개 미만이면 표시하지 않습니다. 매출 성장은 최근 분기 전년 대비입니다. 선행 PER은 같은 세부 업종에서 본인을 뺀 3곳 이상의 양수 값으로 중앙값을 구합니다. 이전 값은 비교와 추가 조건에서 제외합니다. 낮은 배수에는 성장 기대 차이도 반영됩니다. 기간과 위험 기준은 스크리너와 같습니다.</p>' +
+      '<p class="src">출처 · Yahoo Finance 및 산업 지도 구성 종목. 업종 대비는 3개월 수익률에서 같은 줄의 종목 단순 평균을 뺀 값입니다. 유효한 종목이 2개 미만이면 표시하지 않습니다. 매출 성장은 최근 분기 전년 대비입니다. 선행 PER은 같은 세부 업종에서 본인을 뺀 3곳 이상의 양수 값으로 중앙값을 구합니다. 이전 값은 비교와 추가 조건에서 제외합니다. 낮은 배수에는 성장 기대 차이도 반영됩니다. 기간과 위험 기준은 스크리너와 같습니다.</p>' +
       '<p class="hint">맹점 점검 · 가격 부진은 이익 악화나 높은 기대를 반영할 수도 있습니다. 시장 관심도와 선반영 비율은 이 자료만으로 알 수 없습니다.</p></section>';
   }
   var scanNames = {
@@ -2893,7 +2905,7 @@
     return hit;
   }
   function scanSaved() {
-    try {var a=JSON.parse(store.get('scanSaved.v1','[]'));return Array.isArray(a)?a:[];} catch (err) {return [];}
+    try {var a=JSON.parse(store.get('scanSaved.v1','[]'));return Array.isArray(a)?[...new Set(a.filter(t=>typeof t==='string' && t && !/[\ud800-\udfff]/u.test(t)))]:[];} catch (err) {return [];}
   }
   function changeBookmark(t) {
     const a=scanSaved(), adding=!a.includes(t);
@@ -2901,6 +2913,31 @@
     store.set('scanSaved.v1',raw);
     return store.get('scanSaved.v1','')===raw ? {adding} : null;
   }
+  function refreshSaved() {
+    const holder=$('saved-companies');
+    if (!holder) return;
+    const saved=scanSaved();
+    const buttons=()=>[...holder.querySelectorAll('[data-unsave]')];
+    const index=buttons().indexOf(document.activeElement);
+    const focus=holder.contains(document.activeElement) && document.activeElement.getAttribute('href');
+    const title=holder.closest('section').querySelector('h2 span');
+    title.textContent=saved.length+'곳';
+    holder.innerHTML=discoveryUI.savedRows(DATA,saved,SMAP,discover.data,SCR);
+    if (index>=0) (buttons()[Math.min(index,saved.length-1)] || holder.closest('section').querySelector('a'))?.focus({preventScroll:true});
+    if (focus) [...holder.querySelectorAll('a')].find(a=>a.getAttribute('href')===focus)?.focus({preventScroll:true});
+  }
+  function mountSaved() {
+    const holder=$('saved-companies');
+    holder.onclick=e=>{
+      const t=e.target.closest('[data-unsave]')?.dataset.unsave;
+      if (!t || !scanSaved().includes(t)) return;
+      $('saved-message').textContent=changeBookmark(t)?t+' 보관 해제':'브라우저에 저장할 수 없습니다.';
+      refreshSaved();
+    };
+    refreshSaved();
+    if (scanSaved().length) loadDiscovery();
+  }
+  window.addEventListener('storage',e=>{if (!e.key || e.key==='scanSaved.v1') refreshSaved();});
   function scanResults(pool) {
     var saved=scanSaved(), hit=scanMatches(pool,scan,saved);
     var coverage=scanMatches(pool,Object.assign({},scan,{mode:'all'}),saved);
@@ -3132,6 +3169,7 @@
     }, () => { discover.error=true; },
     () => {
       discover.loading=false;
+      refreshSaved();
       if (discover.active) drawScan();
       else if (scan.active) scanUpdate();
       reviewList.refreshIdentity();
@@ -3257,7 +3295,7 @@
       pick('mode','선별 기준',[['all','제한 없음'],['broad','업종 동반 상승'],['rebound','단기 반등'],['profit','매출 증가·흑자·FCF 양수']])+
       pick('sort','정렬',[['month','1개월 상승률순'],['week','1주 상승률순'],['relative','업종 대비 강한 순'],['small','시가총액 작은 순'],['year','연초 이후 상승률순']])+
       '</div>'+
-      '<details class="scan-help"><summary>선별 기준과 한계</summary><p>기존 목록은 관심 종목과 산업 탭의 구성 종목입니다. 보관은 이 브라우저에서만 유지되며 관심 종목에는 추가되지 않습니다.</p>'+
+      '<details class="scan-help"><summary>선별 기준과 한계</summary><p>기존 목록은 관심 종목과 산업 지도의 구성 종목입니다. 보관은 이 브라우저에서만 유지되며 관심 종목에는 추가되지 않습니다.</p>'+
       '<p>업종 비교는 필터 적용 전 같은 세부 업종의 유효한 기업이 3개 이상일 때 본인을 포함해 계산합니다. 동반 상승은 1개월 수익률 중앙값이 양수이고 상승 기업 비율이 60% 이상인 경우입니다. 단기 반등은 1개월 수익률이 업종 중앙값 미만이지만 1주 수익률은 양수이고 업종 중앙값보다 높은 경우입니다.</p>'+
       '<p>재무 필터는 최신 스크리너와 겹치는 종목 중 매출 성장률·영업이익률·FCF 수익률이 모두 양수인 경우입니다. 테마는 검토용 업종 가설이며 실제 납품이나 수혜를 보장하지 않습니다.</p></details>'+
       '<p class="src" id="scan-source">'+esc(scanSource(pool))+'</p>';
@@ -3949,17 +3987,20 @@
     else selectSector(index);
   });
   SECTIONS.opportunities = function () {
-    const view=['history','explore'].includes(state.stock)?state.stock:'review';
-    const scope=['old','new','hidden'].includes(state.detail)?state.detail:'sectors';
+    const view=['history','explore','saved'].includes(state.stock)?state.stock:'review';
+    const scope=['old','new','hidden','screener'].includes(state.detail)?state.detail:'sectors';
     discover.active=view==='explore' && scope==='hidden';
     scan.active=discover.active || (view==='explore' && scope==='new');
     let section;
     if (view==='history') {
       section=discoveryUI.history(DATA,weeklyAuditPanel()+studyPanel()+krDisclosurePanel()+replayPanel());
+    } else if (view==='saved') {
+      section=discoveryUI.saved(scanSaved());
     } else if (view==='explore') {
       section='<section class="od-pane od-browse">'+discoveryUI.nav(scope,DATA,discover.data)+
         (scan.active?'<section class="od-market" id="scan-panel">'+scanBody()+'</section>':
-          scope==='old'?'<div id="opportunities">'+opportunities()+'</div>':sectorBoard())+'</section>';
+          scope==='old'?'<div id="opportunities">'+opportunities()+'</div>':
+          scope==='screener'?SECTIONS.screener():sectorBoard())+'</section>';
     } else section=reviewList.panel(DATA);
     return '<div id="od-root" class="od-root">'+discoveryUI.intro(DATA,view,scenarioPicker())+section+'</div>';
   };
@@ -4009,7 +4050,7 @@
       refreshOpportunities();
       scanUpdate();
       if ($('scr')) $('scr').outerHTML = SECTIONS.screener();
-    }, () => { scrLoading = false; });
+    }, () => { scrLoading = false; refreshSaved(); });
   }
   // ───────── 캘린더 탭 ─────────
   var KINDS = ['실적', '경제지표', 'FOMC', '만기', '내 이벤트', '발사', ...Milestones.kinds];
@@ -4413,10 +4454,10 @@
   function renderTabs() {
     const nav = $('tabs');
     const focused = nav.contains(document.activeElement) && document.activeElement.dataset.tab;
-    nav.innerHTML = DATA.tabs.map(function (t) {
-      return '<a class="tab" href="#' + encodeURIComponent(t.id) + '" data-tab="' + esc(t.id) + '"' +
-        (t.id === state.tab ? ' aria-current="page"' : '') + '>' + esc(t.label) + '</a>';
-    }).join('');
+    const market=marketPages.includes(state.tab) || (state.tab==='home' && state.stock==='market');
+    const current=market?'market':primaryTabs.some(([id])=>id===state.tab)?state.tab:'home';
+    nav.innerHTML = primaryTabs.map(([id,title])=>
+      `<a class="tab" href="#${id}" data-tab="${id}"${id===current?' aria-current="page"':''}>${title}</a>`).join('');
     if (focused) [...nav.children].find(a => a.dataset.tab === focused)?.focus({preventScroll:true});
   }
   // 한국 날짜를 기준으로 월요일부터 일요일까지 한 주로 묶는다.
@@ -4539,7 +4580,8 @@
     state.tab = tab.id;
     root.dataset.section = tab.id;
     $('page-top').hidden=tab.id==='opportunities';
-    if (tab.id==='home') Overview.header(state.stock==='market',weekRange());
+    if (marketPages.includes(tab.id) || (tab.id==='home' && state.stock==='market')) Overview.marketHeader(tab.id);
+    else if (tab.id==='home') Overview.header(weekRange());
     else if (tab.id==='stocks') stockView.heading(state.stock && Object.hasOwn(DATA.stocks,state.stock) && DATA.stocks[state.stock]);
     else DashboardUI.heading(tab.id==='opportunities'?'':tab.label);
     const path=[state.tab,state.stock,state.detail].join('/');
@@ -4595,7 +4637,8 @@
       ['관심 뉴스','[data-part=newsfeed]'],['알림','[data-part=alerts]'],['일정','[data-part=events]'],['금리·환율','[data-part=rows]']
     ]);
     if (tab.id==='opportunities') {
-      discoveryUI.mount();
+      discoveryUI.mount(()=>reviewList.visibleTicker());
+      if ($('saved-companies')) mountSaved();
       reviewList.mount(DATA,state.detail);
       if (nav) document.querySelector(nav.matches('.od-scope')?'.od-scope [aria-current]':'.od-views [aria-current]')?.focus({preventScroll:true});
     }

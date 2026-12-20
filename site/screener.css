@@ -158,3 +158,5 @@
   .sf .icon-btn { grid-column:4; grid-row:1/3; }
   #scr-pages .icon-btn { width:32px; }
 }
+.scr-company [data-scr-save] { min-height:30px; width:28px; flex-shrink:0; }
+.scr-company [data-scr-save][aria-pressed=true] svg { color:var(--accent-ink); }
