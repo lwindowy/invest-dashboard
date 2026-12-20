@@ -130,8 +130,13 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
     if (!ref) return '<p class="od-analysis">이 기업의 공시 접수번호와 일치하는 심사 기록이 없습니다. 상세 화면에서 원문을 확인하세요.</p>';
     const q=model.question(active,ref);
     const line=(key,name,iconName,text)=>`<div class="od-thought od-${key}"><h4>${icon(iconName,17)}${name}</h4><p>${esc(text)}</p></div>`;
+    const industry=q.specific?model.industryQuestion(active,ref):null;
+    const related=industry?`<details class="od-industry-question"><summary>${esc(ref.name)} 관점도 보기</summary>
+      <p><b>${esc(industry.title)}</b></p><p>${esc(industry.idea)}</p>
+      <p>${esc(industry.risk)}</p><p>${esc(industry.next)}</p></details>`:'';
     return `<section class="od-analysis"><h3>${esc(q.title)}</h3>
-      ${line('case','가설','chart',q.idea)}${line('risk','반론','alert',q.risk)}${line('next','다음 확인','target',q.next)}
+      ${line('case',q.specific?'기업 가설':'가설','chart',q.idea)}${line('risk',q.specific?'병목·반론':'반론','alert',q.risk)}${line('next','다음 확인','target',q.next)}
+      ${related}
       ${active.key==='conditional'?'<p class="od-conditions">조건부 검토 · 변동 원인과 회복 근거를 추가로 확인하세요.</p>':''}</section>`;
   }
   function stats(ref) {
@@ -139,7 +144,7 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,bookmarks,cha
     const fact=(label,value,foot='전년 동기 대비')=>`<div><span>${label}</span><strong>${value}</strong><small>${foot}</small></div>`;
     return `<div class="od-stats">${fact('매출 증가율',pct(s.growth,true))}
       ${fact('영업이익률',pct(s.margin),Number.isFinite(s.change)?'전년 대비 '+pct(s.change,true,'%p'):'당기 기준')}
-      ${fact('주식 수 변화',pct(m.dilution,true))}</div>`;
+      ${fact('주식 수 변화',pct(m.dilution,true),'기본 가중평균')}</div>`;
   }
   function fallback(s, message) {
     const note=`<div class="od-unavailable">${icon('info',15)}<span>${message}</span></div>`;

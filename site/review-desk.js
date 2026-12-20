@@ -58,7 +58,10 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
         }
         const note = d.notes?.[item.acc];
         if (!refs.length && matches(note)) refs.push({name:note.sector,date:note.date,row:note,group:sectors.get(note.sector)});
-        result.push({...identify(item,refs,listed),key,refs});
+        const company=identify(item,refs,listed), study=data.issuerResearch?.[item.ticker];
+        const valid=study && Number.isSafeInteger(company.cik) && company.cik>0 && company.cik===study.cik &&
+          company.end && study.end===company.end && study.acc===company.acc;
+        result.push({...company,key,refs,research:valid?study:null});
       }
     }
     return result;
@@ -159,18 +162,50 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
     return headline+compare+verdict+ps+groupTable(g,p);
   }
 
+  function perShare(growth, shares) {
+    if (!Number.isFinite(growth) || !Number.isFinite(shares) || shares<=-100 || growth< -100) return null;
+    const result=100*((1+growth/100)/(1+shares/100)-1);
+    return Number.isFinite(result)?result:null;
+  }
   function financials(item, row) {
-    const m=row.metrics || {}, s=row.scale || {}, a=m.flows, t=item.ttm;
-    const blocks = [[a,'누적'], [t,'최근 4개 분기']].filter(([x])=>x?.end && x.end===(item.end || s.end)).map(([x,label])=>
-      '<div class="rd-period"><small>'+label+' · '+esc(x.start?x.start+' ~ '+x.end:x.end+' 종료')+'</small>'+
-      '<div class="rd-numbers">'+metric('영업현금흐름',usd(x.cash))+metric('설비투자',usd(x.capex))+
-      metric('잉여현금흐름',usd(x.fcf))+metric('현금 전환율',number(x.conversion))+metric('매출 대비 투자',number(x.intensity))+'</div></div>').join('');
-    return '<small>SEC · '+esc(s.end || item.end || '분기 미확인')+' · 변화는 전년 동기 대비</small>'+
-      '<div class="rd-numbers">'+metric('매출 증가율',change(s.growth))+metric('영업이익률',number(s.margin))+
-      metric('영업이익률 변화',change(s.change,'%p'))+metric('매출총이익률 변화',change(m.margin,'%p'))+
-      metric('주식 수 변화',change(m.dilution))+metric('유동비율',number(m.liquidity,'배'))+'</div>'+
-      (blocks || '<p>누적 영업현금흐름 <b>'+usd(m.cash)+'</b> · 같은 기간의 설비투자와 순이익 자료를 더 확인해야 합니다.</p>')+
-      '<small>주식 수는 분기 기본 가중평균입니다. 현금 전환율은 영업현금흐름을 양수인 순이익으로 나눈 값이며, 잉여현금흐름은 영업현금흐름에서 설비투자를 뺀 값입니다.</small>';
+    const m=row.metrics || {}, s=row.scale || {}, end=item.end || s.end;
+    const extra=item.research?.capital || {};
+    const enriched=extra.flows?.end===end && (m.cash==null || m.cash===extra.flows.cash);
+    const a=m.flows?.end===end && m.flows?.start?m.flows:enriched?extra.flows:null;
+    const t=item.ttm?.end===end?item.ttm:null;
+    const per=perShare(s.growth,m.dilution);
+    const dilution=m.dilutedChange ?? (enriched?extra.dilutedChange:null);
+    const premium=m.dilutedPremium ?? (enriched?extra.dilutedPremium:null);
+    const bridge=per==null?'':m.dilution>0?
+      `기본 주식 수가 ${number(m.dilution)} 늘어 매출 증가율 ${change(s.growth)}에 비해 주당 매출 증가율은 ${change(per)}로 낮습니다.`:
+      m.dilution<0?`기본 주식 수가 ${number(-m.dilution)} 줄어 주당 매출은 전년 동기 대비 ${change(per)} 변했습니다.`:
+      '기본 주식 수 변화가 없어 매출과 주당 매출의 증가율이 같습니다.';
+    const amounts=x=>`<div class="rd-numbers">${metric('영업현금흐름',usd(x.cash))}${metric('설비투자',usd(x.capex))}
+      ${metric('잉여현금흐름',usd(x.fcf))}${metric('현금 전환율',number(x.conversion))}${metric('매출 대비 투자',number(x.intensity))}
+      ${Number.isFinite(x.sbc)?metric('주식 보상',usd(x.sbc)):''}${Number.isFinite(x.sbcPct)?metric('매출 대비 보상',number(x.sbcPct)):''}</div>`;
+    const period=(x,label)=>`<div class="rd-period"><small>${label} · ${esc(x.start?x.start+' ~ '+x.end:x.end+' 종료')}</small>${amounts(x)}</div>`;
+    const prior=a?.prior;
+    let cash='';
+    if (Number.isFinite(a?.fcf) && Number.isFinite(prior?.fcf)) {
+      const diff=a.fcf-prior.fcf;
+      cash=`전년 동기보다 잉여현금흐름이 ${diff===0?'같습니다.':usd(Math.abs(diff))+(diff>0?' 늘었습니다.':' 줄었습니다.')}`;
+    } else if (Number.isFinite(a?.fcf) && a.fcf<0 && a.cash>=0) cash='설비투자가 영업현금흐름을 넘어 잉여현금흐름이 음수입니다.';
+    else if ((a?.cash ?? m.cash)<0) cash='영업활동에서 현금이 유출됐습니다. 매출채권 회수와 추가 자금 조달 필요성을 확인하세요.';
+    const cashBlock=a?period(a,'공시 누적')+`<p>${cash}</p>`+
+      (prior?`<details class="rd-sample"><summary>전년 동기 현금흐름</summary>${period(prior,'같은 공시의 비교 기간')}</details>`:''):
+      `<p>누적 영업현금흐름 <b>${usd(m.cash)}</b> · 같은 기간의 설비투자와 순이익을 확인하지 못했습니다.</p>${cash?`<p>${cash}</p>`:''}`;
+    return `<small>SEC · ${esc(end || '분기 미확인')} · 변화는 전년 동기 대비</small>
+      <div class="rd-numbers">${metric('매출 증가율',change(s.growth))}${metric('주당 매출 증가율',change(per))}
+      ${metric('영업이익률',number(s.margin))}${metric('영업이익률 변화',change(s.change,'%p'))}
+      ${metric('매출총이익률 변화',change(m.margin,'%p'))}${metric('유동비율',number(m.liquidity,'배'))}
+      ${metric('기본 주식 수 변화',change(m.dilution))}${metric('희석 주식 수 변화',change(dilution))}
+      ${Number.isFinite(premium)?metric('기본 대비 희석 주식 수',change(premium)):''}</div>
+      ${bridge?`<p>${bridge}</p>`:''}${cashBlock}${t?period(t,'최근 4개 분기'):''}
+      <details class="rd-sample"><summary>계산 기준과 한계</summary>
+        <p>주식 수는 분기 가중평균입니다. 주당 매출 증가율은 매출 증가 배율을 기본 주식 수 증가 배율로 나눈 뒤 1을 뺀 추정치입니다.</p>
+        <p>희석 주식 수는 희석 주당순이익에 쓰이는 수량입니다. 적자 등으로 계산에서 제외된 잠재 주식이 있을 수 있습니다.</p>
+        <p>현금 전환율은 영업현금흐름을 양수인 순이익으로 나눈 값이고, 잉여현금흐름은 영업현금흐름에서 설비투자를 뺀 값입니다. 공시 누적액은 분기 한 개보다 길 수 있습니다.</p>
+      </details>`;
   }
 
   function excerpts(item, ref) {
@@ -180,9 +215,14 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
       return '<p>이 심사와 연결된 연차보고서를 확인하지 못했습니다.</p>';
     }
     const checks = a.checks || {};
-    const lines = [['출시·납품 등 실행',checks.execution],['경쟁우위',checks.moat],['반복 매출·취소 조건',checks.repeat],
+    const constraint=a.constraints?.find(x=>x?.text && !x.relief);
+    const relief=a.constraints?.find(x=>x?.text && x.relief);
+    const seen=new Set();
+    const lines = [['출시·납품 등 실행',checks.execution],['경쟁·특허·고객 인증',checks.moat],
+      ['병목 관련 표현',constraint?.text],['병목 완화·부정 표현',relief?.text],
+      ['반복 매출·취소 조건',checks.repeat],
       ['고객 집중',checks.customer],['사업 내용',a.evidence?.find(x=>x.kind===0)?.text],['위험 요인',a.evidence?.find(x=>x.kind===2)?.text]]
-      .filter(([,v])=>v);
+      .filter(([,v])=>typeof v==='string' && !!v && !seen.has(v) && seen.add(v));
     return '<p>'+external(a.url,a.filed+' · '+(a.form || '연차보고서'))+'</p>'+
       (lines.length ? lines.map(([label,v],i)=>{
         const quote='<blockquote lang="en">'+esc(v)+'</blockquote>';
@@ -215,14 +255,16 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
       m.cash!=null && m.cash<=0 ? '영업현금흐름이 양수로 돌아오는지, 추가 자금 조달이 필요한지 확인하세요.' :
       m.margin < -2 ? '가격 인하나 원가 상승이 매출총이익률을 계속 낮추는지 확인하세요.' :
       '매출 증가가 마진 개선과 주당 현금 창출로 이어지는지 확인하세요.';
-    return head+'<p class="rd-reason">'+esc(row.reason)+
-      (item.key==='conditional'?' · 변동 원인과 회복 근거를 추가로 확인해야 합니다.':'')+'</p>'+
-      '<div class="rd-sides"><section><h4>수요와 병목 가설</h4>'+
+    const profile=item.research?.question;
+    const industry='<div class="rd-sides"><section><h4>수요와 병목 가설</h4>'+
       '<p><b>비용 부담</b> '+esc(g?.radar?.buyer || '미확인')+'</p><p>'+esc(g?.demand)+'</p><p><b>제약</b> '+
       esc(c.need || g?.now || '미확인')+'</p><p>'+esc(firm?.edge || g?.value)+'</p></section>'+
       '<section><h4>반론과 재검토 조건</h4><p>'+esc(g?.risk || '위험 요인을 원문에서 확인하세요.')+'</p>'+
       (question && question!==g?.risk?'<p><b>재검토</b> '+esc(question)+'</p>':'')+
-      '<p>'+check+'</p><small>'+(next && next>=data.generated_at?.slice(0,10)?esc(next)+' 실적 발표 예정 · 변경 가능':'다음 실적 발표일 미확인')+'</small></section></div>'+
+      '<p>'+check+'</p><small>'+(next && next>=data.generated_at?.slice(0,10)?esc(next)+' 실적 발표 예정 · 변경 가능':'다음 실적 발표일 미확인')+'</small></section></div>';
+    return head+'<p class="rd-reason">'+esc(row.reason)+
+      (item.key==='conditional'?' · 변동 원인과 회복 근거를 추가로 확인해야 합니다.':'')+'</p>'+
+      (profile && profile.cik===item.cik?`<details class="rd-sample"><summary>${esc(ref.name)} 수요 가설과 재검토 조건</summary>${industry}</details>`:industry)+
       '<div class="rd-sides rd-facts"><section><h4>성장이 현금으로 남았나</h4>'+financials(item,row)+'</section>'+
       '<section><h4>가격에는 얼마나 반영됐나</h4><div data-rd-price>'+priceCard(data,item)+'</div>'+
       (Number.isFinite(c.discount)?'<details class="rd-sample"><summary>심사 당시의 별도 비교</summary><small>'+
@@ -231,6 +273,6 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
       '<section class="rd-evidence"><h4>공시에서 확인할 문장</h4>'+excerpts(item,ref)+'</section>'+discussion(row);
   }
 
-  return {entries,prices,priceState,card,priceCard};
+  return {entries,prices,priceState,card,priceCard,perShare};
 }
 if (typeof module!=='undefined') module.exports = createReviewDesk;

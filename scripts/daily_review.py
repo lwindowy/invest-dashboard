@@ -74,7 +74,7 @@ def metrics(r, facts):
     end = dt.date.fromisoformat(r["end"])
 
     def value(tag, period="instant", year=0):
-        unit = "shares" if tag.endswith("Basic") else "USD"
+        unit = "shares" if tag.startswith("WeightedAverageNumber") else "USD"
         values = []
         for x in gaap.get(tag, {}).get("units", {}).get(unit, []):
             if x["accn"] != r["acc"] or not math.isfinite(x["val"]):
@@ -97,10 +97,14 @@ def metrics(r, facts):
     assets, debts = value("AssetsCurrent"), value("LiabilitiesCurrent")
     shares = "WeightedAverageNumberOfSharesOutstandingBasic"
     new, old = value(shares, "quarter"), value(shares, "quarter", 1)
+    diluted = "WeightedAverageNumberOfDilutedSharesOutstanding"
+    dil, last_dil = value(diluted, "quarter"), value(diluted, "quarter", 1)
     gross, prior = value("GrossProfit", "quarter"), value("GrossProfit", "quarter", 1)
     flows = capital_metrics.year_to_date(r, gaap)
     return dict(liquidity=assets/debts if assets is not None and debts and debts > 0 else None,
                 cash=flows.get("cash"), flows=flows,
+                dilutedChange=100*(dil/last_dil-1) if dil and last_dil and min(dil, last_dil)>0 else None,
+                dilutedPremium=100*(dil/new-1) if new and dil and dil>=new>0 else None,
                 dilution=100*(new/old-1) if new and old and min(new, old)>0 else None,
                 margin=100*(gross/r["sales"]-prior/r["base"]) if r["sales"] and gross is not None and prior is not None else None)
 

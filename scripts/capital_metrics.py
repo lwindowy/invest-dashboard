@@ -24,26 +24,42 @@ def year_to_date(r, gaap):
 
     def amounts(tag):
         for x in gaap.get(tag, {}).get("units", {}).get("USD", []):
-            if (x.get("accn") != r["acc"] or x.get("end") != r["end"]
-                    or not isinstance(x.get("val"), (int, float)) or not math.isfinite(x["val"])):
+            if (x.get("accn") != r["acc"] or type(x.get("val")) not in (int, float)
+                    or not math.isfinite(x["val"])):
                 continue
             try:
                 start = dt.date.fromisoformat(x["start"])
+                finish = dt.date.fromisoformat(x["end"])
             except (TypeError, KeyError, ValueError):
                 continue
-            if 79 <= (end - start).days <= 376:
-                yield start, x["val"]
+            if 79 <= (finish - start).days <= 376:
+                yield (start, finish), x["val"]
 
-    start = min((day for day, _ in amounts(OCF)), default=None)
-    if start is None:
+    periods = {period for period, _ in amounts(OCF)}
+    current = min((p for p in periods if p[1] == end), default=None)
+    if current is None:
         return {}
 
-    def value(tag):
-        values = {n for day, n in amounts(tag) if day == start}
-        return values.pop() if len(values) == 1 else None
+    def summarize(period):
+        def value(tag):
+            values = {n for dates, n in amounts(tag) if dates == period}
+            return values.pop() if len(values) == 1 else None
 
-    result = cash_metrics(value(OCF), value(CAPEX), value("NetIncomeLoss"), value(r.get("tag")))
-    return dict(start=str(start), end=r["end"], **result)
+        revenue = value(r.get("tag"))
+        flow = cash_metrics(value(OCF), value(CAPEX), value("NetIncomeLoss"), revenue)
+        compensation = value("ShareBasedCompensation")
+        if compensation is not None and compensation >= 0:
+            flow["sbc"] = compensation
+            if revenue and revenue > 0:
+                flow["sbcPct"] = round(100 * compensation / revenue, 1)
+        return dict(start=str(period[0]), end=str(period[1]), **flow)
+
+    result = summarize(current)
+    # Both boundaries must match a year earlier in this very filing, including 52/53-week calendars.
+    prior = [p for p in periods if all(abs((a-b).days - 365) <= 10 for a, b in zip(current, p))]
+    if len(prior) == 1:
+        result["prior"] = summarize(prior[0])
+    return result
 
 
 def trailing(r, company):

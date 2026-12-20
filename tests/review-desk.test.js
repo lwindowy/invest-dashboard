@@ -89,3 +89,25 @@ test('research quotes survive a missing screener, peers need distinct verified i
   assert.equal(desk.priceState(snapshot,item),'missing');
   assert.match(desk.priceCard(snapshot,item),/이전 주가/);
 });
+
+test('basic shares bridge, diluted shares and prior cash flows remain separate',()=>{
+  const desk=make([]);
+  assert.ok(Math.abs(desk.perShare(20,10)-100*(1.2/1.1-1))<1e-9);
+  for (const shares of [null,undefined,-100,NaN]) assert.equal(desk.perShare(20,shares),null);
+  const q={cik:1,topic:'topic',title:'check',idea:'idea',risk:'risk',next:'test'};
+  const flows={start:'2026-01-01',end:item.end,cash:15,capex:3,fcf:12,prior:{start:'2025-01-01',end:'2025-09-30',fcf:8}};
+  const issuerResearch={A:{...item,question:q,capital:{flows,dilutedChange:5}}};
+  const [entry]=desk.entries({...data,issuerResearch});
+  const ref=entry.refs[0];
+  const model=require('../site/review-model.js');
+  assert.equal(model.question(entry,ref).title,'check');
+  const html=desk.card(data,entry,ref);
+  assert.match(html,/희석 주식 수 변화/);
+  assert.match(html,/전년 동기 현금흐름/);
+  assert.match(html,/4 늘었습니다/);
+  for(const change of [{cik:2},{acc:'changed'},{end:'2025-09-30'}]){
+    const [other]=desk.entries({...data,issuerResearch:{A:{...issuerResearch.A,...change}}});
+    assert.equal(other.research,null);
+    assert.notEqual(model.question(other,ref).title,'check');
+  }
+});

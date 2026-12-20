@@ -41,6 +41,7 @@ import os
 import hidden
 import daily_review
 import review_prices
+import research_profiles
 import kr_peers
 from refresh_check import load_dashboard, reuse_charts
 import sec
@@ -1746,6 +1747,10 @@ def main():
         warn("기업 자동 심사", exc)
         data["dailyReview"] = dict((prev or {}).get("dailyReview", {}), paused="심사 오류")
         data["discoveries"] = daily_review.current_picks(prev, review_day)
+    try:
+        research_profiles.apply(data, universe, review_day, prev)
+    except Exception as exc:
+        warn("검토 기업 분석 보완", type(exc).__name__)
     data["sec"] = sec.build(config, (prev or {}).get("sec"), today, warn)
     for ticker in deferred:
         if sec.stopped():
