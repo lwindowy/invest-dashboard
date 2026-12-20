@@ -2,7 +2,7 @@
 
 2026-12-20 한국 시간 · 기준 [PR #62 병합본](https://github.com/lwindowy/invest-dashboard/commit/484334dfc8827469de8b19d26db63d22f174f002) · [화면 사용법](opportunities.md) · [수집과 계산 검증](work-report.md)
 
-작성 시점에 `feature/discovery-workspace`에서 두 단계를 함께 검증했다. 운영 사이트에 적용하려면 병합과 Pages 배포가 필요하다.
+이 문서는 `feature/discovery-workspace`의 1·2단계 기록이다. 업종 비교의 최신 배치와 다른 탭의 변경, 전체 검증 결과는 [1~6단계 보고서](dashboard-ui-report.md)에 있다.
 
 ## 무엇이 달라졌나
 
@@ -16,7 +16,7 @@
 | 미래 산업과 병목 | `#opportunities/explore` | 10개 산업의 심사, 사례, 국내 비교, 병목·공급사, 자금 흐름, 공시·재무와 해외 자료 |
 | 새 후보 탐색 | `#opportunities/explore/new` | S&P 500 테마·분야·업종·조건·정렬·보관과 전체 필터 결과 CSV |
 | 숨은 기회 | `#opportunities/explore/hidden` | 미국 상장사, 성장 가속·흑자 전환·적자 축소, 공시 해설, 매출 기준, 원문과 보관 |
-| 기존 산업 분석 | `#opportunities/explore/old`의 **업종 비교** | 5개 분야의 기업과 비교군, 투자 기간·위험·집중 조건, 기간·할인율·배수·정렬, 상대 부진 필터 |
+| 기존 산업 분석 | `#opportunities/explore/old`의 **업종 비교** | 5개 분야의 기업과 비교군, 투자 기간·위험·집중 조건, 역산 기간·주가 변화율·미래 선행 PER·정렬, 상대 부진 필터 |
 | 주간 기록·과거 검증 | `#opportunities/history` | 주간 심사와 승인 근거, 후속 매출 관측, 국내 공시 파일 대조, 미국 표본·재무 심사 재현과 CSV |
 | 개인 기록 | 기업 검토 → **가설 기록**, `#journal` | 판단 이력, 재점검, 가설 JSON 백업·복원. 탐색과 검토는 같은 브라우저의 보관함을 공유 |
 
