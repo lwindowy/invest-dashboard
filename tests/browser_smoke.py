@@ -903,6 +903,12 @@ class Snapshot:
         loc("#study-board select").select_option(str(monday))
         loc("#study-board [type=search]").fill("다음 실적")
         assert "다음 실적" in loc(".study-choice details[open]").inner_text()
+        loc("#study-board select").select_option("all")
+        loc("#study-board [type=search]").fill("관찰할 필요")
+        assert loc(".study-choice").count() == 1
+        assert "공부 0곳" in loc(".study-choice").inner_text()
+        loc("#study-board [type=search]").fill("")
+        assert loc(".study-choice").count() == 3
         assert len(p.evaluate("JSON.parse(localStorage['weeklyStudy.v1'])")) == 3
         self.check()
 

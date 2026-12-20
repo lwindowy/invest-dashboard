@@ -2,6 +2,7 @@
 html[data-section=opportunities] .sync-line { display:none; }
 html[data-section=opportunities] #alerts:not(:empty) { margin:16px 0 0; }
 html:has(.ui-dialog[open]) { overflow:hidden; }
+#rd-evidence,#study-board,#study-editor { scroll-padding-top:74px; }
 .od-root { word-break:keep-all; overflow-wrap:anywhere; letter-spacing:-.025em; }
 .od-intro h1 { font-size:31px; letter-spacing:-.052em; font-weight:720; }
 .od-heading { display:flex; align-items:center; gap:14px; }

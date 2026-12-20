@@ -4685,6 +4685,23 @@
       parts.push(fred.lastCompleteAt?'최근 전체 수신 '+timestamp(fred.lastCompleteAt):'마지막 전체 수신 시각 미확인');
       rows.push(['경제지표 원자료',parts]);
     }
+    const snapshot=DATA.reviewPrices;
+    if (snapshot?.targets) {
+      const targets=new Map(Object.entries(snapshot.targets));
+      const active=new Map();
+      for (const q of [...(DATA.dailyReview?.queue || []),...(DATA.dailyReview?.conditional || [])]) {
+        if (!q?.ticker || active.has(q.ticker)) continue;
+        const target=targets.get(q.ticker);
+        const matches=target && q.acc===target.acc && (!q.cik || q.cik===target.cik) && (!q.end || q.end===target.end);
+        active.set(q.ticker,matches?reviewDesk.priceState(DATA,{...target,ticker:q.ticker}):'missing');
+      }
+      const results=[...active.values()];
+      const quoted=results.filter(s=>s!=='missing').length, ready=results.filter(s=>s==='ready').length;
+      const parts=[`검토 대기 ${active.size}곳 중 주가 확인 ${quoted}곳 · 선행 PER 비교 가능 ${ready}곳`,
+        '최근 7일 이내 주가만 사용합니다. 비교 기업 3곳 이상이 같은 날짜에 양수 배수를 갖춰야 합니다.'];
+      if (snapshot.stopped && quoted<active.size) parts.push('종목 요약 수집 중단 · '+snapshot.stopped);
+      if (active.size) rows.push(['검토 기업 가격',parts]);
+    }
     return rows.map(([title,parts])=>`<div class="sync-source"><strong>${esc(title)}</strong>
       ${parts.map(p=>`<span>${esc(p)}</span>`).join('')}</div>`).join('');
   }

@@ -137,14 +137,18 @@ function createStudyBoard({esc,fmt,today,data,entries,listed,desk,changed}) {
     const active=select.value || start;
     select.innerHTML=option(start,'이번 주 · '+range(start),active)+option('due','재점검할 기업 · '+state.due.length+'곳',active)+
       option('next','전체 예정 · '+state.next.length+'곳',active)+
+      option('all','모든 결정 기록 · '+events.length+'건',active)+
       weeks.filter(k=>k!==start).map(k=>option(k,k+' 시작',active)).join('');
     const query=modal.querySelector('[type=search]').value.trim().toLowerCase();
     const selected=select.value, isWeek=W.validDay(selected), view=isWeek?W.summary(events,selected):state;
-    const all=isWeek?view.items:selected==='due'?view.due:view.next;
-    const contains=e=>[e.ticker,e.name,W.types[e.kind],e.reason,e.question].join(' ').toLowerCase().includes(query);
-    const past=e=>events.slice(0,events.indexOf(e)).filter(x=>x.cik===e.cik).reverse();
+    const history=selected==='all';
+    const all=history?[...events].reverse():isWeek?view.items:selected==='due'?view.due:view.next;
+    const contains=e=>[e.ticker,e.name,e.date,e.kind==='none'?'공부 0곳':W.types[e.kind],e.reason,e.question].join(' ').toLowerCase().includes(query);
+    const past=e=>history?[]:events.slice(0,events.indexOf(e)).filter(x=>x.cik===e.cik).reverse();
     const matches=all.filter(e=>!query || contains(e) || past(e).some(contains));
     function card(e) {
+      if (e.kind==='none') return `<article class="study-choice"><div class="study-line">
+        <strong>공부 0곳</strong><span>${e.date}</span></div><p><b>이유</b> ${esc(e.reason)}</p></article>`;
       const t=esc(e.ticker), i=events.indexOf(e), latest=onFile(e);
       const older=past(e);
       const value=e.price?`<p class="hint">기록 당시 주가 $${fmt(e.price,2)} · ${e.asof}
@@ -152,7 +156,7 @@ function createStudyBoard({esc,fmt,today,data,entries,listed,desk,changed}) {
       return `<article class="study-choice"><div class="study-line"><strong>${t} · ${W.types[e.kind]}</strong>
         ${e.due?`<span class="${e.due<=now?'study-due':''}">${e.due} 재점검</span>`:'<span>'+e.date+'</span>'}</div>
         <p><b>이유</b> ${esc(e.reason)}</p><p><b>${e.kind==='done'?'점검':'질문'}</b> ${esc(e.question)}</p>
-        <details${query && !contains(e)?' open':''}><summary>${e.date} 기록과 과거 판단 ${older.length}건</summary>
+        <details${query && !contains(e)?' open':''}><summary>${e.date} 기록${older.length?'과 과거 판단 '+older.length+'건':''}</summary>
           <p>${esc(e.name)} · ${e.end} 종료 분기 · ${original(e)}</p>${value}
           ${older.map(r=>`<p>${r.date} · ${W.types[r.kind]} · ${esc(r.reason)}<br>${esc(r.question)} · ${original(r)}</p>`).join('')}
         </details>
@@ -164,16 +168,16 @@ function createStudyBoard({esc,fmt,today,data,entries,listed,desk,changed}) {
     let result=snap.error?'<p class="notice">기록을 읽지 못했습니다. 저장 권한과 파일을 확인하세요.</p>':'';
     if (isWeek && !snap.error) {
       result+=`<p class="study-count">${view.zero?'공부 0곳으로 결정':view.study.length?'공부 '+view.study.length+' / 3곳':'공부 미결정'} · 보류 ${view.held.length}곳 · 점검 완료 ${view.items.filter(e=>e.kind==='done').length}곳</p>`;
-      if (view.zero) result+=`<p>${view.zero.date} · ${esc(view.zero.reason)}</p>`;
+      if (view.zero && (!query || contains(view.zero))) result+=`<p>${view.zero.date} · ${esc(view.zero.reason)}</p>`;
       if (selected===start && !snap.error && !view.study.length && !view.zero) {
         result+=W.publicState(data(),now)==='complete'?
           '<button class="ui-link" data-study-zero aria-haspopup="dialog">이번 주 공부 0곳으로 기록</button>':
           '<p class="hint">자동 심사를 정상적으로 마친 날에는 공부할 기업이 없다는 판단도 남길 수 있습니다.</p>';
       }
     }
-    if (!snap.error && !(isWeek && view.zero && !all.length && !query))
+    if (!snap.error && !(isWeek && view.zero && !matches.length && (!query || contains(view.zero))))
       result+=matches.map(card).join('') || (query?'<p>검색 결과가 없습니다.</p>':
-      isWeek?'<p class="hint">기업 검토나 보관함에서 공부·보류 결정을 남길 수 있습니다.</p>':'<p>해당하는 재점검 일정이 없습니다.</p>');
+      (isWeek || history)?'<p class="hint">기업 검토나 보관함에서 공부·보류 결정을 남길 수 있습니다.</p>':'<p>해당하는 재점검 일정이 없습니다.</p>');
     const holder=modal.querySelector('[data-study-results]');
     holder.innerHTML=result;
     holder.onclick=e=>{
