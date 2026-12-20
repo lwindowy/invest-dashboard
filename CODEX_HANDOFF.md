@@ -1,18 +1,21 @@
 # 투자 대시보드 | Codex Cloud 개발 인수인계
 
-2026-12-20 한국 시간 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [PR #64](https://github.com/lwindowy/invest-dashboard/pull/64)
+2026-12-20 한국 시간 수집본 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [PR #64](https://github.com/lwindowy/invest-dashboard/pull/64)
 
 > **기준 시점 기록** · 투자 대시보드의 설계와 검증을 이어가기 위한 문서다. 현재 요청과 관련된 항목을 확인하고, 개발에 앞서 최신 브랜치와 PR 상태를 대조한다.
 
-## 지금 이어갈 곳 · 산업별 가치와 성장
+## 지금 이어갈 곳 · 초기 기업 발굴과 일곱 가지 분석
 
-[계산 기준과 검증 결과](docs/industry-scan.md) → [기회 발굴](docs/opportunities.md) → [여섯 탭 사용법](docs/research-workflow.md). PR #64가 `138d4fc`로 병합되고 [배포](https://github.com/lwindowy/invest-dashboard/actions/runs/50606714319)가 완료됐다. 이후 [feature/industry-value-growth](https://github.com/lwindowy/invest-dashboard/compare/main...feature/industry-value-growth)에 추가한 아래 변경은 아직 운영 배포 전이다.
+[작업 보고서와 재현 절차](docs/research-method.md) → [산업별 가치·성장](docs/industry-scan.md) → [기회 발굴](docs/opportunities.md) → [여섯 탭 사용법](docs/research-workflow.md). PR #64가 `138d4fc`로 병합되고 [배포](https://github.com/lwindowy/invest-dashboard/actions/runs/50606714319)가 완료됐다. [feature/industry-value-growth](https://github.com/lwindowy/invest-dashboard/compare/main...feature/industry-value-growth)의 산업별 탐색과 아래 변경은 아직 운영 배포 전이다. [재무 범위 보정](https://github.com/lwindowy/invest-dashboard/commit/0df1b91)과 [기업 분석 및 검증](https://github.com/lwindowy/invest-dashboard/commit/5dbf370)을 나눠 올렸다. 사용자가 요청할 때 PR을 만들고 병합은 사용자에게 맡긴다.
 
-- **탐색** · `#opportunities/explore/value`에서 10개 관심 산업과 SEC 대분류로 검색한다. 기업 검토·산업 조사·보관함과 연결했다. 기존 6개 탭과 공개 주간 승인 절차를 유지한다. 선행 PER과 분기 매출 배수의 비교를 구분한다. 경영진의 목표 이행 평가는 사용자가 원문과 실제 결과를 확인해 기존 기기 내 가설 일지에 남긴다.
-- **관측** · `fetch_data.py`가 `industry-scan.json`과 `dashboard.json`의 `industryCache`, `industryScan`, `industryHistory`를 만든다. 정상 수집일의 최초 성장·가격 비교와 후속 매출을 발행사·분기별로 보존한다. 주간 심사 `signalStudy`와 표본이 다르다. 분석 파일을 단독 재생성하는 명령은 공개 이력을 바꾸지 않는다.
-- **자료 범위** · 12월 20일 18시 19분 배포 자료로 계산했다. 2,814곳 중 성장 306곳, 이 중 선행 PER 대조 21곳, 20% 이상 할인 7곳, 한 곳씩 빼도 유지된 기업 3곳이다. 12월 19일 SEC 보관 자료라 신규 심층 조사 판정과 최초 관측은 모두 0건이다. 금융·부동산과 국내 기업은 별도 기준이 필요하다.
-- **검증** · Python 3.12와 3.13 각 230개, Node.js 63개, 당일 반복·다음 월요일 장애 재현과 11단계 후처리, PC 1280px·휴대폰 390px 전 메뉴 및 관심 종목 15개, axe-core 70·73개 상태 통과. 새 화면은 320~1440px 9개 너비에서 확인했다. 전체 수집을 직접 실행했을 때 네트워크 제한으로 150건이 실패해 자료 갱신은 확인하지 못했다. 정상 흐름은 시험용 응답으로 검증했다.
-- **다음 확인** · 병합 후 새 분석 파일과 대시보드 시각, 첫 정상 수집 때 기업별 SEC 원문, 임원·감사 공시 및 가격 보완 범위를 확인한다. 장기 성과는 최초 관측 1년 뒤부터 누락률과 함께 확인한다. 기존 4·5순위 기획의 홈·뉴스·일반 종목 화면 정리와 공개 주간 선정 전반의 성과 비교는 별도 범위로 남아 있다.
+- **사용 흐름** · 기회 발굴 → 직접 탐색 → 가치·성장. `#opportunities/explore/value`에서 선행 PER, 뒤에 `/view/early`를 붙이면 초기 실적 변화, `/view/relative`는 재무와 공시 기준 가격, `/view/past`는 과거 검증과 실제 관찰이다. `/IREN`처럼 종목을 붙이면 성장, 가격, 재무, 경쟁력, 경영진, 자본 배분, 3년 시나리오가 열린다. 보고서 저장과 CSV에는 공개 자료와 입력한 가정만 넣는다. 개인 일지와 공개 주간 승인은 별도다.
+- **수집 범위** · [12월 20일 22시 1분](https://github.com/lwindowy/invest-dashboard/actions/runs/50628366442)과 [23시 31분](https://github.com/lwindowy/invest-dashboard/actions/runs/50637689752) 자료로 2,814곳을 재계산해 기업별 결과가 일치했다. 12월 18일 시세, 19일 SEC 자료다. 기존 성장 306곳 중 선행 PER 대조 30곳, 20% 이상 할인 10곳, 비교사를 한 곳씩 빼도 유지 6곳이다. 초기 변화 326곳 중 재무 8개 충족 51곳, 가격 5개 비교 가능 19곳, 가격 충족 5곳, 한 곳씩 빼도 유지 3곳이다. SEC 수집이 지연돼 **신규 조사 가능 판정과 실제 첫 관찰은 0건**이다.
+- **근거의 한계** · 제품별 매출 617곳, 3개년 자본 배분 1,185곳, 위임장 링크 2,574곳, 개인 보상 대조 262곳, 주식 수 변동 296곳을 연결했다. 9곳에 사업 근거와 반론을 넣었다. 5곳의 분석은 해당 10-Q가 바뀌면 숨긴다. `config`의 보관본은 갱신 기한과 발행사·접수번호를 확인하고 쓴다. 보관 자료로 신규 승인을 만들지 않는다.
+- **IREN** · 2026년 9월 연결 매출 2.28억 달러 중 AI는 2억 달러다. 별도 장비 지출을 더해 분기 FCF를 −42.95억 달러로 바로잡았다. `statement_scope.py`, `financials.reconcile`, `hidden.correct_scope`, `daily_review.reconcile_scales`가 적용 대상이다. 기존 산업 심사의 같은 공시에서 원래 수치는 `priorScale`로 남기고 심사일과 판단을 보존한다. 300MW 가동 목표와 전체 증설의 조달 부담은 분리한다. 다음 공시에서 장비 지출, 고객 검수와 가동 매출, 증자, 최신 보상 확인이 필요하다.
+- **과거 검증** · 10-Q 105,251건에서 회사마다 비교 가능한 첫 분기를 고정한 3,386곳 중 2,192곳에 3년 뒤 결과가 있다. 매출 두 배와 영업흑자 161곳 중 첫 비교에서 39곳, 이후 365일까지 96곳을 포착했다. 9개 시점의 가격 충족 5건은 52주 종가 변화 중앙값 −7.10%, 같은 날 가격 미달 26건 중 추적한 24건은 +9.47%였다. PLTR·NVDA 사례는 사후 선택이다. 초과 수익을 입증하지 못했으므로 자동 승인이나 점수로 쓰지 않는다.
+- **실제 관찰** · `fetch_data.py`가 `industry-scan.json` 및 `dashboard.json` 안의 `industryCache`, `industryScan`, `industryHistory`를 갱신한다. 발행사·분기별 `samples`와 `signals`는 1년 후속 실적, 발행사별 `firstLook`은 미포착 기업까지 3년을 관찰한다. 과거 사례를 운영 이력에 섞지 않는다. [19일 정상 자료](https://github.com/lwindowy/invest-dashboard/actions/runs/50397244259)로 별도 시험한 첫 비교 1,608곳의 이력은 다음 날 수집 지연에도 보존됐다. `tests/verify_capture.py`로 과거 3,386곳을 접수일 순서로 처리한 결과도 검증표와 일치했다.
+- **검증** · Python 3.12와 3.13 각 299개, Node.js 75개, 당일 반복·다음 월요일 장애 재현과 11단계 후처리, 차트 43개, PC 1280px·휴대폰 390px 전 메뉴 및 관심 종목 15개, axe-core 73·76개 상태 통과. 320~1440px 11개 너비, 9곳의 인쇄용 보고서와 내보내기를 검사했다. 전체 수집 직접 실행은 네트워크 제한으로 요청 150건이 실패했다. 보관 자료로 재계산했고 외부 정상 수집은 병합 후 확인해야 한다.
+- **남은 확인** · 병합 뒤 배포 시각, 최초 정상일의 공시와 검토 범위, 후속 파일과 원문의 일치를 확인한다. 보관 자료 갱신 방법은 작업 보고서를 따른다. 증권별 분할·인수·상폐·배당 포함 성과, 금융·부동산과 국내 기업의 별도 기준은 미완료다. 기존 4·5순위 기획의 홈·뉴스·일반 종목 화면 정리와 공개 주간 선정 전반의 성과 비교도 별도 범위다.
 
 ## 이전 작업 · 여섯 탭과 1~3순위
 
