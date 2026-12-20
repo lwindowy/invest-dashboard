@@ -5,7 +5,8 @@ html:has(.ui-dialog[open]) { overflow:hidden; }
 #rd-evidence,#study-board,#study-editor { scroll-padding-top:74px; }
 .od-root { word-break:keep-all; overflow-wrap:anywhere; letter-spacing:-.025em; }
 .od-intro h1 { font-size:31px; letter-spacing:-.052em; font-weight:720; }
-.od-heading { display:flex; align-items:center; gap:14px; }
+.od-heading { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.od-heading .od-research { font-size:14px; min-height:36px; }
 .od-tools { font-size:13px; color:var(--sub); font-weight:570; min-height:34px; }
 .od-views a,.od-scope a,.od-flat { display:inline-flex; align-items:center; justify-content:center; gap:6px; line-height:1.4; border-radius:8px; text-decoration:none; }
 .od-flat,.od-search input { font:inherit; letter-spacing:inherit; background:transparent; color:inherit; border:none; padding:0; margin:0; }

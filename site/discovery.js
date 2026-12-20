@@ -29,6 +29,7 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
       gate!=='complete'?'공개 심사 대기':'공개 선정 없음';
     return `<header class="od-intro">
       <div><div class="od-heading"><h1>기회 발굴</h1>
+        ${view==='review'?'<a class="ui-link od-research" href="#opportunities/explore/value/view/brief">기업 분석 →</a>':''}
         <button type="button" class="ui-link od-tools" id="od-tools" aria-haspopup="dialog">${icon('tools',16)}종목 도구</button></div>
         <div class="od-data-status"><span class="od-weekRange">${md(w.start)} – ${md(w.end)}</span>
           <button class="od-flat" id="od-picks" aria-haspopup="dialog">${selected}${approved.length?icon('down',14):''}</button>

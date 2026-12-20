@@ -266,6 +266,22 @@ const IndustryScan = (() => {
         '<p>아직 정상 관측 기록이 없습니다. 이전 자료를 소급해 성과로 집계하지 않습니다.</p>'}
         <p>첫 관측일에서 1년이 지난 후, 같은 발행사·같은 매출 항목의 365일 전후 10일 이내 분기를 대조합니다. 주가 수익률이나 공개 최종 선정의 성과는 별도로 봐야 합니다.</p></details>`;
     }
+    function overview(g,open) {
+      const path='#opportunities/explore/value/';
+      const {counts,clear,compared,clues,stable}=select(g.rows,{mode:'early',sort:'default'},[],new Map());
+      const profiles=g.rows.filter(r=>r.book?.evidence).sort((a,b)=>a.t.localeCompare(b.t));
+      const links=profiles.map(r=>`<a href="${path}${encodeURIComponent(r.t)}" title="${esc(r.name)}">${esc(r.t)}</a>`).join('');
+      return `<details class="ig-overview" ${open?'open':''}>
+        <summary>기업 분석 요약 · 보고서 바로가기</summary>
+        <p>전체 산업 기준으로 초기 변화 ${fmt(counts.early,0)}곳 중 재무 조건을 모두 충족한 기업은 ${fmt(clear,0)}곳입니다.
+        가격까지 비교한 ${fmt(compared,0)}곳 중 ${fmt(clues,0)}곳이 가격 조건을 충족했고, 비교사를 한 곳씩 빼도 남는 기업은 ${fmt(stable,0)}곳입니다.</p>
+        <nav aria-label="전체 산업 분석 결과"><a href="${path}view/early">초기 변화</a>
+        ${clues?`<a href="${path}view/relative">재무와 가격 ${fmt(clues,0)}곳</a>`:''}
+        ${g.replay?.examples?'<a href="'+path+'view/past">과거 검증</a>':''}</nav>
+        ${links?`<h4>사업 근거와 반론을 정리한 기업</h4><nav aria-label="기업별 분석 보고서">${links}</nav>`:''}
+        <p><small>종목을 선택하면 일곱 가지 분석과 3년 시나리오를 볼 수 있습니다. 보고서 저장 후 브라우저 인쇄 메뉴에서 PDF로 저장할 수 있습니다.</small></p>
+      </details>`;
+    }
     function mountContent(root,g,d) {
       const $=s=>root.querySelector(s);
       const labels=new Map(g.rows.map(r=>{
@@ -279,7 +295,7 @@ const IndustryScan = (() => {
       if (target) {
         signal=proof=exact=scope=query=selected='';
         kept=false;sort='default';limit=15;
-        if (target==='view' && ['early','relative','past'].includes(path[4])) {
+        if (target==='view' && ['early','relative','past','brief'].includes(path[4])) {
           mode='early';
           proof=path[4]==='relative'?'relative':'';
         } else if (target==='theme') {
@@ -303,6 +319,7 @@ const IndustryScan = (() => {
         <p>${esc(g.quarter || '분기 미확인')} · 미국 상장사 ${fmt(g.stats.count,0)}곳 분석 · 선행 PER 비교 ${fmt(g.stats.comparable,0)}곳</p></div>
         <span id="ig-export"></span></div>
         ${live?'':`<p class="ig-warning">${g.fetched?'SEC '+esc(g.fetched)+' 자료로 대조 중입니다.':'SEC 자료를 기다리고 있습니다.'} 최신 자료 확인 전까지 신규 판정을 보류합니다.</p>`}
+        ${overview(g,target==='view' && path[4]==='brief')}
         <div class="ig-search">
           <label><span class="sr-only">산업 또는 주제</span><select id="ig-scope"><option value="">모든 산업</option>
           <optgroup label="관심 산업 · 성장과 할인 / 전체">${options(g.themes.map((n,i)=>['theme:'+i,industryName(i,n)]))}</optgroup>
@@ -486,6 +503,11 @@ const IndustryScan = (() => {
       if (target && exact && $('#ig-title') && matchMedia('(max-width:820px)').matches) {
         $('#ig-title').focus({preventScroll:true});
         report.scrollIntoView({block:'start'});
+      }
+      if (target==='view' && path[4]==='brief') {
+        const summary=$('.ig-overview>summary');
+        summary.focus({preventScroll:true});
+        $('.ig-top').scrollIntoView({block:'start'});
       }
       if (target==='view' && path[4]==='past' && $('#rb-past')) {
         $('#rb-past').open=true;

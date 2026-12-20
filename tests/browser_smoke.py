@@ -1049,6 +1049,18 @@ class Snapshot:
             assert loc("[data-ig-company]").count() == min(30, len(g["rows"]))
         if g["stats"].get("emerging"):
             self.early_research(g)
+            self.visit("opportunities/review", ".od-research")
+            loc(".od-research").click()
+            loc(".ig-overview[open]").wait_for()
+            reports = [r for r in g["rows"] if r.get("book", {}).get("evidence")]
+            assert loc('.ig-overview nav[aria-label="기업별 분석 보고서"] a').count() == len(reports)
+            self.check()
+            if reports:
+                ticker = reports[0]["t"]
+                loc(f'.ig-overview a[href$="/{ticker}"]').click()
+                loc(f'#ig-title:has-text("{ticker}")').wait_for()
+                assert loc("[data-rb-report]").is_visible()
+                self.check()
             direct = next((r for r in g["rows"] if r["t"] == "IREN"), g["rows"][0])
             self.visit("opportunities/explore/value/" + direct["t"], "[data-ig-top]")
             assert direct["t"] in loc("#ig-title").inner_text()
