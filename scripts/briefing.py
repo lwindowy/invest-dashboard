@@ -69,7 +69,7 @@ def build(data, config, today, now):
                         add("yellow", f"새 공시 {f['form']}: {what}", f"최근 {rules['filing_days']}일 안에 접수된 공시", f"SEC · {f['date']} 접수 (미국 날짜)", f["url"], f["date"])
                 for r in co.get("insider", []):
                     if r["code"] == "P" and r["filed"] >= since_filing:
-                        add("yellow", f"내부자 매수: {r['owner']} ({r['role']})", "임원·이사의 공개시장 매수",
+                        add("yellow", f"내부자 매수: {r['owner']} ({r['role']})", "내부자의 매수 신고(P)",
                             f"SEC Form 4 · {r['filed']} 신고", SEC_BROWSE.format(cik=co["cik"], form="4"), r["filed"])
             for a in data.get("alerts", []):
                 if a.get("ticker") == t and a["kind"] in ALERT_KINDS and a["id"][:10] >= since_alert:
@@ -96,7 +96,7 @@ def build(data, config, today, now):
                 "next_earnings": nxt, "earnings_in_days": days_left, "level": level, "reasons": reasons, "news": news,
                 # '데이터 없음'과 '신호 없음'을 나누기 위한 표시: 공시를 볼 수 없는 종목인지
                 "coverage": {"sec": t in sec, "sec_reason": None if t in sec else
-                             "한국 종목은 SEC 공시가 없음 (DART 미연결)" if market == "kr" else
+                             "한국 종목은 SEC 공시 수집 대상에서 제외" if market == "kr" else
                              "SEC에 공시하지 않는 종목" if t in on_sec else "SEC 공시를 받지 못함"},
             })
     return {"generated_at": now.isoformat(timespec="minutes"), "rules": {**rules, "move_pct": move}, "rows": rows}

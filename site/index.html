@@ -28,11 +28,11 @@
       <p class="sub" id="updated">데이터를 불러오는 중입니다…</p>
     </div>
     <div class="controls">
-      <button type="button" class="btn" id="btn-color" aria-label="상승·하락 색상 방식 바꾸기"></button>
-      <button type="button" class="btn" id="btn-theme" aria-label="밝은 화면과 어두운 화면 전환"></button>
+      <button type="button" class="btn" id="btn-color" title="상승·하락 색상 방식 바꾸기"></button>
+      <button type="button" class="btn" id="btn-theme" title="밝은 화면과 어두운 화면 전환"></button>
     </div>
   </header>
-  <nav class="tabs" id="tabs" aria-label="탭"></nav>
+  <nav class="tabs" id="tabs" aria-label="주요 화면"></nav>
   <div id="notice"></div>
   <main id="view"></main>
   <footer class="foot sub" id="foot"></footer>
@@ -40,9 +40,10 @@
 <dialog id="chart-dialog" aria-labelledby="chart-title">
   <div class="dlg">
     <div class="card-head">
-      <div><h2 id="chart-title"></h2><p class="sub" id="chart-sub"></p></div>
+      <div><h2 id="chart-title"></h2><p class="sub" id="chart-sub" role="status"></p></div>
       <button type="button" class="btn" data-close>닫기</button>
     </div>
+    <button type="button" class="btn" id="chart-retry" hidden>차트 다시 받기</button>
     <div class="seg wrap" id="chart-ranges"></div>
     <div class="plot" id="chart-plot"></div>
     <details class="rules"><summary>최근 값 표로 보기</summary><div id="chart-table"></div></details>
@@ -56,6 +57,18 @@
     <a class="src" id="help-link" target="_blank" rel="noopener">노션 「용어·지표」에서 자세히 보기 (본인만 열립니다)</a>
   </div>
 </dialog>
+<script src="csv.js"></script>
+<script src="stock-charts.js"></script>
+<script src="calendar.js"></script>
+<script src="milestones.js"></script>
+<script src="dart.js"></script>
+<script src="investor-flows.js"></script>
+<script src="kr-disclosure.js"></script>
+<script src="us-coverage.js"></script>
+<script src="signal-study.js"></script>
+<script src="review-desk.js"></script>
+<script src="journal.js"></script>
+<script src="valuation.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

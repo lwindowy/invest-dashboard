@@ -35,7 +35,7 @@ def valuation(fund, fin):
     if not base and fin.get("annual"):
         base, basis = fin["annual"][-1], "최근 회계연도 (분기 자료가 없음)"
     last = ((fin.get("quarterly") or []) or (fin.get("annual") or []) or [{}])[-1]
-    if not cap or not base:
+    if not cap or not base or (fin.get("currency") and fund.get("currency") and fin["currency"] != fund["currency"]):
         return None
     ev = cap - last["net_cash"] if last.get("net_cash") is not None else None
     return {
@@ -80,7 +80,9 @@ def stock_file(data, fin_all, ticker):
         "valuation_calc": valuation(fund, fin),
         "quality": quality.build(fin, fund, s.get("price")) if fin else None,
         "valuation_history": valuation_hist.build(fin, (fin or {}).get("price_weekly"), dt.date.fromisoformat(data["generated_at"][:10])) if fin else None,
-        "price_weekly": {"note": "주간 종가(주식 분할 반영), 최근 5년. 출처: Yahoo Finance", "points": ((fin or {}).get("price_weekly") or [])[-262:]} if (fin or {}).get("price_weekly") else None,
+        "price_weekly": {"note": ("수집 실패로 이전 자료. " if fin.get("weekly_stale") or fin.get("stale") else "") +
+                          "주간 종가(주식 분할 반영), 최근 5년. 출처: Yahoo Finance",
+                         "points": fin["price_weekly"][-262:]} if (fin or {}).get("price_weekly") else None,
         "financials": None,
         "earnings_release": None,
         "sec_filings_90d": (sec_co or {}).get("filings"),
@@ -109,7 +111,7 @@ def stock_file(data, fin_all, ticker):
             out["earnings_release"] = {**rel, "note": "가장 최근 실적 발표 8-K(항목 2.02)에 붙은 회사 보도자료(첨부 99.1) 본문이다. "
                                                       "회사가 직접 쓴 글이라 회사 입장의 표현이 섞여 있다. 길면 앞부분만 넣었다(truncated)."}
     elif s.get("market") == "kr":
-        out["financials_note"] = "한국 종목은 SEC 자료가 없다. 장기 재무는 DART API 키가 있어야 받을 수 있어 아직 없다. yahoo_fundamentals 의 최근 분기 값만 있다."
+        out["financials_note"] = "한국 종목은 SEC 자료가 없다. 이 파일의 재무는 Yahoo의 최근 분기 값만 포함한다."
         out["yahoo_quarters"] = fund.get("quarters")
     else:
         out["financials_note"] = "SEC 장기 재무를 받지 못했다."

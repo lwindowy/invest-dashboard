@@ -33,7 +33,7 @@ class TestHistory(unittest.TestCase):
         self.assertIsNone(forward(prices,None,D("2019-01-01"),3))
 
     def test_first_observation(self):
-        d=dict(dailyReview=dict(date="2026-12-16",results=[{}]),discoveries=[
+        d=dict(dailyReview=dict(date="2026-12-16",results=[dict(status="정성 검토")]),discoveries=[
             dict(status="approved",date="2026-12-14",ticker=t,acc=t,sector="s",source="src") for t in "AABCD"])
         record(d,{},D("2026-12-16"))
         record(d,d,D("2026-12-16"))

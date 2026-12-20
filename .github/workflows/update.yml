@@ -54,8 +54,19 @@ jobs:
         # 이전 데이터에는 매일 쌓는 값(포워드 PER 추이)이 들어 있다. 못 받으면 그 이력이 사라지므로 배포하지 않고 멈춘다.
         # 처음부터 새로 만들 때만 Actions 탭에서 '이전 데이터 없이 시작'을 켜고 직접 실행한다.
         run: |
-          curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors --max-time 30 "${{ steps.pages.outputs.base_url }}/data/dashboard.json" -o "$RUNNER_TEMP/prev.json" \
-            || [ "${{ inputs.fresh }}" = "true" ]
+          if curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors --max-time 30 "${{ steps.pages.outputs.base_url }}/data/dashboard.json" -o "$RUNNER_TEMP/previous.tmp"; then
+            mv "$RUNNER_TEMP/previous.tmp" "$RUNNER_TEMP/prev.json"
+          elif [ "${{ inputs.fresh }}" = "true" ]; then
+            echo "ALLOW_EMPTY_HISTORY=true" >> "$GITHUB_ENV"
+          else
+            echo "이전 대시보드를 받지 못해 배포를 중단합니다." >&2
+            exit 1
+          fi
+
+      - name: 이전 지표 차트 받기
+        if: env.ALLOW_EMPTY_HISTORY != 'true'
+        continue-on-error: true
+        run: curl -fsSL --retry 1 --max-time 20 "${{ steps.pages.outputs.base_url }}/data/history.json" -o "$RUNNER_TEMP/history.json"
 
       # 장기 재무(SEC)는 하루 한 번만 받는다. 이전 파일이 없으면 새로 받으면 되므로 실패해도 계속한다
       - name: 이전 장기 재무 받기
@@ -87,7 +98,16 @@ jobs:
           done
 
       - name: 데이터 수집
-        run: python scripts/fetch_data.py --prev "$RUNNER_TEMP/prev.json"
+        run: |
+          args=(--prev "$RUNNER_TEMP/prev.json")
+          if [ "$ALLOW_EMPTY_HISTORY" = "true" ]; then args=(); fi
+          python scripts/fetch_data.py "${args[@]}"
+
+      - name: 한국은행 기준금리와 국내 공시 보완
+        env:
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+        run: python -I scripts/kr_public.py
 
       - name: 연차보고서에서 산업별 사업·경쟁·위험 근거 찾기
         continue-on-error: true
@@ -138,9 +158,17 @@ jobs:
         continue-on-error: true
         run: python scripts/research_digest.py
 
-      # 브라우저가 예전 화면 파일을 붙잡고 있지 않도록, 파일 주소에 이번 커밋 번호를 붙인다
+      - name: 배포 전 포워드 PER·주간 기록·차트 확인
+        run: |
+          args=(--prev "$RUNNER_TEMP/prev.json")
+          if [ "$ALLOW_EMPTY_HISTORY" = "true" ]; then args=(); fi
+          python scripts/refresh_check.py "${args[@]}"
+
+      # 로컬 CSS와 스크립트 전체에 동일한 버전을 붙인다.
       - name: 화면 파일에 버전 붙이기
-        run: sed -i -E "s/(style\.css|app\.js)\"/\1?v=${GITHUB_SHA::8}\"/" site/index.html && grep -E "style.css|app.js" site/index.html
+        run: |
+          sed -i -E "s/([[:alnum:]_-]+\.(css|js))\"/\1?v=${GITHUB_SHA::8}\"/g" site/index.html
+          grep -F "?v=${GITHUB_SHA::8}" site/index.html
 
       # 공개 저장소는 60일 동안 변경이 없으면 예약 실행이 꺼진다.
       # 워크플로를 '켜기'로 다시 지정하면 그 기한이 새로 시작된다. 실패해도 배포는 계속한다.

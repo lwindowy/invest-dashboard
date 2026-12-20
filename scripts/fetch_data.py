@@ -27,15 +27,20 @@ import yfinance as yf
 import ai_export
 import briefing
 import earnings
+import launches
+import etf_flows
 import news_ai
 import profiles
 import financials
+import forward_per
+from yahoo_quotes import CompanyQuotes
 import screener
 import sp500map
 import os
 import hidden
 import daily_review
 import kr_peers
+from refresh_check import load_dashboard, reuse_charts
 import sec
 import thesis
 
@@ -107,23 +112,64 @@ def fetch_yahoo(symbols):
     return out
 
 
-def fetch_fred(series_id):
+class FredStopped(Exception):
+    """Stop contacting the source for this refresh, preserving all earlier successes."""
+
+
+class FredRequests:
+    """Shared by observations and the release calendar, scoped to one collector run."""
+
+    def __init__(self, seconds=90):
+        self.remaining = seconds
+        self.stopped = False
+        self.dates = {}
+
+    def get(self, url, **kwargs):
+        if self.stopped or self.remaining < 1:
+            self.stopped = True
+            raise FredStopped("요청 시간 소진")
+        start = time.monotonic()
+        try:
+            response = requests.get(url, timeout=min(15, self.remaining), **kwargs)
+            if response.status_code in (403, 429):
+                self.stopped = True
+                raise FredStopped(f"HTTP {response.status_code}")
+            response.raise_for_status()
+            return response
+        finally:
+            self.remaining -= time.monotonic() - start
+
+    def pause(self, seconds):
+        if self.remaining < seconds + 1:
+            self.stopped = True
+            raise FredStopped("요청 시간 소진")
+        time.sleep(seconds)
+        self.remaining -= seconds
+
+
+def fetch_fred(series_id, client):
     """FRED 시계열(약 5년치). 키 없이 받는 공개 CSV."""
     start = (dt.date.today() - dt.timedelta(days=1900)).isoformat()
     last_err = None
     for attempt in range(3):
         if attempt:
-            time.sleep(3 * attempt)
+            client.pause(3 * attempt)
         try:
-            r = requests.get(FRED_CSV, params={"id": series_id, "cosd": start}, timeout=40)
-            r.raise_for_status()
+            r = client.get(FRED_CSV, params={"id": series_id, "cosd": start})
             df = pd.read_csv(io.StringIO(r.text))
             s = pd.to_numeric(df.iloc[:, 1], errors="coerce")
             s.index = pd.to_datetime(df.iloc[:, 0])
             s = s.dropna()
-            if len(s) >= 2:
+            if (len(s) >= 2 and s.index.is_monotonic_increasing and s.index.is_unique
+                    and not s.index.hasnans and np.isfinite(s).all()):
                 return s
-            last_err = "데이터 없음"
+            last_err = "관측값 또는 날짜 확인 필요"
+        except FredStopped:
+            raise
+        except requests.HTTPError as exc:
+            last_err = exc
+            if exc.response is not None and 400 <= exc.response.status_code < 500:
+                break
         except Exception as exc:
             last_err = exc
     warn(f"FRED {series_id}", last_err)
@@ -193,18 +239,26 @@ def period_label(ts, freq):
     return None
 
 
-def next_release(series_id, old, today):
+def next_release(series_id, old, today, client):
     """FRED 지표 페이지의 'Next Release Date'. 아직 지나지 않은 이전 결과가 있으면 다시 받지 않는다."""
     if old and (old.get("next_release") or "") >= today.isoformat():
         return old["next_release"]
+    if client.stopped or series_id in client.dates:
+        return client.dates.get(series_id)
+    release = None
     try:
-        r = requests.get(FRED_PAGE + series_id, timeout=30)
-        r.raise_for_status()
+        r = client.get(FRED_PAGE + series_id)
         m = re.search(r"Next Release Date:\s*(?:<[^>]+>\s*)*([A-Z][a-z]{2} \d{1,2}, \d{4})", r.text)
-        return dt.datetime.strptime(m.group(1), "%b %d, %Y").date().isoformat() if m else None
+        if m:
+            date = dt.datetime.strptime(m.group(1), "%b %d, %Y").date()
+            if date >= today:
+                release = date.isoformat()
+    except FredStopped as exc:
+        warn(f"FRED 발표일 요청 중단 ({exc})", series_id)
     except Exception as exc:
         print(f"[참고] 다음 발표일 {series_id}: {exc}", file=sys.stderr)
-        return None
+    client.dates[series_id] = release
+    return release
 
 
 def src_fred(cfg, ctx):
@@ -233,8 +287,8 @@ def src_fred(cfg, ctx):
     if estimated:
         item["note"] = "1년 전 값이 발표되지 않아 앞뒤 달로 추정해 계산"
     if freq != "D":
-        old =(ctx["prev"] or {}).get("series", {}).get(cfg["_key"])
-        item["next_release"] = next_release(cfg["id"], old, ctx["today"])
+        old = (ctx["prev"] or {}).get("series", {}).get(cfg["_key"])
+        item["next_release"] = next_release(cfg["id"], old, ctx["today"], ctx["fred_client"])
     return item
 
 
@@ -430,70 +484,81 @@ def nasdaq100_tickers():
 
 
 def build_valuation(ctx):
-    """종목 묶음의 포워드 PER = 시가총액 합 ÷ 예상 순이익 합. 하루 한 번 계산하고 매일 값을 쌓는다.
-
-    종목별 예상 순이익은 시가총액 ÷ 포워드 PER 로 구한다(적자 예상 종목은 음수로 합산).
-    """
-    today, old = ctx["today"].isoformat(), (ctx["prev"] or {}).get("valuation") or {}
-    if old.get("fetched") == today:
+    """Freeze each day's first usable multiple. Retry only failed baskets on the next run."""
+    today = str(ctx["today"])
+    old = (ctx["prev"] or {}).get("valuation") or {}
+    same_day = old.get("fetched") == today
+    if same_day and not old.get("retry"):
         return old
     history = {k: list(v) for k, v in (old.get("history") or {}).items()}
+    baskets, retry = {}, []
+    quotes = ctx.get("quotes") or CompanyQuotes()
     try:
-        members = {}
-        for b in ctx["config"]["valuation"]["baskets"]:
-            try:
-                members[b["id"]] = nasdaq100_tickers() if b.get("source") == "wikipedia_nasdaq100" else b["tickers"]
-            except Exception as exc:
-                warn(f"밸류에이션 {b['name']} 구성 종목", exc)
-                members[b["id"]] = (old.get("baskets") or {}).get(b["id"], {}).get("tickers") or []
         fx = float(ctx["yahoo"][ctx["config"]["fx_symbol"]]["Close"].iloc[-1])
-        infos = {}
-        for t in sorted({t for ts in members.values() for t in ts}):
+    except (KeyError, IndexError, TypeError, ValueError):
+        fx = None
+
+    infos, unavailable = {}, []
+    for spec in ctx["config"]["valuation"]["baskets"]:
+        key, name = spec["id"], spec["name"]
+        prior = old.get("baskets", {}).get(key, {})
+        if same_day and key not in old["retry"] and prior:
+            baskets[key] = prior
+            continue
+        members_date = today
+        try:
+            members = nasdaq100_tickers() if spec.get("source") == "wikipedia_nasdaq100" else spec["tickers"]
+        except Exception as exc:
+            warn(f"밸류에이션 {name} 구성 종목", exc)
+            members = prior.get("tickers") or []
+            members_date = prior.get("members_asof", old.get("fetched"))
+        tickers = forward_per.members(members, spec.get("share_classes", []))
+        for t in tickers:
+            if t in infos:
+                continue
             try:
-                info = yf.Ticker(t).info or {}
-                cap = info.get("marketCap")
-                if cap:
-                    infos[t] = (cap / fx if info.get("currency") == "KRW" else cap, info.get("forwardPE"))
+                infos[t] = quotes.info(t)
             except Exception as exc:
-                print(f"[참고] 밸류에이션 {t}: {exc}", file=sys.stderr)
-            time.sleep(0.15)
-        baskets = {}
-        for b in ctx["config"]["valuation"]["baskets"]:
-            tickers = members[b["id"]]
-            known = [infos[t] for t in tickers if t in infos]
-            used = [(cap, pe) for cap, pe in known if pe]
-            cap_all, cap_used = sum(c for c, _ in known), sum(c for c, _ in used)
-            earnings = sum(c / pe for c, pe in used)
-            coverage = cap_used / cap_all if cap_all else 0
-            value = cap_used / earnings if earnings > 0 and coverage >= 0.8 else None
-            baskets[b["id"]] = {"name": b["name"], "value": num(value, 2), "used": len(used), "total": len(tickers),
-                                "coverage_pct": num(coverage * 100, 0), "tickers": tickers}
-            if value is not None:
-                rows = [h for h in history.get(b["id"], []) if h[0] != today] + [[today, num(value, 2)]]
-                history[b["id"]] = rows[-2000:]
-            else:
-                warn(f"밸류에이션 {b['name']}", f"계산 불가 (반영 {len(used)}/{len(tickers)}개)")
-        return {"fetched": today, "baskets": baskets, "history": history, "source": "자체 계산 (Yahoo Finance)"}
-    except Exception as exc:
-        warn("밸류에이션", exc)
-        return old
+                infos[t] = None
+                unavailable.append(f"{t} ({exc})")
+        basket = forward_per.calculate(name, tickers, infos, fx)
+        basket["members_asof"] = members_date
+        if spec.get("share_classes") and (prior.get("issuer_basis_since") or basket["value"] is not None):
+            basket["issuer_basis_since"] = prior.get("issuer_basis_since") or today
+        baskets[key] = basket
+        if basket["value"] is None:
+            warn(f"밸류에이션 {name}", basket["reason"])
+            if not same_day:
+                retry.append(key)
+            continue
+        history[key] = (history.get(key, []) + [[today, basket["value"]]])[-2000:]
+    if unavailable:
+        warn(f"종목 요약 {len(unavailable)}곳 미확인", quotes.stopped or ", ".join(unavailable[:3]))
+    return dict(fetched=today, baskets=baskets, history=history, retry=retry, source="자체 계산 (Yahoo Finance)")
 
 
 def src_valuation(cfg, ctx):
     v = ctx["valuation"]
     b = v["baskets"][cfg["basket"]]
-    if b.get("value") is None:
-        raise ValueError("계산된 값이 없습니다")
+    if b.get("value") is None or v["fetched"] != str(ctx["today"]):
+        raise ValueError(b.get("reason") or "이번 계산값 없음")
     hist = pd.Series({pd.Timestamp(d): x for d, x in v["history"].get(cfg["basket"], [])}, dtype=float)
     prev = float(hist.iloc[-2]) if len(hist) > 1 else None
     notes = [f"{b['total']}개 중 {b['used']}개 반영"]
+    if b.get("members_asof") and b["members_asof"] != v["fetched"]:
+        notes.append(f'{b["members_asof"]} 구성 목록')
+    if b.get("issuer_basis_since"):
+        if b["issuer_basis_since"] == v["fetched"]:
+            prev = None  # no change figure across the old and new calculation methods
+        notes.append(f'{b["issuer_basis_since"]}부터 알파벳 1회 반영')
     base = ctx["manual"].get("values", {}).get(cfg.get("baseline") or "", {})
     if base.get("value"):
         gap = (b["value"] / base["value"] - 1) * 100
         notes.insert(0, f"5년 평균 {base['value']:g}배 대비 {signed(gap, 0, '%')}")
     return {"value": b["value"], "prev": num(prev), "diff": num(b["value"] - prev, 2) if prev is not None else None,
             "change_pct": None, "asof": v["fetched"], "spark": [num(x) for x in hist.tail(SPARK_DAYS)],
-            "source": v["source"], "note": " · ".join(notes), "_history": hist}
+            "source": v["source"], "note": " · ".join(notes), "_history": hist,
+            "basis_since": b.get("issuer_basis_since")}
 
 
 def src_cot(cfg, ctx):
@@ -595,8 +660,8 @@ def stock_row(entry, market, ctx):
     return {"ticker": entry["ticker"], "name": entry["name"], "market": market,
             "currency": "KRW" if market == "kr" else "USD",
             "price": num(last), "change_pct": num((last / prev - 1) * 100, 2),
-            "w1_pct": num((last / float(close.iloc[-6]) - 1) * 100, 2) if len(close) > 6 else None,     # 5거래일 전 대비
-            "m1_pct": num((last / float(close.iloc[-22]) - 1) * 100, 2) if len(close) > 22 else None,   # 21거래일 전 대비
+            "w1_pct": num((last / float(close.iloc[-6]) - 1) * 100, 2) if len(close) >= 6 else None,    # 5거래일 전 대비
+            "m1_pct": num((last / float(close.iloc[-22]) - 1) * 100, 2) if len(close) >= 22 else None,  # 21거래일 전 대비
             "rsi": num(rsi(close), 1), "from_high_pct": num((last / high52 - 1) * 100, 1),
             "history_days": len(close), "asof": day(close.index[-1]), "spark": spark(close),
             "source": "Yahoo Finance"}
@@ -687,13 +752,13 @@ def period_returns(close, fx):
     return out
 
 
-def fundamentals(ticker, old, today):
+def fundamentals(ticker, old, today, quotes=None):
     """재무 요약·실적·목표주가·공매도. 하루 한 번만 받는다(같은 날에는 이전 결과를 다시 쓴다)."""
     if old and old.get("fetched") == today.isoformat() and "debt_metrics" in old \
             and (old.get("earnings") or {}).get("v") == earnings.VERSION:
         return old
     tk = yf.Ticker(ticker)
-    info = tk.info or {}
+    info = (quotes or CompanyQuotes()).info(ticker, ticker=tk)
     if not info.get("marketCap"):
         raise ValueError("재무 요약을 받지 못했습니다")
     g = lambda k, d=4: num(info.get(k), d)
@@ -757,7 +822,38 @@ def fundamentals(ticker, old, today):
         fund["earnings"] = earnings.build(tk, ticker, today, KST)
     except Exception as exc:
         print(f"[참고] 실적 발표일 {ticker}: {exc}", file=sys.stderr)
+    prior = (old or {}).get("earnings") or {}
+    current = fund.get("earnings") or {}
+    if not current.get("history") and not current.get("next") and (prior.get("history") or prior.get("next")):
+        fallback = dict(prior, stale=True)
+        if (prior.get("next") or "") < today.isoformat():
+            fallback.pop("next", None)
+            fallback.pop("next_detail", None)
+        fund["earnings"] = fallback
     return fund
+
+
+def title_matcher(entry, long_name):
+    """Require the company phrase. Generic first words and bare short codes are noisy."""
+    phrases = set(entry.get("news_keywords", []))
+    for name in (entry.get("news_q"), long_name, entry.get("name")):
+        if not name or name == entry["ticker"]:
+            continue
+        name = re.sub(r"(?i)(?:[, ]+(?:inc|incorporated|corp|corporation|co|limited|ltd|plc|holdings?)\.?)+$", "", name).strip()
+        if len(name) > 2 and not name.isdigit():
+            phrases.add(name)
+    expressions = [r"(?<!\w)" + re.escape(x).replace(r"\ ", r"\s+") +
+                   (r"(?![a-z0-9])" if re.search("[가-힣]", x) else r"(?!\w)")
+                   for x in phrases if len(x) >= 2 and not x.isdigit()]
+    names = re.compile("|".join(expressions), re.I) if expressions else None
+    code = re.sub(r"\.K[SQ]$", "", entry["ticker"])
+    symbol = None
+    if code and not code.isdigit():
+        word = re.escape(code)
+        if len(code) < 3 or code in {"ALL", "ARE", "CAN", "FOR", "NOW", "ONE", "OUT", "SEE", "SUN", "THE"}:
+            word = rf"(?:\$|\(|(?:NASDAQ|NYSE):\s*){word}|{word}(?=\s+(?i:shares?|stock|earnings)\b)"
+        symbol = re.compile(r"(?<!\w)(?:" + word + r")(?!\w)")
+    return lambda title: bool((names and names.search(title)) or (symbol and symbol.search(title)))
 
 
 def stock_news(entry, old, long_name=None):
@@ -766,12 +862,7 @@ def stock_news(entry, old, long_name=None):
     제목에 이름이 들어간 기사가 적으면 관련 종목 표시가 붙은 기사로 채운다.
     한국 종목은 티커로 검색하면 결과가 없어 설정의 news_q(영문 회사명)로 찾는다."""
     tickers = {entry["ticker"], *entry.get("news_match", [])}
-    words = {re.sub(r"\.K[SQ]$", "", entry["ticker"]), *entry.get("news_keywords", [])}
-    for name in (entry.get("news_q"), long_name):
-        if name:
-            words.add(re.sub(r"[^\w.-]", "", name.split()[0]))   # "CoreWeave, Inc." → CoreWeave
-    words = {w for w in words if len(w) >= 2 and not w.isdigit()}
-    pattern = re.compile(r"\b(" + "|".join(re.escape(w) for w in words) + r")\b", re.I)
+    matches = title_matcher(entry, long_name)
     try:
         items = []
         for count in (20, 10):  # Yahoo가 가끔 많은 수를 요청하면 빈 결과를 돌려줘서 줄여 다시 묻는다
@@ -781,16 +872,24 @@ def stock_news(entry, old, long_name=None):
     except Exception as exc:
         print(f"[참고] 뉴스 {entry['ticker']}: {exc}", file=sys.stderr)
         return {**old, "stale": True} if old else None
-    named, related = [], []
+    named, related, seen = [], [], set()
     for n in items:
+        if not isinstance(n, dict) or not isinstance(n.get("title"), str) or not news_ai.valid_url(n.get("link")) or n["link"] in seen:
+            continue
         if not n.get("title") or not n.get("link") or n.get("type") not in (None, "STORY", "VIDEO"):
             continue
         t = n.get("providerPublishTime")
+        try:
+            at = dt.datetime.fromtimestamp(t, KST).isoformat(timespec="minutes") if t else None
+        except (ValueError, TypeError, OSError, OverflowError):
+            continue
         row = {"title": n["title"], "publisher": n.get("publisher"), "url": n["link"],
-               "at": dt.datetime.fromtimestamp(t, KST).isoformat(timespec="minutes") if t else None}
-        if pattern.search(n["title"]):
+               "at": at}
+        if matches(n["title"]):
+            seen.add(n["link"])
             named.append({**row, "named": True})   # 제목에 회사 이름·티커가 들어간 기사
-        elif tickers & set(n.get("relatedTickers") or []):
+        elif any(t in (n.get("relatedTickers") or []) for t in tickers):
+            seen.add(n["link"])
             related.append(row)
     picked = (named + related)[:NEWS_COUNT] if len(named) < NEWS_COUNT else named[:NEWS_COUNT]
     picked.sort(key=lambda n: n["at"] or "", reverse=True)
@@ -827,7 +926,7 @@ def stock_detail(entry, market, row, ctx, old):
     detail.pop("spark", None)
     old_fund = (old or {}).get("fund")
     try:
-        detail["fund"] = fundamentals(entry["ticker"], old_fund, ctx["today"])
+        detail["fund"] = fundamentals(entry["ticker"], old_fund, ctx["today"], ctx.get("quotes"))
     except Exception as exc:
         warn(f"재무 {entry['ticker']}", exc)
         detail["fund"] = {**old_fund, "stale": True} if old_fund else None
@@ -944,19 +1043,25 @@ def third_friday(year, month):
 
 
 def earnings_events(ctx):
-    """관심 종목의 다음 실적 발표일(종목 한 장 요약에서 받은 값)."""
+    """Keep previously reported and upcoming EPS attached to their own KST dates."""
     events = []
     for entries in ctx["config"]["watchlist"].values():
         for entry in entries:
-            fund = (ctx["stocks_out"].get(entry["ticker"]) or {}).get("fund") or {}
+            stock = ctx["stocks_out"].get(entry["ticker"]) or {}
+            fund = stock.get("fund") or {}
             earn = fund.get("earnings") or {}
+            rows = {r["kst"]: r for r in earn.get("history", []) if r.get("kst") and r.get("eps_actual") is not None}
             when, nd = earn.get("next"), earn.get("next_detail") or {}
-            if when:
-                local = (("한국 " if earn.get("market") == "KR" else "미국 ") + nd["date"][5:].replace("-", "/") +
-                         (" " + nd["time"] if nd.get("time") else "")) if nd.get("date") else None
-                events.append({"date": when, "title": f"{entry['name']} 실적 발표", "kind": "실적",
+            if when and when not in rows:
+                rows[when] = nd if nd.get("kst") == when else {}
+            for date, row in rows.items():
+                local = (("한국 " if earn.get("market") == "KR" else "미국 ") + row["date"][5:].replace("-", "/") +
+                         (" " + row["time"] if row.get("time") else "")) if row.get("date") else None
+                events.append({"date": date, "title": f"{entry['name']} 실적 발표", "kind": "실적",
                                "ticker": entry["ticker"], "source": "Yahoo Finance",
-                               "timing": nd.get("timing"), "local": local})
+                               "timing": row.get("timing"), "local": local,
+                               "reported": row.get("eps_actual") is not None,
+                               "stale": bool(stock.get("stale") or fund.get("stale") or earn.get("stale"))})
     return events
 
 
@@ -1017,11 +1122,13 @@ def build_events(ctx, prev, today):
         events.append({"date": e["date"], "title": e["title"], "kind": e.get("kind", "내 이벤트"), "source": "직접 입력"})
     # 지난 일정은 이전 결과에서 45일치를 이어받아 달력에 남긴다
     floor = (today - dt.timedelta(days=45)).isoformat()
-    events = [e for e in events if e["date"] >= today.isoformat()]
-    events += [e for e in (prev or {}).get("events_all", []) if floor <= e["date"] < today.isoformat()]
-    uniq = {(e["date"], e["title"]): e for e in events}
+    past = [e for e in (prev or {}).get("events_all", []) if floor <= e["date"] < today.isoformat()]
+    events = past + [e for e in events if e["date"] >= today.isoformat() or
+                     (e.get("reported") and e["date"] >= floor)]
+    # Match earnings on KST date and ticker even if the display name changed.
+    uniq = {(e["date"], e["kind"], e.get("ticker") or e["title"]): e for e in events}
     past_and_future = sorted(uniq.values(), key=lambda e: (e["date"], e["kind"]))
-    events = [e for e in past_and_future if e["date"] >= today.isoformat() and not e.get("minor")]
+    events = [e for e in past_and_future if e["date"] >= today.isoformat() and not e.get("minor") and not e.get("reported")]
     week = [e for e in events if e["date"] <= (today + dt.timedelta(days=7)).isoformat()]
     if len(week) < 3:  # 한산한 주에는 30일 안의 다음 일정으로 3건까지 채운다
         later = [e for e in events if e not in week and e["date"] <= (today + dt.timedelta(days=30)).isoformat()]
@@ -1033,6 +1140,8 @@ def build_events(ctx, prev, today):
 
 def build_heatmap(ctx):
     """업종·테마 ETF의 기간별 수익률(%)."""
+    if not ctx["yahoo"] and (ctx["prev"] or {}).get("heatmap"):
+        return {**ctx["prev"]["heatmap"], "stale": True}
     year_start = pd.Timestamp(ctx["today"].year, 1, 1)
     groups = []
     for g in ctx["config"]["heatmap"]["groups"]:
@@ -1096,6 +1205,8 @@ def industry_holdings(config, prev, today):
 
 def build_industry(ctx):
     """산업 묶음(설정 industry_groups): 종목·ETF별 기간 수익률과, 줄마다 종목 묶음의 단순 평균(ETF는 평균에서 뺌)."""
+    if not ctx["yahoo"] and (ctx["prev"] or {}).get("industry"):
+        return {**ctx["prev"]["industry"], "stale": True}
     cfg = industry_cfg(ctx["config"])
     names = {e["ticker"]: e["name"] for entries in ctx["config"]["watchlist"].values() for e in entries}   # 관심 종목 이름 먼저, 설정 names 로 덮음
     names.update((ctx["config"].get("industry_groups") or {}).get("names") or {})
@@ -1234,10 +1345,10 @@ def build_alerts(ctx, data, now):
             if s["price"] <= s["low52"] * 1.001 and o["price"] > s["low52"] * 1.001:
                 add(t, "52주", f"{name} 52주 신저가", f"현재가가 최근 1년 최저가 부근", "warn", t)
         earn, old_earn = (s.get("fund") or {}).get("earnings") or {}, (o.get("fund") or {}).get("earnings") or {}
-        if earn.get("next") in (today, tomorrow):
+        if not earn.get("stale") and earn.get("next") in (today, tomorrow):
             add(f"{t}:{earn['next']}", "실적 예정", f"{name} 실적 발표 {'오늘' if earn['next'] == today else '내일'}", f"{earn['next']} (한국 시간)", "info", t)
         last, old_last = earn.get("last") or {}, old_earn.get("last") or {}
-        if last.get("date") and old_last.get("date") and last["date"] != old_last["date"]:
+        if last.get("date") and old_last.get("date") and last["date"] > old_last["date"]:
             sur = last.get("surprise_pct")
             add(f"{t}:{last['date']}", "실적 결과", f"{name} 실적 발표: EPS {last.get('eps_actual')} (예상 {last.get('eps_estimate')})",
                 f"예상 대비 {signed(sur, 1, '%')}" if sur is not None else "예상 대비 값 없음",
@@ -1247,7 +1358,7 @@ def build_alerts(ctx, data, now):
         if sf is not None and sf_old is not None and sf >= rules["short_float"] > sf_old:
             add(t, "공매도", f"{name} Short Float {sf:.1f}%", f"{rules['short_float']}% 이상으로 올라섬", "warn", t)
 
-    # SEC 공시: 최근 이틀 안에 접수된 수시공시·증권 발행·내부자 공개시장 매수만 알린다
+    # SEC 공시: 최근 이틀 안에 접수된 수시공시·증권 발행·내부자 매수(P)만 알린다
     recent_day = (ctx["today"] - dt.timedelta(days=2)).isoformat()
     for t, c in ((data.get("sec") or {}).get("companies") or {}).items():
         name = (data["stocks"].get(t) or {}).get("name", t)
@@ -1263,7 +1374,9 @@ def build_alerts(ctx, data, now):
                 if e["active"] and e["end"] >= recent_day and e["people"] > before.get(e["key"], 0):
                     add(f"cluster:{t}:{e['key']}:{e['people']}", "내부자 클러스터",
                         f"{name} 내부자 {e['people']}명 {word} 클러스터",
-                        f"{e['start']}~{e['end']} · {e['trades']}건 · 약 {e['value']:,.0f}달러" + (" (계획 매도 제외)" if side == "sell" else ""),
+                        f"{e['start']}~{e['end']} · {e['trades']}건" +
+                        (f" · 약 {e['value']:,.0f}달러" if e.get("value") is not None else " · 금액 미확인") +
+                        (" (계획 표시 신고서 제외)" if side == "sell" else ""),
                         tone, t, e["end"])
         for r in c.get("insider", []):
             if r["code"] == "P" and r["filed"] >= recent_day:
@@ -1320,6 +1433,49 @@ def build_brief(data):
 
 # ───────────────────────── 조립 ─────────────────────────
 
+def fetch_fred_batch(ctx, fred_ids):
+    """Respect a refusal for this run. Keep series already received."""
+    ids = sorted(fred_ids)
+    client = ctx["fred_client"] = FredRequests()
+    for index, sid in enumerate(ids):
+        try:
+            values = fetch_fred(sid, client)
+        except FredStopped as exc:
+            skipped = ids[index:]
+            ctx["fred_skipped"] = set(skipped)
+            warn(f"FRED 요청 중단 ({exc}, {len(skipped)}개 미갱신)",
+                 ", ".join(skipped))
+            break
+        if values is not None:
+            ctx["fred"][sid] = values
+
+
+def build_series(ctx, series):
+    prev = ctx.get("prev")
+    out_series, history = {}, {}
+    for sid, cfg in series.items():
+        meta = {k: v for k, v in cfg.items() if k in ("name", "decimals", "unit", "change", "diff_unit", "diff_decimals", "signed", "prefix", "help")}
+        try:
+            item = SOURCES[cfg["source"]]({**cfg, "_key": sid}, ctx)
+            hist = item.pop("_history", None)
+            if hist is not None and len(hist) >= 2:
+                history[sid] = compact_history(hist)
+            out_series[sid] = {**meta, **item, "chart": sid in history}
+        except Exception as exc:
+            covered = cfg.get("id") in ctx.get("fred_skipped", ())
+            if not covered and not any(sid_err in str(e["where"]) for e in errors
+                                       for sid_err in (cfg.get("symbol", "∅"), cfg.get("id", "∅"))):
+                warn(f"지표 {cfg['name']}", exc)
+            old = (prev or {}).get("series", {}).get(sid)
+            out_series[sid] = {**old, **meta, "stale": True, "chart": False} if old and old.get("value") is not None else {**meta, "value": None, "error": True}
+            if cfg["source"] == "valuation":
+                out_series[sid]["error_note"] = str(exc)
+            if out_series[sid].get("next_release") and out_series[sid]["next_release"] < ctx["today"].isoformat():
+                out_series[sid].pop("next_release")
+
+    return out_series, history
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "site/data/dashboard.json"))
@@ -1328,14 +1484,10 @@ def main():
     ap.add_argument("--prev-financials", help="이전 장기 재무 JSON. 없으면 --prev 와 같은 폴더의 financials.json 을 찾는다.")
     args = ap.parse_args()
 
+    sec.begin_collection()
     config = json.loads((ROOT / "config/dashboard.json").read_text(encoding="utf-8"))
     manual = json.loads((ROOT / "config/manual.json").read_text(encoding="utf-8"))
-    prev = None
-    if args.prev and Path(args.prev).is_file():
-        try:
-            prev = json.loads(Path(args.prev).read_text(encoding="utf-8"))
-        except Exception as exc:
-            print(f"이전 결과를 읽지 못해 무시합니다: {exc}", file=sys.stderr)
+    prev = load_dashboard(Path(args.prev)) if args.prev else None
     prev_fin = None
     fin_path = Path(args.prev_financials) if args.prev_financials else Path(args.prev).with_name("financials.json") if args.prev else None
     if fin_path and fin_path.is_file():
@@ -1380,27 +1532,18 @@ def main():
 
     today = dt.datetime.now(KST).date()
     ctx = {"config": config, "manual": manual, "prev": prev, "today": today,
-           "yahoo": fetch_yahoo(sorted(symbols)), "fred": {}, "holdings": holdings}
-    for sid in sorted(fred_ids):
-        s = fetch_fred(sid)
-        if s is not None:
-            ctx["fred"][sid] = s
+           "yahoo": fetch_yahoo(sorted(symbols)), "fred": {}, "holdings": holdings, "quotes": CompanyQuotes()}
+    fetch_fred_batch(ctx, fred_ids)
 
     ctx["valuation"] = build_valuation(ctx)
-    out_series, history = {}, {}
-    for sid, cfg in series.items():
-        meta = {k: v for k, v in cfg.items() if k in ("name", "decimals", "unit", "change", "diff_unit", "diff_decimals", "signed", "prefix", "help")}
-        try:
-            item = SOURCES[cfg["source"]]({**cfg, "_key": sid}, ctx)
-            hist = item.pop("_history", None)
-            if hist is not None and len(hist) >= 2:
-                history[sid] = compact_history(hist)
-            out_series[sid] = {**meta, **item, "chart": sid in history}
-        except Exception as exc:
-            if not any(sid_err in str(e["where"]) for e in errors for sid_err in (cfg.get("symbol", "∅"), cfg.get("id", "∅"))):
-                warn(f"지표 {cfg['name']}", exc)
-            old = (prev or {}).get("series", {}).get(sid)
-            out_series[sid] = {**old, **meta, "stale": True, "chart": False} if old and old.get("value") is not None else {**meta, "value": None, "error": True}
+    out_series, history = build_series(ctx, series)
+    if args.prev:
+        chart_path = Path(args.prev).with_name("history.json")
+        if chart_path.is_file():
+            try:
+                reuse_charts(out_series, history, json.loads(chart_path.read_text(encoding="utf-8")))
+            except (OSError, ValueError) as exc:
+                warn("이전 지표 차트", exc)
 
     watch, stocks = {}, {}
     old_stocks = (prev or {}).get("stocks", {})
@@ -1410,8 +1553,8 @@ def main():
         for entry in entries:
             try:
                 row = stock_row(entry, market, ctx)
-                watch[market].append(row)
                 stocks[entry["ticker"]] = stock_detail(entry, market, row, ctx, old_stocks.get(entry["ticker"]))
+                watch[market].append(row)
             except Exception as exc:
                 if entry["ticker"] in ctx["yahoo"]:
                     warn(f"종목 {entry['ticker']}", exc)
@@ -1431,11 +1574,14 @@ def main():
         bench = {"name": config["benchmark"]["name"], "dates": [day(d) for d in b.index], "close": [num(v) for v in b]}
     except Exception as exc:
         warn("비교 지수", exc)
+        old_benchmark = (prev or {}).get("benchmark") or {}
+        if old_benchmark.get("name") == config["benchmark"]["name"]:
+            bench = dict(old_benchmark, stale=True)
     try:
         curve = build_curve(ctx)
     except Exception as exc:
         warn("수익률 곡선", exc)
-        curve = (prev or {}).get("curve")
+        curve = {**prev["curve"], "stale": True} if (prev or {}).get("curve") else None
     ctx["fomc"] = fetch_fomc(ctx)
     try:
         fedwatch = build_fedwatch(ctx)
@@ -1460,6 +1606,8 @@ def main():
         "benchmark": bench,
         "events": events_week,
         "events_all": events_all,
+        "etfFlows": etf_flows.update(prev or {}, today, warn),
+        "launches": launches.update(prev or {}, dt.datetime.now(KST), warn),
         "fomc": ctx["fomc"],
         "fedwatch": fedwatch,
         "valuation": ctx["valuation"],
@@ -1520,7 +1668,7 @@ def main():
     (out.parent / "financials.json").write_text(json.dumps(fin, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     scr = prev_scr
     try:
-        scr = screener.build(config, prev_scr, today, warn)
+        scr = screener.build(config, prev_scr, today, warn, data["stocks"], ctx["quotes"])
         (out.parent / "screener.json").write_text(json.dumps(scr, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
         data["screener"] = {"fetched": scr.get("fetched"), "count": len(scr.get("rows") or [])}
     except Exception as exc:
@@ -1528,28 +1676,32 @@ def main():
         if prev_scr:
             (out.parent / "screener.json").write_text(json.dumps(prev_scr, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     try:   # S&P 500 지도: 스크리너가 받은 시가총액을 함께 쓴다
-        smap = sp500map.build(prev_map, scr, today, warn)
+        smap = sp500map.build(prev_map, scr, today, warn, ctx["quotes"])
         if smap:
             (out.parent / "map.json").write_text(json.dumps(smap, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
             data["sp500map"] = {"asof": smap.get("asof"), "count": len(smap.get("rows") or []), "missing": len(smap.get("missing") or [])}
     except Exception as exc:
         warn("S&P 500 지도", exc)
-        if prev_map:
-            (out.parent / "map.json").write_text(json.dumps(prev_map, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        if prev_map and prev_map.get("rows"):
+            (out.parent / "map.json").write_text(json.dumps({**prev_map, "stale": True}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     try:
         hidden.update(out.parent, today, warn, bool(args.prev))
     except Exception as exc:
         warn("숨은 기회", exc)
+    # Freeze the actual KST review date, even when collection spans midnight.
+    review_day = dt.datetime.now(KST).date()
+    data["reviewDay"] = review_day.isoformat()
     try:
         source = out.parent / "hidden.json"
         universe = json.loads(source.read_text(encoding="utf-8")) if source.exists() else {}
-        notices = daily_review.run(data, prev, universe, today, compare=kr_peers.compare)
+        notices = daily_review.run(data, prev, universe, review_day, compare=kr_peers.compare,
+                                   companies=fin.get("companies") if fin.get("fetched") == str(review_day) else None)
         if notices and os.getenv("RUNNER_TEMP"):
             (Path(os.environ["RUNNER_TEMP"]) / "new-reviews.json").write_text(json.dumps(notices))
     except Exception as exc:
         warn("기업 자동 심사", exc)
         data["dailyReview"] = dict((prev or {}).get("dailyReview", {}), paused="심사 오류")
-        data["discoveries"] = (prev or {}).get("discoveries", [])
+        data["discoveries"] = daily_review.current_picks(prev, review_day)
     try:
         n_ai = ai_export.write(data, fin, out.parent / "ai")
     except Exception as exc:

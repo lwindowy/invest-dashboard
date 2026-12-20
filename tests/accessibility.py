@@ -1,0 +1,106 @@
+"""Optional offline axe-core checks using the same Pages snapshot as browser_smoke.py."""
+import argparse
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from browser_smoke import SITE, Snapshot
+
+
+def audit(snapshot, axe, ticker, theme):
+    page = snapshot.page
+    loc = page.locator
+    snapshot.visit("home", "#week-hyp")
+    page.add_script_tag(path=axe)
+    cases = 0
+    failures = []
+
+    def check(name, selector="html"):
+        nonlocal cases
+        cases += 1
+        snapshot.check()
+        violations = loc(selector).evaluate("""async el => {
+          const result = await axe.run(el === document.documentElement ? document : el, {
+            runOnly: {type:'tag', values:['wcag2a','wcag2aa','wcag21a','wcag21aa']},
+            resultTypes:['violations'], iframes:false
+          });
+          return result.violations.map(v => [v.id, v.nodes.length, v.nodes[0].target]);
+        }""")
+        if violations:
+            failures.append((name, violations))
+
+    def style(key, value):
+        if loc("html").get_attribute("data-" + key) != value:
+            loc("#btn-" + key).click()
+        assert loc("html").get_attribute("data-" + key) == value
+
+    def dialog(name, opener, ready="dialog[open]"):
+        loc(opener).first.click()
+        loc(ready).wait_for()
+        check(name, "dialog[open]")
+        page.keyboard.press("Escape")
+        loc("dialog[open]").wait_for(state="hidden")
+
+    style("theme", theme)
+    check("home")
+    routes = [
+        ("home/market", "[data-help]"), ("macro", "[data-chart]"),
+        ("flows", "#view .card"), ("calendar", "[data-month]"),
+        ("screener", "[data-sp]"), ("opportunities", "#pick45"),
+        ("stocks", "[data-add]"), ("journal", "#journal-items"),
+    ]
+    if snapshot.data.get("dailyReview"):
+        routes.append(("opportunities/review", "#review-desk[open]"))
+    kr = snapshot.data["watchlist"]["kr"]
+    if kr:
+        routes.append(("stocks/" + kr[0]["ticker"], "#calc p"))
+    routes.append(("stocks/" + ticker, "#calcout"))
+    for route, ready in routes:
+        snapshot.visit(route, ready)
+        check(route)
+        if route == "macro":
+            dialog("help", "[data-help]")
+            dialog("chart", "[data-chart]", "#chart-plot svg")
+        elif route == "calendar":
+            dialog("milestone", '[data-milestone=""]')
+        elif route == "opportunities":
+            loc("#pick45").select_option(ticker)
+            dialog("scenario", '[data-scenario45=""]')
+        elif route == "stocks/" + ticker:
+            for name in ("research", "business", "payoff", "hyp"):
+                dialog(name, f'[data-{name}="{ticker}"]')
+
+    snapshot.visit("industry", ".sm-map")
+    check("industry")
+    for mode in ["light", "dark"]:
+        style("theme", mode)
+        for color in ["kr", "us"]:
+            style("color", color)
+            for period in ["d1", "w1", "m1", "ytd"]:
+                loc(f"[data-map-p={period}]").click()
+                check(f"map {mode} {color} {period}", "#smap")
+    assert not failures, failures
+    print(f"{page.viewport_size['width']}px · axe-core {page.evaluate('axe.version')} · {cases}개 조합 통과",
+          flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, default=SITE / "data")
+    parser.add_argument("--axe", type=Path, required=True, help="Path to a local copy of axe.min.js")
+    parser.add_argument("--chromium", help="Chromium executable (default: Playwright's browser)")
+    parser.add_argument("--ticker", default="NVDA", help="US watchlist company with positive FCF")
+    args = parser.parse_args()
+    if not __debug__ or not args.axe.is_file():
+        parser.error("Enable Python assertions and provide a local axe.min.js file.")
+    with sync_playwright() as engine:
+        browser = engine.chromium.launch(executable_path=args.chromium)
+        for width, theme in [(1280, "light"), (390, "dark")]:
+            snapshot = Snapshot(browser, args.data, width)
+            audit(snapshot, args.axe, args.ticker, theme)
+            snapshot.page.context.close()
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

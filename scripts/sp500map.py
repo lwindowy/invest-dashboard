@@ -10,16 +10,16 @@
 import datetime as dt
 import io
 import sys
-import time
 
 import pandas as pd
 import requests
 import yfinance as yf
+import sec as edgar
+from yahoo_quotes import CompanyQuotes
 
 VERSION = 1
 LIST_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
 WIKI_UA = {"User-Agent": "invest-dashboard (personal use)"}
-SEC_UA = {"User-Agent": "personal-dashboard-bot/1.0"}
 REFRESH_DAYS = 7
 MAX_INFO = 80
 PREFER = ("GOOGL", "FOXA", "NWSA", "BRK-B")
@@ -76,15 +76,13 @@ def sec_shares(today):
         periods.append(f"CY{y}Q{q}I")
     for p in reversed(periods):              # 오래된 분기부터 덮어써서 가장 최근 값이 남게
         try:
-            r = requests.get(f"https://data.sec.gov/api/xbrl/frames/dei/EntityCommonStockSharesOutstanding/shares/{p}.json", headers=SEC_UA, timeout=60)
-            if r.status_code == 404:
-                continue
-            r.raise_for_status()
+            r = edgar.get(f"https://data.sec.gov/api/xbrl/frames/dei/EntityCommonStockSharesOutstanding/shares/{p}.json", timeout=15)
             for d in r.json().get("data", []):
                 if d.get("val"):
                     out[d["cik"]] = (float(d["val"]), d.get("end"))
-            time.sleep(0.2)
         except Exception as exc:
+            if getattr(getattr(exc, "response", None), "status_code", None) == 404:
+                continue
             print(f"[참고] SEC frames {p}: {exc}", file=sys.stderr)
     return out
 
@@ -112,13 +110,17 @@ def prices(tickers):
     return out
 
 
-def build(prev, scr, today, warn):
+def build(prev, scr, today, warn, quotes=None):
+    quotes = quotes or CompanyQuotes()
     prev = prev if (prev or {}).get("v") == VERSION else {}
     uni = universe(prev.get("universe"), today, warn)
     rows = uni.get("rows") or []
     if not rows:
-        return prev or None
+        return {**prev, "stale": True} if prev.get("rows") else None
     px = prices([r["t"] for r in rows])
+    if not px:
+        warn("S&P 500 지도", "이번 시세를 받지 못했습니다")
+        return {**prev, "stale": True} if prev.get("rows") else None
     shares = dict(prev.get("shares") or {})        # {티커: {"v": 주식 수, "src": 출처, "fetched": 날짜}}
     need = [r for r in rows if _old_enough((shares.get(r["t"]) or {}).get("fetched"), today)]
     if need:
@@ -134,11 +136,10 @@ def build(prev, scr, today, warn):
             elif info_left > 0:
                 info_left -= 1
                 try:
-                    i = yf.Ticker(t).get_info()
+                    i = quotes.info(t, delay=0.4)
                     cap, p = i.get("marketCap"), i.get("regularMarketPrice") or i.get("currentPrice")
                     if cap and p:
                         shares[t] = {"v": cap / p, "src": "Yahoo 시가총액", "fetched": today.isoformat()}
-                    time.sleep(0.4)
                 except Exception as exc:
                     print(f"[참고] S&P 500 지도 {t} 시가총액: {exc}", file=sys.stderr)
     out, missing = [], []
@@ -148,6 +149,9 @@ def build(prev, scr, today, warn):
             missing.append(r["t"])
             continue
         out.append([r["t"], r["n"], r["s"], r["i"], round(sh["v"] * p["price"]), p["d1"], p["w1"], p["m1"], p["ytd"]])
+    if not out:
+        warn("S&P 500 지도", "시세와 주식 수를 연결하지 못했습니다")
+        return {**prev, "stale": True} if prev.get("rows") else None
     if missing:
         print(f"[참고] S&P 500 지도에서 빠진 종목 {len(missing)}개: {', '.join(missing[:20])}", file=sys.stderr)
     asof = max((p["asof"] for p in px.values()), default=None)

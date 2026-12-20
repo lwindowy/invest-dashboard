@@ -4,7 +4,11 @@
 
 > **기준 시점 기록** · 투자 대시보드의 설계와 검증을 이어가기 위한 문서다. 현재 요청과 관련된 항목을 확인하고, 개발에 앞서 최신 브랜치와 PR 상태를 대조한다.
 
-**지금 이어받을 일** — #59까지 반영된 main과 #60의 심사·검증 변경을 비교한다. 동시에 문서 PR #61이 어느 버전인지 확인한다. 사용자가 원하는 결과는 매주 공부할 기업이 왜 남았는지, 무엇을 보면 생각을 바꿔야 하는지 설명하는 개인용 대시보드다.
+**2026-12-20 통합 검증** · [작업 보고서](docs/work-report.md)와 [변경 기록](CHANGELOG.md)을 먼저 확인한다. #61과 #60이 병합된 `main`의 `8c5d7c8`에서 이어졌다. `feature/dashboard-integration`에 `fc3ef51`(주간 기록·FRED), `86a2ded`(국내 공시), `d0af5c3`(미국 표본)과 후속 개발을 담았다. 세 선행 브랜치를 별도로 병합하지 않는다. 작성 시점에는 통합 변경을 배포하지 않았다.
+
+- **운영 우선** · 기존 main의 [병합 직후 실행](https://github.com/lwindowy/invest-dashboard/actions/runs/50515403356)과 [이후 예약 실행](https://github.com/lwindowy/invest-dashboard/actions/runs/50534351319)에서 FRED 403이 32건씩 기록됐고 20분 제한으로 주간 기록 전에 취소됐다. 수정한 브랜치에서 첫 거절 후 같은 실행의 후속 FRED 요청은 0회다. 병합 후 실제 소요 시간·기존 이력·Pages를 확인한다. 누락된 시기의 승인을 소급해서 넣지 않는다.
+- **심사와 기록** · 주간 최초 정상 집계·승인 근거를 보존하고 [미국 표본 누락률과 후속 매출 관측](docs/opportunities.md), [국내 공시와 가격 대조](docs/kr-public.md), 검토 대기 기업과 내 기록을 연결했다. 주간 최대 3곳의 승인은 계속 사람의 판단이다. 가설 백업은 기기에만 두고 공개 저장소로 올리지 않는다.
+- **데이터 해석** · [자금 흐름과 신고서](docs/flows.md), [일정](docs/calendar.md), [국내 API와 공개 보관 자료](docs/kr-public.md)를 참고한다. 무료 키는 선택 사항이며 키가 없는 환경도 검사했다. 예전 재무 숫자와 새 차입금·순현금·배수 계산이 다를 수 있다. 검증 방법과 미확인 표본은 12절과 보고서에 있다.
 
 | 표시 | 의미 |
 |---|---|
@@ -15,33 +19,18 @@
 | 제안 | 인수자가 검토할 구체화 방안. 구현을 승인받았다고 해석하지 않는다. |
 | 미확정 | 과거 합의나 실측 결과가 부족한 항목 |
 
-**빠른 탐색** · 1절 GitHub 상태 → 2절 목적·최종 화면 → 3절 개발 이력·데이터 흐름 → 4절 선별 기준 → 5절 미병합 기능 → 6절 자동화 → 7절 로드맵 → 8절 개발 방식 → 9절 보류·한계 → 10절 반복 요청 → 11절 호환성 검사 → 12절 첫 작업. 부록에는 단계별 PR 링크가 있다.
+**빠른 탐색** · 1절 GitHub 상태 → 2절 목적·최종 화면 → 3절 개발 이력·데이터 흐름 → 4절 선별 기준 → 5절 관측 기록 검증 → 6절 자동화 → 7절 로드맵 → 8절 개발 방식 → 9절 보류·한계 → 10절 반복 요청 → 11절 호환성 검사 → 12절 첫 작업. 부록에는 단계별 PR 링크가 있다.
 
 ## 1. 처음 5분에 확인할 것
 
 | 대상 | 확인 시점의 상태 | 인수자가 할 일 |
 |---|---|---|
-| [main](https://github.com/lwindowy/invest-dashboard/tree/b0fd4f5c3fe3c599772e8ed0bbc3b6aa0186a522) | `b0fd4f5` · #59 병합, 18-6차 공급사 근거 대조 | 현재 HEAD 및 최근 Pages 배포 성공 여부를 따로 확인 |
-| [feature/financial-replay](https://github.com/lwindowy/invest-dashboard/tree/e87c12ee8328fda780b19030ba64f3ca7aeeb291) | `e87c12e` · #60 열림, 18-7차 1~2단계 | base와 head, 리뷰, CI, 변경 파일을 다시 조회. 미병합 기능을 운영 기능으로 설명하지 않기 |
-| [문서 PR #61](https://github.com/lwindowy/invest-dashboard/pull/61) | `docs/codex-handoff-20261220` · 초안 `03df400` 이후 확장본 반영 · 열림 | 기존 인계본과 AGENTS·CLAUDE·README·CHANGELOG 등 5개 문서. #60 기능은 포함하지 않음 |
+| [main](https://github.com/lwindowy/invest-dashboard/tree/8c5d7c8ec6de09f1b9cae171b70865823dfa3d89) | 8c5d7c8 · #60 병합, 18-7차 1~2단계 | 최신 HEAD와 Pages 배포 결과를 따로 확인 |
+| [문서 PR #61](https://github.com/lwindowy/invest-dashboard/pull/61) | d24b07c · 확장본 병합 | 인수인계 갱신 유지 |
+| [통합 PR #62](https://github.com/lwindowy/invest-dashboard/pull/62) | 작성 시점에 열린 상태. 18-7차 후속 검증·수집·재무·개인 기록 통합 | 병합 여부와 배포를 따로 확인. 운영 점검 순서는 12절 참고 |
 | [ai-results](https://github.com/lwindowy/invest-dashboard/tree/ai-results) | `e6d1284` · 뉴스 분류 결과 커밋 | 결과 전용 브랜치. 코드 개발 기준으로 쓰거나 main과 일괄 병합하지 않기 |
 
-두 PR의 기준은 동일한 b0fd4f5다. #60은 18개 파일, #61은 5개 파일을 변경한다. 조회 시점에 둘 다 병합 가능한 상태였지만 CI·리뷰·배포 성공을 뜻하지 않는다. main 루트에는 아직 CODEX_HANDOFF.md가 없다. 이 확장본은 #61의 기존 인계본을 갱신한 문서다. 한쪽 병합 뒤에는 나머지 PR의 기준과 상태 설명을 다시 확인한다.
-
-**읽는 순서** · 루트의 AGENTS.md와 HANDOFF.md → README.md의 ‘새 대화에서 이어가기’, ‘나중에 할 일’ → CHANGELOG.md → [docs/opportunities.md의 PR 버전](https://github.com/lwindowy/invest-dashboard/blob/e87c12ee8328fda780b19030ba64f3ca7aeeb291/docs/opportunities.md) → #60의 코드와 테스트. 문서 날짜를 확인한다. 11월 인수인계와 12월 12일 문서에는 이후 기회 발굴 기능이 빠져 있다.
-
-- **아직 열려 있으면** #60의 변경 파일과 테스트를 먼저 검토한다. main에 같은 기능을 다시 작성하지 않는다. 후속 구현에 #60이 필요하면 병합을 기다릴지 해당 head에서 별도 작업할지 사용자에게 설명한다.
-- **이미 병합됐다면** 현재 main에서 실제 반영 여부를 확인하고 새 작업 브랜치를 만든다. squash 병합은 해시가 다를 수 있다.
-- **병합 없이 닫혔다면** 대체 PR과 닫힌 이유부터 찾는다. 원본 브랜치를 되살리거나 덮어쓰지 않는다.
-
-로컬 체크아웃에서 원격 참조가 이미 있다면 다음으로 차이를 확인한다. 참조가 없으면 GitHub의 PR Files changed를 사용한다.
-
-```bash
-git status --short --branch
-git log -5 --oneline --decorate
-git branch -a
-git diff --stat origin/main...origin/feature/financial-replay
-```
+**읽는 순서** · CODEX_HANDOFF.md와 AGENTS.md → README.md의 ‘새 대화에서 이어가기’, ‘나중에 할 일’ → CHANGELOG.md → docs/opportunities.md와 관련 코드·테스트. 과거 feature/weekly-discovery-history의 discoveryWeeks를 별도로 병합하지 않는다. 실제 관측은 #60의 weeklyAudit를 이어 쓴다.
 
 ## 2. 어떤 판단을 돕는 도구인가
 
@@ -98,7 +87,7 @@ git diff --stat origin/main...origin/feature/financial-replay
 | #44~#48 | 리서치 요약, 숨은 기회, 경쟁력, 주간 홈, 일일 재무 심사와 정성 검토 |
 | #49~#54 | 연차보고서 근거 검색, 세부 사업 비교, 해외 커뮤니티, 산업 순환과 목록 밖 탐색, 연구 일지, 기업 펀더멘털 |
 | #55~#59 | 해외 자료의 표현 변화, 산업 간 파급, 실적·채용, 연방 계약·보조금, 병목별 반증과 공급사 검증 |
-| #60 | 미국 중심 심사, 한국 비교 표본, 과거 재무·공시 재현, 실시간 최종 선정 기록. 작성 시점 미병합 |
+| #60 | 미국 중심 심사, 한국 비교 표본, 과거 재무·공시 재현, 실시간 최종 선정 기록. 병합 |
 
 단계명과 PR 번호는 다르다. ‘19차’는 #54에서 먼저 다뤘다. 18-7차 이후에 19차를 새로 구현해야 한다고 가정하지 않는다. 부록의 링크로 원래 변경 범위를 확인한다.
 
@@ -113,12 +102,16 @@ git diff --stat origin/main...origin/feature/financial-replay
 | 공시·상대 비교·산업 근거 | scripts 아래 `filing_review.py`, `peer_review.py`, `community.py`, `industry_sources.py`, `industry_links.py`, `capital_flows.py`, `bottlenecks.py`, `suppliers.py` |
 | 연구 일지·통지 | `scripts/research_digest.py`, `notify_review.py` |
 | #60 재현·기록 | scripts 아래 `financial_replay.py`, `audit_examples.py`, `industry_replay.py`, `weekly_audit.py`, `replay_summary.json`, `industry_cases.json` |
+| 배포 보호와 재현 | `scripts/refresh_check.py`, `scripts/check.sh`, `tests/refresh_replay.py`, `tests/browser_smoke.py` |
+| 국내 자료와 일정 | `scripts/kr_public.py`, `kr_reference.py`, `earnings.py`, `launches.py`, site의 `dart.js`, `kr-disclosure.js`, `calendar.js`, `milestones.js` |
+| 표본·후속 관측·검토 | `scripts/us_coverage.py`, `signal_study.py`, `capital_metrics.py`, site의 `us-coverage.js`, `signal-study.js`, `review-desk.js`, `journal.js` |
+| 수급·가격·표 | `scripts/etf_flows.py`, `valuation_hist.py`, site의 `investor-flows.js`, `valuation.js`, `stock-charts.js`, `csv.js` |
 
 ### 데이터가 배포되는 순서
 
 1. [update.yml](https://github.com/lwindowy/invest-dashboard/blob/main/.github/workflows/update.yml)이 매시 7분·37분, main 푸시 또는 수동 실행으로 시작한다. 예약 시각이 실제 갱신을 보장하지 않는다. 외부 호출 여부는 별도로 확인한다.
 2. 운영 사이트의 이전 `data/dashboard.json`을 받아 이력을 이어 쓴다. 장기 재무·스크리너·지도 파일과 ai-results 결과도 활용한다. **이전 데이터 다운로드 실패를 fresh 실행으로 해결하지 않는다.** 포워드 PER, 일일 심사, #60 이후 주간 관측 기록이 초기화될 수 있다.
-3. fetch_data.py가 site/data 아래 dashboard.json, history.json, financials.json, screener.json, map.json과 AI 입력을 생성한다. 그 뒤 공시·산업·공급사 등 후처리가 이어진다. #60은 공급사 처리 뒤, 연구 일지 전에 weekly_audit.py를 추가한다. 기본 수집만 돌리면 후처리 전체를 검증할 수 없다.
+3. fetch_data.py가 site/data 아래 dashboard.json, history.json, financials.json, screener.json, map.json, hidden.json과 AI용 입력을 만든다. 한국 자료 보완은 `python -I scripts/kr_public.py`에서만 선택한 시크릿을 읽는다. 공시·산업·공급사 후처리 뒤 weekly_audit.py에서 주간 기록과 1년 매출 비교 관측을 남긴다. 마지막에 연구 일지와 배포 전 검사를 실행한다.
 4. 화면 파일 버전을 갱신하고 GitHub Pages에 배포한다. 새 검토 후보 알림과 새 종목 회사 소개 요청은 별도 단계다. 생성된 site/data를 코드 브랜치에 커밋하지 않는다.
 5. 종목 추가·삭제는 소유자 이슈 → watchlist.yml → scripts/watchlist.py → config/dashboard.json → 갱신 순서다. 이 자동화의 main 직접 커밋은 일반 코드 수정에 적용하지 않는다.
 
@@ -141,7 +134,7 @@ git diff --stat origin/main...origin/feature/financial-replay
 
 **산업 순환** · AI 반도체·메모리·네트워크 / AI 데이터센터·전력·냉각 / AI 소프트웨어·에이전트·보안 / 바이오·신약·플랫폼 / 양자컴퓨팅·양자통신 / 로봇·공장 자동화 / 우주·위성통신 / 자율주행·모빌리티 / 의료기기·진단·의료 AI / 차세대 발전·에너지 저장. 한국 날짜 기준 첫 정상 심사에서 하루 한 산업을 정한다. 같은 날 반복 갱신에는 기존 명단을 유지한다. 새 공시와 미검토 기업을 우선하며 산업 밖 기업으로 빈자리를 억지로 채우지 않는다. 목록 밖 탐색은 최대 3자리다.
 
-**재무 심사** · [daily_review.py](https://github.com/lwindowy/invest-dashboard/blob/e87c12ee8328fda780b19030ba64f3ca7aeeb291/scripts/daily_review.py)의 core, decide, run을 함께 본다.
+**재무 심사** · [daily_review.py](scripts/daily_review.py)의 core, decide, run을 함께 본다.
 
 | 판정 | 구현된 조건 |
 |---|---|
@@ -151,7 +144,7 @@ git diff --stat origin/main...origin/feature/financial-replay
 | 조건부 검토 | 재무 4개 중 미달 최대 1개, 성장 격차 −10%p 이상. 현금흐름이 0 이하면 유동비율 2 이상 필요 |
 | 우선 보류 | 유동비율 0.9 미만, 주식 수 증가율 20% 초과, 매출총이익률 6%p 초과 하락 중 하나라도 해당. 필수 값·표본 부족은 통과시키지 않음 |
 
-**최종 승인** · 재무 심사는 정성 검토 대기열을 만든다. scripts/research_reviews.json에 접수번호 acc, ticker, date, status=approved, reason, counter, valuation, invalidate, source, sector, bottleneck, edge가 필요하다. 조건부는 cause와 recovery도 쓴다. SEC 원문과 발행사, 산업 소속, 해당 주 날짜를 확인한다. 주당 중복 없는 0~3곳을 허용한다. #60 head의 검토 파일은 빈 배열이다. 승인 건수가 0이어도 수집 장애인지 정상인지 먼저 구분한다.
+**최종 승인** · 재무 심사는 정성 검토 대기열을 만든다. scripts/research_reviews.json에 접수번호 acc, ticker, date, status=approved, reason, counter, valuation, invalidate, source, sector, bottleneck, edge가 필요하다. 조건부는 cause와 recovery도 쓴다. 산업 소속과 심사일, 해당 주 날짜, SEC 원문 주소의 CIK와 접수번호를 대조한다. 다른 접수번호이면 해당 심사에 연결되어 승인일까지 공개된 연차보고서만 허용한다. 원문 내용의 타당성은 사람이 확인한다. 주당 중복 없는 0~3곳을 허용한다. #60 head의 검토 파일은 빈 배열이다. 승인 건수가 0이어도 수집 장애인지 정상인지 먼저 구분한다.
 
 **근거의 한계** · 연차보고서 본문은 갱신당 최대 5곳을 처리한다. MiniLM은 관련 문장 탐색을 돕는다. 표·첨부 누락, 부정·가정 표현, 기업별 반복 언급을 고려한다. 정부 계약 약정액과 지급액, 회사 전체 설비투자와 제품별 매출, 특허 등록 당시 명의와 현재 권리를 구분한다. #59 특허 예시는 미국 8477817호 한 건이다. 커뮤니티·채용·연구·정책 신호는 검증 질문으로 사용한다.
 
@@ -163,13 +156,13 @@ git diff --stat origin/main...origin/feature/financial-replay
 - **개인 가설**은 한 문장 가설·반론·재점검 기준·날짜·판단과 이유, 저장 시점 분기 수치를 보존한다. 희석 주식 수 증가율은 낮아지는 방향이 개선이다. 결산 후 180일 초과 시 조건 판정을 보류한다. 일일 심사의 150일 기준과 목적이 다르다.
 - **기존 점검판**은 아이렌·로켓랩·코어위브 사례가 있다. 아직 증명되지 않은 전제를 먼저 정하고 경영진의 약속 이행, 일시적 일정 지연과 신뢰 훼손, 회사 고유 악재와 외부 충격을 구분한다. 공통 질문으로 만든 코어위브 사례의 유용성은 추가 피드백 대상이다.
 
-## 5. PR #60을 검토하는 방법
+## 5. 병합된 PR #60과 후속 보완을 검토하는 방법
 
 ### 무엇이 바뀌었나
 
 - 새 일일 심사는 미국 중심으로 총 20곳 이내다. 네이버 증권에서 국내 9개 산업 17개 고정 표본 중 당일 산업에 해당하는 0~2곳의 확정 실적을 비교한다. 양자 산업 국내 표본은 없다. 국내 비교 건수만큼 미국 자리를 줄인다. 전년 동기 대비 매출 성장률, 영업이익률과 그 변화를 본다.
 - 국내 비교는 회사 전체 실적만 다룬다. 최종 선정은 미국 SEC 대상에 한정한다. 주식 심사·검증에서 비트코인을 제외한다. 이 범위를 대시보드 전체의 자산 삭제로 확대하지 않는다.
-- weekly_audit.py는 한국 시간 월요일을 주의 시작으로 삼는다. 정상 심사일을 days에 저장하고, 이번 주 discoveries 중 승인된 기업의 최초 관측일 seen을 picks에 남긴다. 승인일로 소급하지 않는다. 수집을 건너뛴 날은 관측 불가로 남긴다.
+- weekly_audit.py는 한국 시간 월요일을 주의 시작으로 삼는다. 정상 심사일을 days에 저장하고, 이번 주 discoveries 중 승인된 기업의 최초 관측일 seen을 picks에 남긴다. 승인일로 소급하지 않는다. 수집을 건너뛴 날은 관측 불가로 남긴다. 후속 수정에서 reviewDay로 심사 직전 한국 날짜를 고정했다. 최초 정상 집계는 batches, 목록 미연결·수집 실패는 incomplete에 남긴다. 같은 날 Company Facts에 실패한 기업만 다음 실행에서 한 번 더 시도한다.
 
 ### 과거 검증 수치를 읽는 법
 
@@ -188,7 +181,7 @@ git diff --stat origin/main...origin/feature/financial-replay
 
 재현이 필요하면 docs/opportunities.md의 18-7차를 먼저 읽는다. SEC 원본 ZIP → sec_extract.sh → financial_replay.py → audit_examples.py 순서다. 수정주가는 사후 평가에만 결합한다. industry_replay.py의 당시 공시 입력에는 이후 매출과 주가를 넣지 않는다. 생성 파일은 임시 경로에서 원본과 대조한다.
 
-### 병합 전 확인표
+### 변경 시 반복할 확인표
 
 - [ ] main에 같은 변경이 이미 들어갔는지, 현재 PR head가 문서 기준과 같은지 확인한다.
 - [ ] 국내 비교 0·1·2건, 전년 자료 누락, 미국 표본 부족의 경우 총 20곳 이내인지 확인한다. 당일 재실행과 도중 배포에도 명단·탐색 슬롯을 확인한다.
@@ -214,16 +207,17 @@ ai-results의 커밋은 과거 결과만 보여 준다. 외부 작업의 활성 
 
 ## 7. 다음 개발 순서
 
-| 우선순위 | 근거 | 다음 결과물 |
+| 우선순위 | 확인할 것 | 완료 기준 |
 |---|---|---|
-| 1 | 현재 미병합 변경 | #60 리뷰 결과, 실패나 미검증 항목, 병합 전 수정 필요 여부. 병합은 사용자가 결정 |
-| 2 | docs의 18-7-3 | DART 원문 접수일과 KRX 상장·폐지·코드 변경·수정주가 자료의 확보 가능성 조사. 거래정지와 폐지 대가도 확인. 먼저 표본 한 곳으로 시점 연결을 검증하는 방식을 제안 |
-| 3 | 검증 공백에 대한 제안 | 당시 미국 상장·상폐 모집단, 승인 이력의 누락 범위, 결측 처리 규칙을 표로 정리. 과거 날짜를 가린 재심사와 실제 관측을 분리 |
-| 4 | docs의 18-7-5 | 당시 전체 후보군에서 동일한 주당 3곳 제약을 적용해 추가 신호의 선별력을 비교. 분모·누락률·비교군과 평가 가능 기간 명시 |
+| 1 | 통합 변경 병합 후 운영 갱신 | 20분 안에 주간 기록·이력 검사·Pages 완료. 이전 값과 기준일·차트·종목 파일 확인. 첫 월요일에 전주 최초 승인 근거와 새 주 분리 |
+| 2 | 새 원천 검증 | SEC 13F 정정과 N-PORT, 발사 일정, 선택한 한국 자료, 실제 TradingView를 확인. 13F 추정 단위와 미확인 Form 4 두 건은 원문 대조 |
+| 3 | 과거 검증의 표본과 날짜 | 국내 두 종목의 시세 차이와 DART 원문 시각, KRX 수정주가·정지·폐지 대가, 미국 당시 증권별 상장 이력을 검증. 18-7-3은 현재 파일 대조 단계 |
+| 4 | 18-7-5 장기 관측 | 완전한 주의 동일한 대상군에서 두 방식 모두 최대 3곳으로 비교. 첫 평가일 이후만 후속 매출·분모·결측·겹침을 보고 |
+| 5 | 실제 사용 환경 | 모바일 Safari와 Excel 파일, 기기별 가설 복원, 운영 뉴스의 오탐·제목 충족과 13개사 새 SEC 원문을 대조 |
 
-18-7-4의 구체적 합의는 확인되지 않았다. 위 3순위는 후속 제안이며 해당 번호의 확정 사양으로 쓰지 않는다. 실시간 1년 성과는 최초 관측일부터 1년이 지나야 평가할 수 있다.
+18-7-4의 구체적 합의는 확인되지 않았다. 수익률 적중률과 실시간 승인율을 과거 재무 판정 비율로 대체하지 않는다. 과거 주별 승인 기록을 지어내지 않는다.
 
-**기존 보류 목록** · Finnhub 미국 실시간 시세의 예전 브랜치, 과거 기사에 대한 news_ai.py check와 merge의 판정 차이, 한국어 제목의 실제 채움, TradingView 위젯, 엑셀·아이폰 CSV, 흔한 회사명 뉴스 오탐을 재확인한다. D램 현물가, 검색 중계 서버, 개인 기록 동기화, 유료 API 도입은 기존 문서만으로 착수하지 않는다. 이전 대화에서만 정했을 수 있는 종목 선호, 투자금, 목표 수익률, 개발 기한은 추정하지 않는다.
+뉴스 검사와 병합의 과거 기사 대조, 화면의 한국어 제목, 외부 차트 실패 시 저장 차트, CSV 구조와 수식 보호는 작업 브랜치에서 검증했다. Finnhub 실시간 시세, D램 현물가, 검색 중계 서버, 기기 간 자동 동기화, 유료 자료는 별도 결정 사항이다. 외부 계정의 일정이나 개인 투자 조건은 추정하지 않는다.
 
 ### 장기 개발 순서와 결정 과정
 
@@ -248,10 +242,12 @@ ai-results의 커밋은 과거 결과만 보여 준다. 외부 작업의 활성 
 
 ```bash
 python -m pip install -r scripts/requirements.txt
-PYTHONPATH=scripts python -m unittest discover -s tests
-python scripts/thesis.py check
-node --check site/app.js
-git diff --check
+bash scripts/check.sh
+# 기존 Pages의 data 폴더와 검사용 Chromium이 있을 때
+python tests/refresh_replay.py --data site/data
+python -m pip install playwright
+python -m playwright install chromium
+python tests/browser_smoke.py --data site/data --widths 1280 390 320 768
 ```
 
 **실데이터 확인** · 네트워크가 허용된 분리된 작업 환경에서만 실행한다. 이전 배포본을 임시 파일로 받아 사용한다. 다음은 기본 수집 및 미리보기용이며 배포나 알림을 실행하지 않는다.
@@ -261,6 +257,9 @@ git diff --check
   set -e
   export RUNNER_TEMP="$(mktemp -d)"
   curl -fsSL --retry 3 https://lwindowy.github.io/invest-dashboard/data/dashboard.json -o "$RUNNER_TEMP/prev.json"
+  for name in history financials screener map; do
+    curl -fsSL --retry 3 "https://lwindowy.github.io/invest-dashboard/data/$name.json" -o "$RUNNER_TEMP/$name.json"
+  done
   python scripts/fetch_data.py --prev "$RUNNER_TEMP/prev.json"
   # 전체 검증 시 현재 update.yml의 해당 후처리 단계를 순서대로 재현한다.
   python -m http.server 8765 --bind 127.0.0.1 --directory site
@@ -278,10 +277,10 @@ PC 1280px·휴대폰 390px에서 변경 화면과 기존 기능을 확인하고 
 | 대체 · CNN 심리 지수 직접 수집 | 자동 접근 차단. 모멘텀·변동성·안전자산 수요·시장 폭·정크본드 수요의 최근 1년 백분위 평균을 사용 | 자체 계산임을 표기하고 CNN 수치와 동일시하지 않는다 |
 | 보류 · 모든 장중 급변 통지 | 기존 정기 브리핑을 우선 사용. 새 승인 기업 알림은 별도 구현 | 장중 알림 수요가 확인되면 새 사건만 발송하고 재실행 중복 여부를 검증 |
 | 제외 · 유료 자료의 공개 복제 | 개인 기록과 유료 글은 공개 저장소에 두지 않는다 | 질문만 참고하고 사실과 수치는 SEC·회사 원문 등 공개 출처로 재작성 |
-| 미확정 · 개인 기록 동기화 | 현 구조는 localStorage이며 공개 사이트에 개인 가설을 올릴 수 없다 | 사용자가 원하면 내보내기·복원부터 검토. 계정과 서버 도입은 별도 결정 |
+| 미확정 · 개인 기록 동기화 | 현 구조는 localStorage이며 공개 사이트에 개인 가설을 올릴 수 없다 | 가설과 판단 기록의 로컬 내보내기·복원을 구현했다. 계정과 서버 도입은 별도 결정 |
 | 제한 · 국내 최종 후보와 과거 성과 | 국내 고정 표본과 현재 확정치만으로 당시 전체 기업을 재현할 수 없다 | 당일 공개 시점·종목 이력·거래정지·폐지 관련 자료 확인 후 재평가 |
 
-이외에 과거 문서에서 언급된 Finnhub, 실시간 시세, 위젯과 CSV는 **재확인 목록**이다. 영구 폐기 또는 구현 완료로 일괄 처리하지 않는다. 구독형 API와 새 유료 인프라는 월 추가 비용 0원 방향과 충돌하므로 기존 구현을 유지하면서 비용·대안을 먼저 설명한다.
+기존 외부 위젯은 브라우저 저장소와 분리했다. 선택한 위젯의 실제 로딩과 파일 앱별 호환성은 추가 점검한다. 구독형 API와 새 유료 인프라는 월 추가 비용 0원 방향을 고려해 먼저 비용과 대안을 설명한다.
 
 ## 10. 반복해서 강조한 사항과 실제 수정 사례
 
@@ -313,15 +312,17 @@ PC 1280px·휴대폰 390px에서 변경 화면과 기존 기능을 확인하고 
 | 뉴스 분류 지연·일지 날짜 불일치 | 기존 지표와 원문 접근 유지. 오래된 일지를 오늘 기록으로 표시하지 않는다 |
 | 외부 작업을 포함한 수정 | 큐 제출과 결과 읽기를 따로 검사한다. 시험 중 운영 알림·이슈 생성·배포를 발생시키지 않는다 |
 
-## 12. Codex Cloud 첫 작업 지시
+## 12. Codex Cloud에서 이어서 확인할 사항
 
-**첫 과제는 PR #60의 관측 기록이 과거 검증과 섞이거나 사라지지 않는지 검토하는 것이다.** 별도 최신 요청이 있으면 그 범위를 우선한다.
+**검증 기준** · [2026-12-19 07:18 KST 배포 산출물](https://github.com/lwindowy/invest-dashboard/actions/runs/50397244259), `ai-results`의 `e6d1284`, 공개 보관 자료와 장애·경계 시험을 사용했다. 실제 사이트에 새 코드를 배포하거나 외부 알림을 보내지 않았다. 원천별 결과와 재현 절차는 [작업 보고서](docs/work-report.md)에 있다.
 
-1. 현재 브랜치와 변경 파일, main과 #60·#61 상태를 확인한다. Cloud 작업 경로를 과거 Claude 또는 PC 작업 경로로 고정하지 않는다. 로컬에만 있던 시험 파일이 있다고 가정하지 않는다.
-2. #60의 실제 diff에서 daily_review.py와 kr_peers.py의 자리 배분, weekly_audit.py의 날짜·중복 처리, update.yml의 선후관계, 화면의 빈 데이터 처리를 순서대로 읽는다.
-3. 8절 검사를 가능한 범위에서 실행하고 5절 경계 사례를 확인한다. 기존 PR 설명의 54개를 새 실행 결과로 복사하지 않는다. 데이터가 없으면 어떤 검사에 어떤 입력이 부족했는지 적는다.
-4. 결과는 영향이 큰 문제부터 파일·재현 조건·기대값·실제값으로 보고한다. 문제가 없으면 검사한 범위와 남은 불확실성을 적는다. 문서 작업과 앱 코드 수정을 분리하고 병합은 사용자에게 맡긴다.
-5. #60 검토가 끝나면 18-7-3의 첫 산출물로 국내 한 기업의 공시 접수일, 당시 코드와 시장, 최초 이용 가능 가격, 누락 원인, 원천 이용 조건을 한 표로 대조하는 조사를 제안한다. 현재 값으로 과거 빈칸을 채우지 않는다.
+- Python 3.12·3.13에서 각 181개, Node.js 43개, 투자 논리 3개, JS 문법과 워크플로의 YAML·셸·화면 파일 버전을 검사했다. 같은 테스트를 두 버전에서 실행한 횟수를 합산하지 않는다.
+- 이전 배포본의 지표 55개, 차트 36개, 종목 15개, 미국 재무 13개, 지도 500곳, 심사 20곳으로 같은 날 두 차례 갱신과 다음 월요일의 수집 중단을 재현했다. 320·390·768·1280px에서 9개 탭과 15개 종목, 옛 데이터·장애·새 화면을 검사했다. 승인 자료는 실제로 비어 있어 승인이 있는 사례는 시험 자료다.
+- 키보드로 메뉴 이동과 지도 종목 찾기, 기간을 바꾼 뒤의 선택 유지를 검사했다. 13개 경로·8개 상세 창과 지도 색상·기간 조합의 자동 검사는 [접근성 검사](tests/accessibility.py)로 반복한다. 화면 낭독기와 iPhone 실기기는 미검증이다.
+- 미국 두 목록의 발행사 누락 916/6,028과 10-Q 집계를 별도 SQL로 대조했다. 43개 재무 파일의 판정 170,954건은 저장된 요약에서 확인했다. 원본 ZIP 재처리, 실제 승인 공백 521주 복원, 전체 시장 상장폐지율·과거 적중률은 검증 범위 밖이다.
+- 국내 두 기업은 두 시세표 120일씩과 공시 18건을 대조했다. Yahoo와 비교하면 13건 일치, 2건 차이, 3건 차트 범위 밖이다. 공시 시각과 거래 이력을 원문에서 확인하기 전에는 국내 비교에 수익률을 붙이지 않는다.
+- 포워드 PER은 `scripts/forward_per.py`와 `scripts/yahoo_quotes.py`를 함께 본다. 모든 시가총액·통화 확인, 예상 이익 반영 비중 80% 이상, 알파벳 1회 합산, 실패한 묶음의 당일 한 번 재시도를 확인한다. 기존 35일 이력을 새 기준으로 다시 쓰지 않는다. 배포 시각이 엇갈려 차트의 날짜·마지막 값이 맞지 않으면 화면에서 다시 받는다.
+- **병합 뒤 첫 점검** · Actions의 실제 수집 소요 시간과 오류, 갱신 검사, Pages 성공, 사이트의 날짜와 값, 외부 위젯, 첫 주 경계를 확인한다. 장애 시 `fresh`를 켜지 말고 마지막 정상 배포를 보존한다. 온라인 접근이 막히면 확인할 수 있었던 보관본의 기준일을 적는다.
 
 **결정이 필요한 시점** · 공개 원천만으로 과거 이력을 맞출 수 없는 경우 범위를 줄일지, 어떤 결측을 허용할지 비교안을 제시한다. 18-7-4의 의미, 종합 점수 배점, 자동 승인 도입, 구독료가 드는 신규 연결은 미정이다. 기존 문서의 예시를 승인 근거로 삼지 않는다.
 
@@ -387,4 +388,5 @@ PC 1280px·휴대폰 390px에서 변경 화면과 기존 기능을 확인하고 
 - [#58](https://github.com/lwindowy/invest-dashboard/pull/58) 18-5차 · 새 병목 후보와 반대 근거 자동 대조
 - [#59](https://github.com/lwindowy/invest-dashboard/pull/59) 18-6차 · 병목별 공급사와 생산·계약·특허 근거 확인
 - [#60](https://github.com/lwindowy/invest-dashboard/pull/60) 18-7차 1~2단계 · 미국 중심 심사와 국내 실적 비교, 과거 공시 검증
-- [#61](https://github.com/lwindowy/invest-dashboard/pull/61) 인수인계 및 작업 지침 문서 5개 · 작성 시점 미병합
+- [#61](https://github.com/lwindowy/invest-dashboard/pull/61) 인수인계 및 작업 지침 문서 5개 · 병합
+- [#62](https://github.com/lwindowy/invest-dashboard/pull/62) 대시보드 갱신 중단과 재무 계산 오류 수정, 기업 심사·가설 기록·공시 검증 통합

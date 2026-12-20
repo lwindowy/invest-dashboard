@@ -10,6 +10,7 @@
 입력값이 하나라도 없으면 값을 만들지 않고 '데이터 부족'으로 둔다(0으로 채우지 않는다).
 구간 기준은 널리 쓰이는 원 논문·통상 기준이며, 대시보드가 고른 것이다(아래 각 함수 참고).
 """
+import datetime as dt
 import math
 
 FIN_SECTORS = ("Real Estate",)
@@ -43,33 +44,44 @@ def missing(name, formula, why):
     return {"name": name, "value": None, "zone": "데이터 부족", "inputs": {}, "formula": formula, "period": None, "note": why}
 
 
-def piotroski(cur, prev):
+def piotroski(cur, prev, earlier=None):
     """9개 항목마다 1점. 8~9 안전, 4~7 주의, 0~3 위험(통상 기준: 8~9 강함, 0~2 약함)."""
     f = "수익성 4개(ROA>0, 영업현금흐름>0, ROA 개선, 영업현금흐름>순이익) + 재무 3개(장기부채비율 감소, 유동비율 개선, 주식 수 안 늘어남) + 효율 2개(매출총이익률 개선, 자산회전율 개선)"
-    keys = ("net_income", "ocf", "total_assets", "current_assets", "current_liabilities", "revenue")
-    if not prev or not need(cur, *keys) or not need(prev, *keys):
-        return missing("Piotroski F-Score", f, "두 해의 순이익·영업현금흐름·자산·유동자산·유동부채·매출이 모두 있어야 계산합니다")
-    roa, roa0 = div(cur["net_income"], prev["total_assets"]), div(prev["net_income"], prev["total_assets"])
-    lev = lambda x: div(x.get("debt_long") or 0, x["total_assets"])
-    cr, cr0 = div(cur["current_assets"], cur["current_liabilities"]), div(prev["current_assets"], prev["current_liabilities"])
-    gp = lambda x: div(x.get("gross_profit"), x["revenue"])
-    at, at0 = div(cur["revenue"], prev["total_assets"]), div(prev["revenue"], prev["total_assets"])
+    if not prev:
+        return missing("Piotroski F-Score", f, "비교할 직전 회계연도 자료가 없습니다.")
+    # Compare each year's earnings and sales to its own opening assets.
+    assets = prev.get("total_assets")
+    old_assets = (earlier or {}).get("total_assets")
+    roa = div(cur.get("net_income"), assets)
+    roa0 = div(prev.get("net_income"), old_assets)
+    lev = lambda x: div(x.get("debt_long"), x.get("total_assets"))
+    cr = lambda x: div(x.get("current_assets"), x.get("current_liabilities"))
+    gp = lambda x: div(x.get("gross_profit"), x.get("revenue"))
+    at, at0 = div(cur.get("revenue"), assets), div(prev.get("revenue"), old_assets)
     sh, sh0 = cur.get("shares_diluted"), prev.get("shares_diluted")
+
+    def greater(a, b):
+        return a > b if a is not None and b is not None else None
+
     checks = [
-        ("ROA > 0", roa is not None and roa > 0),
-        ("영업현금흐름 > 0", cur["ocf"] > 0),
-        ("ROA 개선", roa is not None and roa0 is not None and roa > roa0),
-        ("영업현금흐름 > 순이익", cur["ocf"] > cur["net_income"]),
-        ("장기부채 비율 감소", lev(cur) <= lev(prev)),
-        ("유동비율 개선", cr is not None and cr0 is not None and cr > cr0),
-        ("주식 수 안 늘어남", sh is not None and sh0 is not None and sh <= sh0 * 1.005),
-        ("매출총이익률 개선", gp(cur) is not None and gp(prev) is not None and gp(cur) > gp(prev)),
-        ("자산회전율 개선", at is not None and at0 is not None and at > at0),
+        ("ROA > 0", greater(roa, 0)),
+        ("영업현금흐름 > 0", greater(cur.get("ocf"), 0)),
+        ("ROA 개선", greater(roa, roa0)),
+        ("영업현금흐름 > 순이익", greater(cur.get("ocf"), cur.get("net_income"))),
+        ("장기부채 비율 감소", greater(lev(prev), lev(cur))),
+        ("유동비율 개선", greater(cr(cur), cr(prev))),
+        ("주식 수 안 늘어남", sh <= sh0 * 1.005 if sh is not None and sh0 is not None else None),
+        ("매출총이익률 개선", greater(gp(cur), gp(prev))),
+        ("자산회전율 개선", greater(at, at0)),
     ]
-    score = sum(1 for _, ok in checks if ok)
-    zone = "안전" if score >= 8 else "주의" if score >= 4 else "위험"
-    return result("Piotroski F-Score", score, zone, {k: ("통과" if ok else "미통과") for k, ok in checks}, f,
-                  f"FY{cur['end'][2:4]} vs FY{prev['end'][2:4]}", "주식 수·매출총이익을 회사가 적지 않은 항목은 미통과로 셉니다." if sh is None or gp(cur) is None else None)
+    count = sum(ok is not None for _, ok in checks)
+    score = sum(ok for _, ok in checks) if count == len(checks) else None
+    zone = "데이터 부족" if score is None else "안전" if score >= 8 else "주의" if score >= 4 else "위험"
+    note = "ROA와 자산회전율은 각 연도 기초자산 기준, 희석 주식 수는 0.5% 이내 증가까지 동일로 봅니다."
+    if score is None:
+        note = f"9개 중 {count}개만 확인해 합계를 계산하지 않습니다. " + note
+    inputs = {key: "미확인" if ok is None else "통과" if ok else "미통과" for key, ok in checks}
+    return result("Piotroski F-Score", score, zone, inputs, f, f"FY{cur['end'][2:4]} vs FY{prev['end'][2:4]}", note)
 
 
 def altman(cur, market_cap, fund):
@@ -79,7 +91,7 @@ def altman(cur, market_cap, fund):
     if is_financial(fund):
         return {**missing("Altman Z-Score", f, "은행·보험·리츠는 부채가 영업의 일부라 이 지표가 맞지 않아 표시하지 않습니다"), "zone": "해당 없음"}
     keys = ("current_assets", "current_liabilities", "retained_earnings", "op_income", "total_assets", "total_liabilities", "revenue")
-    if not need(cur, *keys) or not market_cap:
+    if not need(cur, *keys) or not market_cap or cur["total_assets"] <= 0 or cur["total_liabilities"] <= 0:
         return missing("Altman Z-Score", f, "유동자산·유동부채·이익잉여금·영업이익·총자산·총부채·매출·시가총액이 모두 있어야 계산합니다")
     ta = cur["total_assets"]
     parts = {"운전자본/총자산": (cur["current_assets"] - cur["current_liabilities"]) / ta, "이익잉여금/총자산": cur["retained_earnings"] / ta,
@@ -126,9 +138,10 @@ def sloan(cur, prev):
     """발생액 비율 = (순이익 − 영업현금흐름) ÷ 평균 총자산. 5% 이하 안전, 5~10% 주의, 10% 초과 위험
     (Sloan 1996: 발생액 상위 구간 회사의 이후 수익률이 낮음. 구간 숫자는 대시보드가 정한 값)."""
     f = "(순이익 − 영업현금흐름) ÷ 평균 총자산"
-    if not need(cur, "net_income", "ocf", "total_assets"):
+    if (not need(cur, "net_income", "ocf", "total_assets") or not prev or
+            not prev.get("total_assets") or cur["total_assets"] <= 0 or prev["total_assets"] <= 0):
         return missing("Sloan 발생액 비율", f, "순이익·영업현금흐름·총자산이 있어야 계산합니다")
-    avg = (cur["total_assets"] + prev["total_assets"]) / 2 if prev and prev.get("total_assets") else cur["total_assets"]
+    avg = (cur["total_assets"] + prev["total_assets"]) / 2
     v = (cur["net_income"] - cur["ocf"]) / avg * 100
     zone = "안전" if v <= 5 else "주의" if v <= 10 else "위험"
     return result("Sloan 발생액 비율", v, zone, {"순이익": cur["net_income"], "영업현금흐름": cur["ocf"], "평균 총자산": avg}, f + " (%)",
@@ -139,11 +152,11 @@ def graham(ttm_net_income, cur_q, price, shares):
     """Graham Number = √(22.5 × EPS × 주당순자산). 주가가 이보다 낮으면 안전, 1.5배 이하 주의, 그 위는 위험(비싼 편).
     EPS는 최근 4개 분기 순이익 ÷ 주식 수, 주당순자산은 최근 분기 자기자본 ÷ 주식 수."""
     f = "√(22.5 × EPS × 주당순자산). 22.5 = PER 15배 × PBR 1.5배 (그레이엄의 보수적 기준)"
-    if not ttm_net_income or not cur_q or cur_q.get("equity") is None or not shares or not price:
+    if ttm_net_income is None or not cur_q or cur_q.get("equity") is None or not shares or not price:
         return missing("Graham Number", f, "최근 4개 분기 순이익, 자기자본, 주식 수, 주가가 있어야 계산합니다")
     eps, bvps = ttm_net_income / shares, cur_q["equity"] / shares
     if eps <= 0 or bvps <= 0:
-        return {**missing("Graham Number", f, "적자이거나 자본잠식이라 계산하지 않습니다"), "zone": "해당 없음",
+        return {**missing("Graham Number", f, "순이익이나 자기자본이 0 이하라 계산하지 않습니다"), "zone": "해당 없음",
                 "inputs": {"EPS (최근 4분기)": r(eps), "주당순자산": r(bvps)}}
     g = math.sqrt(22.5 * eps * bvps)
     ratio = price / g
@@ -157,12 +170,21 @@ def build(fin, fund, price):
     annual = (fin or {}).get("annual") or []
     if len(annual) < 1:
         return None
-    cur, prev = annual[-1], annual[-2] if len(annual) >= 2 else None
+    def previous(index):
+        if len(annual) <= index:
+            return None
+        a, b = annual[-index], annual[-index - 1]
+        span = (dt.date.fromisoformat(a["end"]) - dt.date.fromisoformat(b["end"])).days
+        return b if 345 <= span <= 385 else None
+
+    cur, prev = annual[-1], previous(1)
     quarterly = (fin or {}).get("quarterly") or []
     cur_q = quarterly[-1] if quarterly else cur
-    ttm_ni = ((fin or {}).get("ttm") or {}).get("net_income") or (cur.get("net_income") if not quarterly else None)
+    ttm_ni = ((fin or {}).get("ttm") or {}).get("net_income")
+    if ttm_ni is None and not quarterly:
+        ttm_ni = cur.get("net_income")
     shares = cur_q.get("shares_out") or cur.get("shares_out") or cur.get("shares_diluted")
-    scores = [piotroski(cur, prev), altman(cur, (fund or {}).get("market_cap"), fund), beneish(cur, prev), sloan(cur, prev),
+    scores = [piotroski(cur, prev, previous(2)), altman(cur, (fund or {}).get("market_cap"), fund), beneish(cur, prev), sloan(cur, prev),
               graham(ttm_ni, cur_q, price, shares)]
     warnings = []
     for s in scores:

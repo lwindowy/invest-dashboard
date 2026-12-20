@@ -67,7 +67,7 @@ def main():
         market, entry = found[0]
         watch[market].remove(entry)
         CONFIG.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        finish(f"**{entry['name']} ({entry['ticker']})** 을(를) 관심 종목에서 뺐습니다. 1~3분 뒤 사이트에 반영됩니다.",
+        finish(f"**{entry['name']} ({entry['ticker']})** 을(를) 관심 종목에서 뺐습니다. 데이터 갱신과 배포가 성공하면 사이트에 반영됩니다.",
                f"관심 종목 삭제: {entry['ticker']}")
 
     if any(same(e) for _, e in everything):
@@ -86,8 +86,8 @@ def main():
     watch.setdefault(market, []).append(entry)
     CONFIG.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (ROOT / "added.txt").write_text(ticker + "\n", encoding="utf-8")
-    finish(f"**{name or long_name} ({ticker})** 을(를) 관심 종목에 넣었습니다. 1~3분 뒤 사이트에 모든 지표가 나옵니다. "
-           "회사 소개는 그 뒤 Claude가 바로 써서 10분쯤 더 걸립니다.",
+    finish(f"**{name or long_name} ({ticker})** 을(를) 관심 종목에 넣었습니다. 데이터 갱신과 배포가 성공하면 사이트에 반영됩니다. "
+           "회사 소개와 일부 지표는 자료가 준비된 뒤에 나옵니다.",
            f"관심 종목 추가: {ticker}")
 
 

@@ -5,7 +5,6 @@ import zipfile
 import datetime as dt
 import json
 import math
-import time
 import urllib.request
 
 LIST = "https://www.sec.gov/files/company_tickers_exchange.json"
@@ -16,7 +15,9 @@ OP = "OperatingIncomeLoss"
 
 
 def read(url):
-    time.sleep(.2)
+    if url.startswith(("https://www.sec.gov/", "https://data.sec.gov/")):
+        import sec
+        return sec.get(url, timeout=10).json()
     req = urllib.request.Request(url, headers={"User-Agent": "personal-dashboard-bot/1.0"})
     with urllib.request.urlopen(req, timeout=10) as response:
         return json.load(response)
@@ -87,9 +88,8 @@ def industries(data, prev, warn):
         return
     url = "https://www.sec.gov/files/dera/data/financial-statement-data-sets/" + q.lower() + ".zip"
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={
-                "User-Agent": "personal-dashboard-bot/1.0"}), timeout=30) as response:
-            content = response.read()
+        import sec
+        content = sec.get(url, timeout=30).content
         with zipfile.ZipFile(io.BytesIO(content)) as archive, archive.open("sub.txt") as stream:
             companies = {str(int(r["cik"])): r["sic"].zfill(4)
                          for r in csv.DictReader(io.TextIOWrapper(stream, encoding="latin1"), delimiter="\t")
