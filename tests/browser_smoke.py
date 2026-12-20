@@ -147,6 +147,67 @@ class Snapshot:
         loc("#catalysts").wait_for()
         assert not loc("dialog[open]").count()
 
+    def overview(self):
+        page, loc = self.page, self.page.locator
+        self.visit("home", "#week-hyp")
+        assert loc(".week-days > span").count() == 7
+        assert loc(".week-days .today").count() == 1
+        review = self.data.get("dailyReview") or {}
+        if review.get("paused"):
+            assert review["paused"] in loc(".week-discoveries").inner_text()
+        if loc(".week-study summary").count():
+            loc(".week-study summary").click()
+            loc(".week-study .sector-story").wait_for()
+            self.check()
+        if loc(".rd-home").count():
+            number = loc(".queue-title strong").inner_text().removesuffix("곳")
+            loc(".rd-home").click()
+            loc("#rd-count").wait_for()
+            assert loc("#rd-count").inner_text() == number
+            page.go_back()
+            loc("#week-hyp").wait_for()
+        assert self.count["history"] == 0
+        if loc(".week-quote[data-chart]").count():
+            quote = loc(".week-quote[data-chart]").first
+            quote.click()
+            loc("#chart-plot svg").wait_for()
+            assert self.count["history"] == 1
+            page.keyboard.press("Escape")
+            assert quote.evaluate("q => document.activeElement===q")
+        loc('.page-switch a[href="#home/market"]').click()
+        loc(".regime-grid").wait_for()
+        self.outline("시장 항목")
+        if loc("[data-bsort]").count():
+            sort = loc("[data-bsort]").first
+            for marker in ("▼", "▲", ""):
+                sort.click()
+                assert sort.evaluate("s => document.activeElement===s")
+                assert sort.get_attribute("aria-pressed") == str(bool(marker)).lower()
+                if marker:
+                    assert marker in sort.inner_text()
+        loc('.page-switch a[href="#home"]').click()
+        loc("#week-hyp").wait_for()
+        self.check()
+
+    def outline(self, label):
+        page, loc = self.page, self.page.locator
+        nav = loc(".page-outline")
+        assert nav.get_attribute("aria-label") == label
+        address = page.url
+        for button in nav.locator("button:not(.outline-top)").all():
+            button.focus()
+            page.keyboard.press("Enter")
+            assert page.url == address
+            assert page.evaluate("""() => {
+              const target=document.activeElement.closest('.jump-target');
+              if (!target) return false;
+              const r=target.getBoundingClientRect();
+              return r.top>=document.querySelector('.page-outline').getBoundingClientRect().bottom-1 && r.top<innerHeight;
+            }"""), (label, button.inner_text())
+        nav.locator(".outline-top").click()
+        assert page.evaluate("scrollY===0 && document.activeElement.id==='view'")
+        self.check()
+
     def markets(self):
         p, loc = self.page, self.page.locator
         self.visit("home", "#week-hyp")
@@ -478,6 +539,9 @@ def main():
     with sync_playwright() as engine:
         browser = engine.chromium.launch(executable_path=args.chromium)
         for width in args.widths:
+            home = Snapshot(browser, args.data, width)
+            home.overview()
+            home.page.context.close()
             smoke = Snapshot(browser, args.data, width)
             smoke.markets()
             smoke.stocks()

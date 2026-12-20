@@ -86,5 +86,80 @@ const DashboardUI = (() => {
     d.showModal();
     return d;
   }
-  return {icon, init, dialog};
+  // The status and pending-update controls stay mounted while the view changes.
+  function heading(title, meta='', actions='') {
+    const set=(id, value, html=false)=>{
+      const el=document.getElementById(id);
+      el.hidden=!value;
+      if (html) el.innerHTML=value;
+      else el.textContent=value;
+    };
+    const box=document.getElementById('page-actions');
+    const focused=box.contains(document.activeElement);
+    set('page-title',title);
+    set('page-meta',meta);
+    set('page-actions',actions,true);
+    if (focused) box.querySelector('[aria-current]')?.focus({preventScroll:true});
+  }
+
+  // In-page links must not change the hash route or re-create forms and charts.
+  function outline(label, options) {
+    const view=document.getElementById('view');
+    const entries=options.map(([name,selector])=>[name,view.querySelector(selector)]).filter(([,el])=>el);
+    if (entries.length<2) return;
+    const menu=document.createElement('nav');
+    menu.className='page-outline';
+    menu.setAttribute('aria-label',label);
+    const list=entries.map(([name,section])=>{
+      section.classList.add('jump-target');
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=name;
+      button.onclick=()=>{
+        const focus=section.querySelector('h2,h3') || section;
+        if (!focus.hasAttribute('tabindex')) focus.tabIndex=-1;
+        focus.focus({preventScroll:true});
+        section.scrollIntoView({block:'start'});
+      };
+      menu.appendChild(button);
+      return {button,section};
+    });
+    const back=document.createElement('button');
+    back.className='outline-top';
+    back.type='button';
+    back.setAttribute('aria-label','맨 위로');
+    back.title='맨 위로';
+    back.innerHTML=icon('down',17);
+    back.onclick=()=>{
+      view.focus({preventScroll:true});
+      window.scrollTo(0,0);
+    };
+    menu.appendChild(back);
+    view.prepend(menu);
+    // Follow the section nearest the top, including after asynchronous layout changes.
+    let active=null;
+    menu.sync=()=>{
+      const threshold=menu.offsetHeight+24;
+      let nearest=list[0], start=-Infinity;
+      for (const item of list) {
+        const y=item.section.getBoundingClientRect().top;
+        if (y<=threshold && y>start) { start=y; nearest=item; }
+      }
+      if (nearest===active) return;
+      active?.button.removeAttribute('aria-current');
+      active=nearest;
+      active.button.setAttribute('aria-current','location');
+    };
+    menu.sync();
+  }
+  let frame;
+  function syncOutline() {
+    if (!frame) frame=requestAnimationFrame(()=>{
+      frame=null;
+      document.querySelector('.page-outline')?.sync();
+    });
+  }
+  window.addEventListener('scroll',syncOutline,{passive:true});
+  if (typeof ResizeObserver!=='undefined') new ResizeObserver(syncOutline).observe(document.getElementById('view'));
+  return {icon, init, dialog, heading, outline};
 })();

@@ -47,6 +47,10 @@ def audit(snapshot, axe, ticker, theme):
 
     style("theme", theme)
     check("home")
+    if loc(".week-study summary").count():
+        loc(".week-study summary").click()
+        check("weekly study")
+        loc(".week-study summary").click()
     dialog("settings", "#btn-settings")
     dialog("sync", "#sync-summary")
     if loc("#btn-menu").is_visible():

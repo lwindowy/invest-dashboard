@@ -139,8 +139,8 @@
   var SECTIONS = {
     regime: function (sec) {
       var r = DATA.regime;
-      var sum = '<strong>' + r.total + '개 중 ' + r.good + '개 양호</strong> · 주의 ' + r.warn + '개 · 위험 ' + r.bad + '개' +
-        (r.unknown ? ' · 확인 불가 ' + r.unknown + '개' : '');
+      var sum = '<strong>' + r.total + '개 중 ' + r.good + '개 양호</strong><span>주의 ' + r.warn + '개 · 위험 ' + r.bad + '개' +
+        (r.unknown ? ' · 확인 불가 ' + r.unknown + '개' : '') + '</span>';
       var items = r.items.map(function (i) {
         return '<div class="regime-item"><div class="head"><span class="name">' + esc(i.name) + '</span>' +
           pill(i.state, LEVEL[i.state] || 'none') + '</div><span class="why">' + esc(i.why) + '</span></div>';
@@ -271,13 +271,13 @@
         var on = sort.key === c[0];
         return '<button type="button" class="sort' + (c[0] === 'm1' ? ' c-m1' : '') + '" data-bsort="' + c[0] + '" aria-pressed="' + on + '" title="누르면 정렬">' + c[1] + (on ? (sort.dir < 0 ? ' ▼' : ' ▲') : '') + '</button>';
       }).join('') + '<span class="c-spark">3개월</span><span class="c-earn">다음 실적</span></div>';
-      var GROUPS = [['red', '🔴 즉시 확인'], ['yellow', '🟡 참고'], ['none', '⚪ 변화 없음']];
+      var GROUPS = [['red', '즉시 확인'], ['yellow', '참고'], ['none', '변화 없음']];
       var body = GROUPS.map(function (g) {
         var rows = b.rows.filter(function (r) { return r.level === g[0]; }).sort(cmp);
         if (!rows.length) return '';
         var inner = rows.map(row).join('');
         return g[0] === 'none' ? '<details class="br-group"><summary>' + g[1] + ' ' + rows.length + '개 (눌러서 펼치기)</summary>' + inner + '</details>'
-          : '<div class="br-group"><h3>' + g[1] + ' ' + rows.length + '개</h3>' + inner + '</div>';
+          : '<div class="br-group"><h3 class="' + g[0] + '">' + g[1] + ' ' + rows.length + '개</h3>' + inner + '</div>';
       }).join('');
       var rules = '<details class="rules"><summary>분류 기준 보기</summary><ul>' +
         '<li><b>즉시 확인</b>: 하루 ±' + R.move_pct + '% 이상 변동, 실적 발표 오늘·내일, 어제·오늘 실적 발표</li>' +
@@ -3598,8 +3598,7 @@
     const part=(k,v)=>'<p><strong>'+k+'</strong> '+esc(v)+'</p>';
     return '<div class="sector-story">'+part('수요 가설',s.demand)+
       '<div class="sector-path"><div><small>지금의 병목</small>'+esc(s.now)+'</div><div><small>다음 병목 예상</small>'+esc(s.next)+'</div></div>'+
-      part('누가 돈을 벌까',s.value)+part('틀릴 수 있는 이유',s.risk)+sectorRadar(s,week)+
-      (week?'<p class="week-task">'+esc(s.study)+'</p>':'')+'</div>';
+      part('누가 돈을 벌까',s.value)+part('틀릴 수 있는 이유',s.risk)+sectorRadar(s,week)+'</div>';
   }
   function communityPanel(rows,date) {
     if (!rows.some(r=>r.redditTries || r.hnTries)) return '';
@@ -4600,7 +4599,7 @@
   function reviewStatus() {
     const d=DATA.dailyReview;
     if (!d) return '';
-    if (d.paused) return '<small>자동 심사 일시정지 · '+esc(d.paused)+'</small>';
+    if (d.paused) return '';
     const rows=d.results || [], queue=d.queue || [], conditional=d.conditional || [];
     const fail=rows.filter(r=>r.status==='수집 실패').length;
     const num=(v,unit)=>Number.isFinite(v)?fmt(v,1)+unit:'미확인';
@@ -4655,7 +4654,7 @@
       const change=!recent?'':r.verdict!==prev.verdict?prev.verdict+' → '+r.verdict:r.idea!==prev.idea?'가설 수정':'';
       return {t,day:r.day,label:[change,hypothesisDue(t,r)].filter(Boolean).join(' · ')};
     }).filter(Boolean);
-    if (!rows.length) return '이 브라우저에 저장한 가설이 없습니다. 내 기록에서 관심 종목의 가설을 기록해 보세요.';
+    if (!rows.length) return '<strong>아직 저장한 가설이 없습니다.</strong><p>내 기록에서 관심 기업의 가설을 남기면 변경 사항과 재점검 신호를 여기서 볼 수 있습니다.</p><a class="ui-link" href="#journal">'+icon('pen',15)+' 가설 기록하기</a>';
     const updates=rows.filter(r=>r.label).sort((a,b)=>String(b.day).localeCompare(String(a.day)));
     return updates.slice(0,3).map(r=>'<button class="btn small" data-hyp="'+esc(r.t)+'">'+esc(r.t+' · '+r.label)+' ↗</button>').join('')+
       (updates.length>3?'<a href="#journal">외 '+(updates.length-3)+'건 확인 →</a>':'') ||
@@ -4681,34 +4680,11 @@
     return html || '<p>확인할 주간 산업 자료가 없습니다.</p>';
   }
   function weeklyHome() {
-    const today=kstToday(), w=weekRange(today), n=weeklyLessons.length;
-    const count=DATA.sectors?.length || 0;
-    const pos=count?((w.index%count)+count)%count:0;
-    const theme=DATA.sectors?.[pos];
-    const round=Math.floor(w.index/(count||1));
-    const firm=theme?.firms[((round%theme.firms.length)+theme.firms.length)%theme.firms.length];
-    const i=((w.index%n)+n)%n, lesson=weeklyLessons[i];
-    const events=(DATA.events_all?.length?DATA.events_all:DATA.events || []).filter(e=>!e.minor && !e.reported && e.date>=today && e.date<=w.ahead)
-      .sort((a,b)=>a.date.localeCompare(b.date));
-    function panel(title,link,body,extra='') {
-      return '<section class="card week-panel '+extra+'"><div class="card-head"><h2>'+title+'</h2>'+link+'</div>'+body+'</section>';
-    }
-    return '<div class="week-head"><strong>'+md(w.start)+' – '+md(w.end)+' · 이번 주</strong><a href="#home/market">전체 시장 보기 →</a></div><div class="week-grid">'+
-      panel('이번 주 발견 기업','<a href="#opportunities">기회 발굴 →</a>',weeklyCompanies(w,today)+
-        (DATA.dailyReview?.queue?.length || DATA.dailyReview?.conditional?.length?
-          '<a class="rd-home" href="#opportunities/review">대기 기업의 공시·반론·가격 확인 →</a>':'')+
-        researchDigest()+reviewStatus(),'week-wide')+
-      panel('관심 기업 가설 변화','<a href="#journal">내 기록 →</a>','<div id="week-hyp">'+weekHypotheses()+'</div>')+
-      panel('산업 변화','<a href="#industry">산업 보기 →</a>',weekIndustry(today))+
-      panel('주요 일정 · 오늘부터 7일','<a href="#calendar">달력 →</a>',events.slice(0,4).map(e=>
-        '<div class="week-event"><b>'+md(e.date)+' '+weekday(e.date)+'</b><span>'+esc(e.title)+'</span></div>').join('') ||
-        '<p>등록된 주요 일정이 없습니다.</p>')+
-      (theme?panel('이번 주 공부 · '+theme.name,'<small>'+(pos+1)+' / '+count+'</small>',
-        focusSector({...theme,study:round%2===0?theme.study:firm.t+' · '+firm.test+'에서 어떤 결과가 나오면 가설을 바꿔야 할까요?'},true)+
-        '<button class="btn small" data-week-sector data-focus-sector="'+pos+'">기업 사례 비교하기 →</button>','week-study'):
-      panel('이번 주 공부','<small>기초 · '+(i+1)+' / '+n+'</small>',
-        '<strong>'+lesson[0]+'</strong><p>'+lesson[1]+'</p><p class="week-task">'+lesson[2]+'</p>'+
-        '<button type="button" class="btn small" data-business="'+lesson[3]+'">'+lesson[3]+' 사례로 확인하기 →</button>','week-study'))+'</div>';
+    const today=kstToday();
+    return Overview.render(DATA,today,weekRange(today),{
+      esc,md,weekday,value,change,sparkline,weeklyCompanies,weeklyPicks,reviewEntries,
+      researchDigest,reviewStatus,weekHypotheses,weekIndustry,focusSector,lessons:weeklyLessons
+    });
   }
   // 발사 시각이나 보존 기한이 지나면 같은 배포본에서도 목록이 달라진다.
   let displayedLaunches;
@@ -4723,6 +4699,9 @@
     var tab = DATA.tabs.filter(function (t) { return t.id === state.tab; })[0] || DATA.tabs[0];
     state.tab = tab.id;
     root.dataset.section = tab.id;
+    $('page-top').hidden=tab.id==='opportunities';
+    if (tab.id==='home') Overview.header(state.stock==='market',weekRange());
+    else DashboardUI.heading(tab.id==='opportunities'?'':tab.label);
     const path=[state.tab,state.stock,state.detail].join('/');
     if (renderView.last !== path) { renderView.last=path; window.scrollTo(0,0); }
     if (tab.id!=='opportunities') {
@@ -4747,7 +4726,7 @@
         '<p class="empty">' + esc(tab.stage || '') + ' 버전에서 만듭니다. 들어갈 내용: ' + esc(tab.planned || '') + '</p></section>';
       return;
     }
-    var html = tab.id==='home'?'<a href="#home">← 이번 주 요약</a>':'', cols = null;
+    var html = '', cols = null;
     function flush() {
       if (!cols) return;
       html += '<div class="cols"><div class="col-main">' + cols.main + '</div><div class="col-side">' + cols.side + '</div></div>';
@@ -4755,6 +4734,7 @@
     }
     tab.sections.forEach(function (sec) {
       var out = SECTIONS[sec.type] ? SECTIONS[sec.type](sec) : '';
+      if (tab.id==='home' && out) out=out.replace('<section ', '<section data-part="'+esc(sec.type)+'" ');
       if (sec.column === 'main' || sec.column === 'side') {
         cols = cols || { main: '', side: '' };
         cols[sec.column] += out;
@@ -4763,6 +4743,10 @@
     flush();
     const nav=document.activeElement?.closest('.od-scope,.od-views');
     $('view').innerHTML = html;
+    if (tab.id==='home') DashboardUI.outline('시장 항목',[
+      ['시장 국면','[data-part=regime]'],['지수','[data-part=cards]'],['오늘의 뉴스','[data-part=briefing]'],
+      ['관심 뉴스','[data-part=newsfeed]'],['알림','[data-part=alerts]'],['일정','[data-part=events]'],['금리·환율','[data-part=rows]']
+    ]);
     if (tab.id==='opportunities') {
       discoveryUI.mount();
       reviewList.mount(DATA,state.detail);
@@ -4783,7 +4767,8 @@
     $('site-title').textContent = DATA.site.title === '나의 투자 대시보드' ? '투자 대시보드' : DATA.site.title;
     var t = new Date(DATA.generated_at);
     var when = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(t);
-    $('updated').textContent = when + ' 갱신 · 한국 시간 · 주가 약 15분 지연';
+    $('updated').innerHTML = '<time datetime="'+esc(DATA.generated_at)+'" title="'+esc(when)+' 한국 시간">'+
+      esc(when.slice(5).replace('-','.'))+' 갱신</time> · 한국 시간 · 주가 약 15분 지연';
     var notes = [];
     var hours = (Date.now() - t.getTime()) / 36e5;
     if (hours > 3) notes.push('자동 갱신이 ' + Math.floor(hours) + '시간째 멈춰 있습니다. 아래 숫자는 마지막 갱신 시점의 값입니다.');
@@ -4795,7 +4780,10 @@
     const status = $('sync-summary');
     status.hidden = false;
     status.classList.toggle('has-issues', !!(issues.length || missing || stale));
-    status.innerHTML = summary + icon('info',15);
+    status.title=summary;
+    status.setAttribute('aria-label',summary+' · 자료 기준일과 수집 상태');
+    const short=issues.length?'수집 오류 '+issues.length+'건':missing?'값 없음 '+missing+'개':stale?'이전 값 '+stale+'개':summary;
+    status.innerHTML = '<span class="sync-long">'+summary+'</span><span class="sync-short">'+short+'</span>'+icon('info',15);
     const review=DATA.dailyReview;
     $('sync-details').innerHTML =
       '<p>마지막 갱신 ' + esc(when) + ' (한국 시간)<br>약 30분마다 자동 갱신 · 주가 15분가량 지연</p>' +
@@ -4876,13 +4864,20 @@
       return;
     }
     var ni = e.target.closest('[data-nimp]');
-    if (ni) { state.newsImp = ni.dataset.nimp; renderView(); return; }
+    if (ni) {
+      state.newsImp = ni.dataset.nimp;
+      renderView();
+      $('view').querySelector('[data-nimp][aria-pressed=true]')?.focus({preventScroll:true});
+      return;
+    }
     if (e.target.closest('[data-feedall]')) { state.feedAll = true; renderView(); return; }
     var bs = e.target.closest('[data-bsort]');
     if (bs) {   // 같은 머리글을 누를 때마다 큰 순 → 작은 순 → 기본 순서
       var k = bs.dataset.bsort, cur = state.bsort || {};
       state.bsort = cur.key !== k ? { key: k, dir: -1 } : cur.dir < 0 ? { key: k, dir: 1 } : null;
-      renderView(); return;
+      renderView();
+      [...$('view').querySelectorAll('[data-bsort]')].find(x=>x.dataset.bsort===k)?.focus({preventScroll:true});
+      return;
     }
     var ht = e.target.closest('[data-heat]');
     var cp = e.target.closest('[data-chain-p]');
@@ -4921,7 +4916,7 @@
   });
 
   function viewingDetails() {
-    return state.edit || !!document.querySelector('.tv-on, dialog[open], #review-desk[data-reading], #od-root details[open], .od-stock-link[aria-expanded=true]') ||
+    return state.edit || !!document.querySelector('.tv-on, dialog[open], .week-grid details[open], #review-desk[data-reading], #od-root details[open], .od-stock-link[aria-expanded=true]') ||
       document.activeElement?.matches('input, textarea, select') ||
       [...document.querySelectorAll('input[type="file"]')].some(input => input.files?.length) ||
       [...document.querySelectorAll('[data-add] input, #kr-date, #journal-query, #od-root input[type=search]')].some(input => input.value);
