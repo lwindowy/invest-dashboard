@@ -89,6 +89,9 @@ def build(data, universe, screen):
     facts = {r["t"]:r for r in universe["rows"] if r["tag"] in ("Revenues","RevenueFromContractWithCustomerExcludingAssessedTax")
              and r["base"]>=10_000_000 and 0 <= (day-dt.date.fromisoformat(r["end"])).days<=150}
     prices = {r["ticker"]:r for r in screen.get("rows",[])}
+    for t, quote in data.get("reviewPrices", {}).get("quotes", {}).items():
+        if t in facts and quote.get("cik") == facts[t]["cik"] and not quote.get("stale") and quote.get("ps"):
+            prices[t] = quote
     groups = {t:g for g in GROUPS[state["index"]] for t in g[1].split()}
     for row in state["results"]:
         group = groups.get(row["ticker"])

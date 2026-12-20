@@ -94,10 +94,8 @@
   [data-board]:is([data-board=gdp],[data-board=dxy],[data-board=pe_nasdaq100],[data-board=sox]) .cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(max-width:660px) {
-  :is([data-section=macro],[data-section=flows]) #page-top { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0; }
-  :is([data-section=macro],[data-section=flows]) #page-top>div:first-child { display:contents; }
-  :is([data-section=macro],[data-section=flows]) #page-top .sync-line { grid-column:1/-1; grid-row:2; }
-  :is([data-section=macro],[data-section=flows]) #page-actions { grid-column:2; grid-row:1; }
+  :is([data-section=macro],[data-section=flows]) #page-top>div:first-child { width:100%; }
+  .page-heading .metric-jump { margin-left:auto; }
   .metric-jump { padding:0 7px; gap:4px; border-radius:8px; }
   .metric-jump select { width:106px; padding-inline:0; font-size:13.5px; min-height:36px; }
   :is([data-section=macro],[data-section=flows]) .page-heading { column-gap:9px; }

@@ -1,0 +1,21 @@
+[
+  {"name":"연산·통신용 칩 설계","targets":["NVDA","AMD"],"members":{"NVDA":1045810,"AMD":2488,"AVGO":1730168,"QCOM":804328,"MRVL":1835632}},
+  {"name":"고속 데이터 연결 반도체","targets":["MRVL","ALAB","CRDO"],"members":{"MRVL":1835632,"ALAB":1736297,"CRDO":1807794,"AVGO":1730168}},
+  {"name":"아날로그·전력 제어 칩","targets":["MPWR","TXN","MCHP","DIOD","ADI","NXPI","ON"],"members":{"MPWR":1280452,"TXN":97476,"MCHP":827054,"DIOD":29002,"ADI":6281,"NXPI":1413447,"ON":1097864}},
+  {"name":"산업용 제어·신호 칩","targets":["LSCC","SITM"],"members":{"LSCC":855658,"SITM":1451809,"ADI":6281,"MCHP":827054,"NXPI":1413447,"TXN":97476}},
+  {"name":"반도체 공정·검사 장비","targets":["LRCX","AMAT","KLAC","TER","ONTO","FORM"],"members":{"LRCX":707549,"AMAT":6951,"KLAC":319201,"TER":97210,"ONTO":704532,"FORM":1039399}},
+  {"name":"반도체 장비용 부품·전원","targets":["AEIS","MKSI"],"members":{"AEIS":927003,"MKSI":1049502,"ENTG":1101302,"ACLS":1113232,"COHR":820318}},
+  {"name":"네트워크 장비","targets":["ANET","CSCO","CIEN","FFIV"],"members":{"ANET":1596532,"CSCO":858877,"CIEN":936395,"FFIV":1048695,"HPE":1645590}},
+  {"name":"기업용 데이터·업무 소프트웨어","targets":["PLTR","MSFT","ORCL","CRM","WDAY"],"members":{"PLTR":1321655,"MSFT":789019,"ORCL":1341439,"CRM":1108524,"WDAY":1327811,"NOW":1373715,"ADBE":796343}},
+  {"name":"클라우드 데이터·운영 도구","targets":["DDOG","SNOW","MDB","DT","ESTC"],"members":{"DDOG":1561550,"SNOW":1640147,"MDB":1441816,"DT":1773383,"ESTC":1707753,"ORCL":1341439}},
+  {"name":"클라우드·네트워크 보안","targets":["NET","ZS","OKTA","PANW","CRWD","FTNT"],"members":{"NET":1477333,"ZS":1713683,"OKTA":1660134,"PANW":1327567,"CRWD":1535527,"FTNT":1262039}},
+  {"name":"자동차 제조","targets":["TSLA","RIVN","GM","F","LCID"],"members":{"TSLA":1318605,"RIVN":1874178,"GM":1467858,"F":37996,"LCID":1811210}},
+  {"name":"수술·치료용 의료기기","targets":["ISRG","SYK","MDT","BSX","EW"],"members":{"ISRG":1035267,"SYK":310764,"MDT":1613103,"BSX":885725,"EW":1099800}},
+  {"name":"소비자 전자기기","targets":["GRMN"],"members":{"GRMN":1121788,"AAPL":320193,"GPRO":1500435,"LOGI":1032975}},
+  {"name":"산업용 유체·압축 장비","targets":["IR","XYL","ITT"],"members":{"IR":1699150,"XYL":1524472,"ITT":216228,"DOV":29905,"PH":76334}},
+  {"name":"배전·전력망 장비","targets":["HUBB","ETN","NVT","GEV"],"members":{"HUBB":48898,"ETN":1551182,"NVT":1720635,"GEV":1996810}},
+  {"name":"설계·현장용 소프트웨어","targets":["TRMB","PTC","BSY","ADSK"],"members":{"TRMB":864749,"PTC":857005,"BSY":1031308,"ADSK":769397}},
+  {"name":"산업용 인식·계측 장비","targets":["CGNX","ZBRA","TDY"],"members":{"CGNX":851205,"ZBRA":877212,"TDY":1094285,"KEYS":1601046,"NOVT":1076930}},
+  {"name":"항암 치료제","targets":["URGN","IOVA","EXEL","INCY"],"members":{"URGN":1668243,"IOVA":1425205,"EXEL":939767,"INCY":879169,"IMCR":1671927}},
+  {"name":"공공안전·보안 분석","targets":["AISP"],"members":{"AISP":1842566,"AXON":1069183,"PLTR":1321655,"MSI":68505}}
+]

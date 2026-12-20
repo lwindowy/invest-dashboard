@@ -66,3 +66,76 @@ test('legacy queue requires a unique SEC listing, filing, issuer and period befo
   assert.equal(resolve([listing],{scale:{}}).cik,undefined);
   assert.deepEqual(legacy,{ticker:item.ticker,acc:item.acc});
 });
+
+test('research quotes survive a missing screener, peers need distinct verified issuers and the same date',()=>{
+  const quotes=Object.fromEntries(['A','B','C','D','E'].map((ticker,i)=>[ticker,
+    {ticker,cik:i+1,price:10,ps:i+1,fpe:12+i,asof:'2026-12-18'}]));
+  const target={...item,peers:['B','C','D','E'],peerIds:{B:2,C:3,D:4,E:5}};
+  const snapshot={...data,reviewPrices:{day:data.reviewDay,quotes,targets:{A:target}}};
+  const desk=make([]);
+  assert.equal(desk.prices(snapshot,item).psMedian,3.5);
+  assert.match(desk.priceCard(snapshot,item),/\$10/);
+  quotes.E.cik=3;
+  target.peerIds.E=3;
+  quotes.D.stale=true;
+  quotes.B.asof='2026-12-19';
+  const p=desk.prices(snapshot,item);
+  assert.deepEqual(p.peers,['C']);
+  assert.equal(p.psMedian,null);
+  for(const delta of [{cik:10},{acc:'wrong'},{end:'2025-12-31'}]){
+    assert.equal(desk.prices(snapshot,{...item,...delta}),null);
+  }
+  quotes.A.stale=true;
+  assert.equal(desk.priceState(snapshot,item),'missing');
+  assert.match(desk.priceCard(snapshot,item),/이전 주가/);
+});
+
+test('basic shares bridge, diluted shares and prior cash flows remain separate',()=>{
+  const desk=make([]);
+  assert.ok(Math.abs(desk.perShare(20,10)-100*(1.2/1.1-1))<1e-9);
+  for (const shares of [null,undefined,-100,NaN]) assert.equal(desk.perShare(20,shares),null);
+  const q={cik:1,topic:'topic',title:'check',idea:'idea',risk:'risk',next:'test'};
+  const flows={start:'2026-01-01',end:item.end,cash:15,capex:3,fcf:12,prior:{start:'2025-01-01',end:'2025-09-30',fcf:8}};
+  const issuerResearch={A:{...item,question:q,capital:{flows,dilutedChange:5}}};
+  const [entry]=desk.entries({...data,issuerResearch});
+  const ref=entry.refs[0];
+  const model=require('../site/review-model.js');
+  assert.equal(model.question(entry,ref).title,'check');
+  const html=desk.card(data,entry,ref);
+  assert.match(html,/희석 주식 수 변화/);
+  assert.match(html,/전년 동기 현금흐름/);
+  assert.match(html,/4 늘었습니다/);
+  for(const change of [{cik:2},{acc:'changed'},{end:'2025-09-30'}]){
+    const [other]=desk.entries({...data,issuerResearch:{A:{...issuerResearch.A,...change}}});
+    assert.equal(other.research,null);
+    assert.notEqual(model.question(other,ref).title,'check');
+  }
+});
+
+
+test('a translated excerpt stays tied to the selected filing and the day it was reviewed',()=>{
+  const desk=make([]);
+  const source={cik:1,url:'https://www.sec.gov/Archives/edgar/data/1/000000000126123456/test.htm',
+    filed:'2026-02-01',text:'Customer sales',summary:'검증한 공시',field:'customer'};
+  const annual={url:source.url,filed:source.filed,checks:{customer:source.text}};
+  const issuer={...item,research:{...item,evidence:source}};
+  const ref={date:'2026-12-19',row:{...row,annual}};
+  assert.equal(desk.disclosure(issuer,ref),source);
+  assert.equal(desk.disclosure(issuer,{...ref,date:'2025-12-19'}),null);
+  for (const patch of [{acc:'other'},{cik:2},{end:'2026-12-30'}])
+    assert.equal(desk.disclosure({...issuer,...patch},ref),null);
+  for (const patch of [{url:'javascript:example'},{filed:'2026-01-01'},{checks:{customer:'Changed'}}])
+    assert.equal(desk.disclosure(issuer,{...ref,row:{...row,annual:{...annual,...patch}}}),null);
+});
+
+test('quarterly amounts and the buyer panel distinguish recognized sales and industry spending',()=>{
+  const desk=make([]), ref={date:'2026-12-19',row};
+  const research={...item,income:{sales:20,base:15,op:2,old:4},
+    spending:{period:'2026-09',fetched:'2026-12-15',rows:[1,2,3,4,5].map(i=>({ticker:'X'+i,now:50,before:20}))}};
+  const html=()=>desk.card(data,{...item,research},ref);
+  assert.match(html(),/매출이 늘었지만 영업이익은 감소/);
+  assert.match(html(),/클라우드 5사 설비투자/);
+  assert.match(html(),/지급한 금액은 확인되지 않습니다/);
+  research.spending.rows.pop();
+  assert.doesNotMatch(html(),/클라우드 5사 설비투자/);
+});

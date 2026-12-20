@@ -4,11 +4,15 @@
 const Overview = (() => {
   const {icon}=DashboardUI;
   const date=iso=>/^\d{4}-\d\d-\d\d$/.test(iso)?iso.slice(5).replace('-','.'):'';
-  function header(market,week) {
-    const views=[['#home','day','이번 주'],['#home/market','chart','전체 시장']];
-    DashboardUI.heading(market?'전체 시장':'이번 주 요약',market?'':date(week.start)+' – '+date(week.end),
-      `<nav class="page-switch" aria-label="홈 화면">${views.map(([href,key,label],i)=>
-        `<a href="${href}"${Boolean(i)===market?' aria-current="page"':''}>${icon(key,17)}${label}</a>`).join('')}</nav>`);
+  function header(week) {
+    DashboardUI.heading('이번 주 요약',date(week.start)+' – '+date(week.end),
+      `<a href="#market" class="ui-link">${icon('chart',17)}전체 시장 ${icon('right',15)}</a>`);
+  }
+  function marketHeader(section) {
+    const views=[['home','전체 시장'],['macro','거시경제'],['flows','큰손·유동성'],['industry','산업 지도']];
+    DashboardUI.heading(views.find(([k])=>k===section)[1],'',
+      `<nav class="page-switch market-switch" aria-label="시장 화면">${views.map(([id,label])=>
+        `<a href="#market${id==='home'?'':'/'+id}"${id===section?' aria-current="page"':''}>${label}</a>`).join('')}</nav>`);
   }
   function indicators(series,{esc,value,change,sparkline}) {
     const tiles=['sp500','nasdaq','kospi','usdkrw'].map(key=>{
@@ -49,17 +53,22 @@ const Overview = (() => {
     const review=data.dailyReview;
     const list=reviewEntries(), main=list.filter(x=>x.key==='queue').length;
     const picks=weeklyPicks(week,today);
-    const picked=picks.length?`<div class="week-approved"><strong>최종 선정 ${picks.length}곳</strong>${weeklyCompanies(week,today)}</div>`:
-      !Array.isArray(data.discoveries) || !review?.paused?weeklyCompanies(week,today):'<p>이번 주 최종 선정 내역이 없습니다.</p>';
-    const status=review?.paused?`<span class="week-delay">${icon('info',15)} 자동 심사 일시정지 · ${esc(review.paused)}</span>`:'';
+    const state=WeeklyStudy.publicState(data,today);
+    const picked=picks.length?`<div class="week-approved"><strong>공개 최종 선정 ${picks.length}곳</strong>${weeklyCompanies(week,today)}</div>`:
+      state==='complete' || state==='disconnected'?weeklyCompanies(week,today):'';
+    const delay=state==='paused'?'자동 심사 일시정지 · '+review.paused:
+      state==='partial'?'일부 기업 심사 미완료':state==='waiting'?'오늘 심사 자료 대기':'';
+    const prior=review?.date && review.date<week.start;
+    const status=delay?`<span class="week-delay">${icon('info',15)} ${esc(delay)}${date(review?.date)?' · '+date(review.date)+' 목록 유지':''}</span>`:'';
     const queue=list.length?`<div class="week-queue">
-      <div><div class="queue-title">검토 대기 <strong>${list.length}곳</strong></div>
+      <div><div class="queue-title">${prior?'전주까지 누적':'검토 대기'} <strong>${list.length}곳</strong></div>
         <div class="queue-breakdown">정성 검토 ${main}곳 <span>조건부 ${list.length-main}곳</span>
         ${date(review?.date)?`<span>${date(review.date)} 기준</span>`:''}</div>
       </div>
       <a class="btn primary rd-home" href="#opportunities/review">공시·반론·가격 확인 ${icon('arrow',16)}</a>
     </div>`:'';
-    return queue+`<div class="week-result">${status}${picked}</div>`+researchDigest()+(review?.paused?'':reviewStatus());
+    return status+queue+(picked?`<div class="week-result">${picked}</div>`:'')+`
+      <div data-study-summary>${helpers.studyBoard.summary()}</div>`+researchDigest()+(review?.paused?'':reviewStatus());
   }
   function render(data,today,week,helpers) {
     const {esc,weekHypotheses,weekIndustry,focusSector,lessons}=helpers;
@@ -86,9 +95,9 @@ const Overview = (() => {
     return indicators(data.series,helpers)+`<div class="week-grid">`+
       panel('compass','이번 주 발견 기업',link('opportunities','기회 발굴'),discoveries(data,today,week,helpers),'week-discoveries')+
       panel('day','주요 일정 · 오늘부터 7일',link('calendar','달력'),agenda(data,today,week,helpers),'week-agenda')+
-      panel('chart','산업 변화',link('industry','산업 보기'),weekIndustry(today),'week-industry')+
+      panel('chart','산업 변화',link('market/industry','산업 지도'),weekIndustry(today),'week-industry')+
       panel('pen','관심 기업 가설 변화',link('journal','내 기록'),`<div id="week-hyp">${weekHypotheses()}</div>`)+
       study+'</div>';
   }
-  return {header,render};
+  return {header,marketHeader,render};
 })();

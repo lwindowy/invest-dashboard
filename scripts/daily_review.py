@@ -8,6 +8,7 @@ from pathlib import Path
 from statistics import median
 
 import capital_metrics
+import sec
 from hidden import read
 from sector_radar import expand
 
@@ -73,7 +74,7 @@ def metrics(r, facts):
     end = dt.date.fromisoformat(r["end"])
 
     def value(tag, period="instant", year=0):
-        unit = "shares" if tag.endswith("Basic") else "USD"
+        unit = "shares" if tag.startswith("WeightedAverageNumber") else "USD"
         values = []
         for x in gaap.get(tag, {}).get("units", {}).get(unit, []):
             if x["accn"] != r["acc"] or not math.isfinite(x["val"]):
@@ -96,10 +97,14 @@ def metrics(r, facts):
     assets, debts = value("AssetsCurrent"), value("LiabilitiesCurrent")
     shares = "WeightedAverageNumberOfSharesOutstandingBasic"
     new, old = value(shares, "quarter"), value(shares, "quarter", 1)
+    diluted = "WeightedAverageNumberOfDilutedSharesOutstanding"
+    dil, last_dil = value(diluted, "quarter"), value(diluted, "quarter", 1)
     gross, prior = value("GrossProfit", "quarter"), value("GrossProfit", "quarter", 1)
     flows = capital_metrics.year_to_date(r, gaap)
     return dict(liquidity=assets/debts if assets is not None and debts and debts > 0 else None,
                 cash=flows.get("cash"), flows=flows,
+                dilutedChange=100*(dil/last_dil-1) if dil and last_dil and min(dil, last_dil)>0 else None,
+                dilutedPremium=100*(dil/new-1) if new and dil and dil>=new>0 else None,
                 dilution=100*(new/old-1) if new and old and min(new, old)>0 else None,
                 margin=100*(gross/r["sales"]-prior/r["base"]) if r["sales"] and gross is not None and prior is not None else None)
 
@@ -227,7 +232,7 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
     picks = current_picks(previous, today)
     data["discoveries"] = picks
     state = data["dailyReview"] = deepcopy(prior)
-    if universe.get("fetched") != day or not universe.get("rows"):
+    if universe.get("stale") or universe.get("fetched") != day or not universe.get("rows"):
         state["paused"] = "최신 SEC 자료 대기"
         return []
     state.pop("paused", None)
@@ -242,6 +247,21 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
         for firm in group["firms"]:
             firm["acc"] = by_symbol.get(firm["t"])
     done = state["done"] = {k:v for k,v in prior.get("done", {}).items() if k in candidates}
+    # Keep incomplete work apart from the last published batch and its evidence. A retry can
+    # only reuse the exact same issuers/filings on the same day, never yesterday's rotation.
+    pending = state.pop("pending", {})
+    if (pending.get("date") == day and pending.get("results") and
+            pending.get("index") in range(len(sectors)) and
+            sectors[pending["index"]]["name"] == pending.get("sector") and
+            all((r := candidates.get(i["acc"])) and (r["t"], r["cik"]) == (i["ticker"], i.get("cik"))
+                for i in pending["results"])):
+        for field in ("date", "index", "sector", "korea", "results"):
+            if field in pending:
+                state[field] = pending[field]
+        for item in state["results"]:
+            if item.get("metrics"):
+                done[item["acc"]] = item["status"]
+        state.setdefault("history", {})[state["sector"]] = pending["history"]
     selected, history = rotate(state, day, sectors, candidates.values(), compare)
     korea = state.get("korea", {})
     for group in sectors:
@@ -255,6 +275,7 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
             if r["t"] in sectors[state["index"]]["extra"]:
                 item["explore"] = sectors[state["index"]]["extra"][r["t"]]
             state["results"].append(item)
+    interrupted = False
     for item in state["results"]:
         if item.get("status") not in (None, "수집 실패"):
             continue
@@ -262,6 +283,9 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
         r = candidates.get(item["acc"])
         if attempts >= 2 or not r or r["t"] != item["ticker"] or item.get("cik", r["cik"]) != r["cik"]:
             continue
+        if get is read and sec.stopped():
+            interrupted = True
+            break
         item["factsAttempts"] = attempts + 1
         try:
             m = metrics(r, get(FACTS % r["cik"]))
@@ -274,10 +298,24 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
             done[r["acc"]] = status
             history[r["t"]] = dict(day=day, acc=r["acc"])
         except Exception:
+            if get is read and sec.stopped():
+                item["factsAttempts"] = attempts
+                interrupted = True
+                break
             if item.get("explore"):
                 history[r["t"]] = dict(day=day, acc=r["acc"])
             done.pop(r["acc"], None)
             item.update(status="수집 실패", reason="다음 갱신 때 한 번 더 확인" if not attempts else "당일 재시도 실패")
+    if interrupted:
+        published = data["dailyReview"] = deepcopy(prior)
+        # Only a real attempt advances the retry budget. Never replace the queue's bySector
+        # references with unfinished results or treat a rollover as a completed day.
+        published.pop("pending", None)
+        if any(item.get("factsAttempts") or item.get("metrics") for item in state["results"]):
+            published["pending"] = dict(date=day, index=state["index"], sector=state["sector"],
+                                        results=state["results"], korea=korea, history=history)
+        published["paused"] = "SEC 재무 수집 중단 · 다음 갱신 때 계속"
+        return []
     state["remaining"] = sum(t in by_symbol and t not in history for t in sectors[state["index"]]["pool"])
     previous_day = state.setdefault("bySector", {}).get(state["sector"], {})
     state["bySector"][state["sector"]] = dict(previous_day if previous_day.get("date")==day else {}, date=day, results=state["results"])

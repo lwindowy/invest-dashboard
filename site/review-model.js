@@ -39,6 +39,15 @@ const ReviewModel = (() => {
   // sector's narrative, even if the same company occurred in both batches.
   function question(item, ref) {
     if (!ref) return {topic:'상세 심사 기록 미확인'};
+    const q=item.research?.question;
+    if (q && q.cik===item.cik && item.research.acc===item.acc && item.research.end===item.end &&
+        ref.row.ticker===item.ticker && ref.row.acc===item.acc &&
+        ['topic','title','idea','risk','next'].every(k=>typeof q[k]==='string' && q[k].trim())) {
+      return {...q,specific:true};
+    }
+    return industryQuestion(item,ref);
+  }
+  function industryQuestion(item,ref) {
     const {row,group={}}=ref, firm=group.firms?.find(f=>f.t===item.ticker);
     const c=row.comparison || {}, m=row.metrics || {}, s=row.scale || {};
     const chip=firm?.test?.includes('자체 칩 전환') && c.counter?.includes('자체 칩');
@@ -105,6 +114,6 @@ const ReviewModel = (() => {
     })) return [];
     return series;
   }
-  return {label,reference,filter,question,history};
+  return {label,reference,filter,question,industryQuestion,history};
 })();
 if (typeof module!=='undefined') module.exports=ReviewModel;

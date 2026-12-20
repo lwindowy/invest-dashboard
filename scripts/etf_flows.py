@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
 import requests
+import sec
 
 # A single registrant can have hundreds of series. Never select by CIK or filename alone.
 FUNDS = {
@@ -17,7 +18,6 @@ FUNDS = {
 }
 BASE = "https://www.sec.gov"
 ACCESSION = re.compile(r"\d{10}-\d{2}-\d{6}")
-HEADERS = {"User-Agent": "invest-dashboard/1.0 (https://github.com/lwindowy/invest-dashboard)"}
 
 
 def browse(series):
@@ -32,9 +32,7 @@ def archive(cik, acc):
 
 
 def request(url):
-    time.sleep(0.16)
-    result = requests.get(url, headers=HEADERS, timeout=5, allow_redirects=False)
-    result.raise_for_status()
+    result = sec.get(url, timeout=5)
     if result.status_code != 200:
         raise ValueError("예상하지 못한 SEC 응답")
     return result.content
@@ -134,12 +132,14 @@ def collect(ticker, old, today, get):
 def update(previous, today, warn, get=request):
     old = previous.get("etfFlows") or {}
     date = today.isoformat()
-    if old.get("attempted") == date:
+    if old.get("attempted") == date and not old.get("deferred"):
         return old
     last = {r["ticker"]: r for r in old.get("rows", []) if isinstance(r, dict) and "ticker" in r}
     result = {"attempted": date, "rows": []}
+    if get is request and sec.stopped():
+        result["deferred"] = True
     deadline = time.monotonic() + 15
-    stopped = False
+    stopped = bool(get is request and sec.stopped())
 
     def bounded(url):
         if time.monotonic() >= deadline:

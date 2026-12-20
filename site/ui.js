@@ -98,6 +98,7 @@ const DashboardUI = (() => {
     };
     const box=document.getElementById('page-actions');
     const focused=box.contains(document.activeElement), focusId=focused && document.activeElement.id;
+    document.querySelector('.page-heading .metric-jump')?.remove();
     set('page-title',title);
     set('page-meta',meta);
     set('page-actions',actions,true);

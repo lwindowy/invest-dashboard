@@ -5,6 +5,7 @@ import fundamentals
 import hashlib
 import json
 import re
+import sec
 import time
 import urllib.request
 from pathlib import Path
@@ -34,10 +35,13 @@ RULES = [
 
 
 def download(url):
-    time.sleep(.25)
-    req = urllib.request.Request(url, headers={"User-Agent": "personal-dashboard-bot/1.0"})
-    with urllib.request.urlopen(req, timeout=14) as res:
-        content = res.read(32_000_001)
+    if url.startswith(("https://data.sec.gov/", "https://www.sec.gov/")):
+        content = sec.get(url, timeout=14).content
+    else:
+        time.sleep(.25)
+        req = urllib.request.Request(url, headers={"User-Agent": "personal-dashboard-bot/1.0"})
+        with urllib.request.urlopen(req, timeout=14) as res:
+            content = res.read(32_000_001)
     if len(content)>32_000_000:
         raise ValueError("Size limit")
     return content
@@ -148,6 +152,8 @@ def enrich(data, universe, folder, model_factory=Search, get=download):
     for row in state["results"]:
         row["scale"]=fundamentals.scale(facts.get(row["acc"]))
     state["bySector"][state["sector"]]["results"]=state["results"]
+    if data.get("sourceHealth", {}).get("sec", {}).get("stopped"):
+        return  # The current financial summary above needs no additional SEC request.
     pending=[r for r in state["results"] if not r.get("annual") and r["acc"] in ciks]
     pending.sort(key=lambda r:r.get("attempts",0))
     pending=[r for r in pending if r.get("attempts",0)<2]
@@ -157,7 +163,7 @@ def enrich(data, universe, folder, model_factory=Search, get=download):
     model=model_factory(folder) if pending else None
     start=time.monotonic()
     for row in (pending+upgrade)[:5]:
-        if time.monotonic()-start>100:
+        if time.monotonic()-start>100 or (get is download and sec.stopped()):
             break
         if row.get("annual"):
             row["operationAttempts"]=row.get("operationAttempts",0)+1
@@ -188,6 +194,8 @@ def main():
     data=json.loads(path.read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as cache:
         enrich(data,json.loads((folder/"hidden.json").read_text(encoding="utf-8")),Path(cache))
+    if sec.stopped():
+        data.setdefault("sourceHealth",{}).setdefault("sec",{})["stopped"]=sec.stopped()
     staged=path.with_suffix(".tmp")
     staged.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":"),allow_nan=False),encoding="utf-8")
     staged.replace(path)

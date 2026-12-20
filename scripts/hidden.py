@@ -6,8 +6,11 @@ import datetime as dt
 import json
 import math
 import urllib.request
+from zoneinfo import ZoneInfo
 
-LIST = "https://www.sec.gov/files/company_tickers_exchange.json"
+import sec
+
+LIST = sec.EXCHANGE
 BASE = "https://data.sec.gov/api/xbrl/frames/us-gaap/{}/USD/CY{}.json"
 PREVIOUS = "https://lwindowy.github.io/invest-dashboard/data/hidden.json"
 SALES = ("RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues")
@@ -16,7 +19,6 @@ OP = "OperatingIncomeLoss"
 
 def read(url):
     if url.startswith(("https://www.sec.gov/", "https://data.sec.gov/")):
-        import sec
         return sec.get(url, timeout=10).json()
     req = urllib.request.Request(url, headers={"User-Agent": "personal-dashboard-bot/1.0"})
     with urllib.request.urlopen(req, timeout=10) as response:
@@ -45,10 +47,12 @@ def comparable(a, b, days):
                for k in ("start", "end"))
 
 
-def build(today, get=read):
+def build(today, get=read, directory=None):
     q = quarter(today)
     companies = {}
-    for cik, name, ticker, exchange in get(LIST)["data"]:
+    if directory is None:
+        directory = {"asof": str(today), "items": get(LIST)["data"]}
+    for cik, name, ticker, exchange in directory["items"]:
         if exchange in ("Nasdaq", "NYSE", "CBOE", "TXSE"):
             companies.setdefault(cik, (name, ticker, exchange))
     sales = [{i: frame(tag, q-i, get) for i in (0, 4, 1, 5)} for tag in SALES]
@@ -77,7 +81,8 @@ def build(today, get=read):
                          op=profit(op,a), old=profit(old,b), acc=a["accn"]))
     if not rows:
         raise ValueError("비교 가능한 기업 없음")
-    return dict(fetched=today.isoformat(), quarter=label(q), listed=len(companies), rows=rows)
+    return dict(fetched=today.isoformat(), quarter=label(q), listed=len(companies), rows=rows,
+                directory=directory)
 
 
 def industries(data, prev, warn):
@@ -88,7 +93,6 @@ def industries(data, prev, warn):
         return
     url = "https://www.sec.gov/files/dera/data/financial-statement-data-sets/" + q.lower() + ".zip"
     try:
-        import sec
         content = sec.get(url, timeout=30).content
         with zipfile.ZipFile(io.BytesIO(content)) as archive, archive.open("sub.txt") as stream:
             companies = {str(int(r["cik"])): r["sic"].zfill(4)
@@ -116,21 +120,63 @@ def correct_scope(data):
             r.update(prior=None, tag="partial")
 
 
-def update(folder, today, warn, reuse):
-    prev = None
-    if reuse:
+def previous(path, today, warn):
+    if path and path.is_file():
         try:
-            prev = read(PREVIOUS)
-        except Exception as exc:
-            warn("이전 숨은 기회 자료", exc)
+            return validate(json.loads(path.read_text(encoding="utf-8")), today)
+        except (OSError, TypeError, ValueError, KeyError) as exc:
+            warn("이전 숨은 기회 파일", type(exc).__name__)
+    try:
+        return validate(read(PREVIOUS), today)
+    except Exception as exc:
+        warn("이전 숨은 기회 자료", exc)
+    return None
+
+
+def validate(data, today):
+    if (not isinstance(data, dict) or not isinstance(data.get("rows"), list)
+            or not data["rows"] or dt.date.fromisoformat(data["fetched"]) > today
+            or not all(isinstance(r, dict) and type(r.get("cik")) is int
+                       and r.get("t") and r.get("acc") and r.get("end") for r in data["rows"])):
+        raise ValueError("SEC 비교 기업 자료 확인 필요")
+    return data
+
+
+def reusable_directory(prev, today):
+    # Exchange membership is a separate dated source, never inferred from last quarter's revenue subset.
+    directory = prev.get("directory") if prev else None
+    if not isinstance(directory, dict) or prev.get("quarter") != label(quarter(today)):
+        return None
+    try:
+        age = (today - dt.date.fromisoformat(directory["asof"])).days
+        items = directory["items"]
+        if (0 <= age < 7 and isinstance(items, list) and len(items) >= prev["listed"] > 0
+                and all(isinstance(r, list) and len(r) == 4 and type(r[0]) is int for r in items)):
+            return directory
+    except (TypeError, ValueError, KeyError):
+        pass
+    return None
+
+
+def update(folder, today, warn, reuse, previous_path=None):
+    prev = previous(previous_path, today, warn) if reuse else None
     data = prev
-    if not prev or prev.get("fetched") != today.isoformat() or not prev.get("rows", [{}])[0].get("tag"):
+    if (not prev or prev.get("fetched") != str(today) or prev.get("stale")
+            or prev.get("quarter") != label(quarter(today)) or not prev["rows"][0].get("tag")):
         try:
-            data = build(today)
+            current = build(today, directory=reusable_directory(prev, today))
+            if (prev and current["quarter"] == prev.get("quarter")
+                    and len(current["rows"]) < .8 * len(prev["rows"])):
+                raise ValueError("같은 분기 비교 기업이 20% 넘게 감소해 재확인 필요")
+            data = validate(current, today)
+            data["checkedAt"] = dt.datetime.now(ZoneInfo("Asia/Seoul")).isoformat(timespec="seconds")
         except Exception as exc:
             warn("숨은 기회 SEC", exc)
+            data = dict(prev, stale=True) if prev else None
     if data:
         correct_scope(data)
-        industries(data, prev, warn)
+        if not data.get("stale"):
+            industries(data, prev, warn)
         (folder / "hidden.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"),
                                                        allow_nan=False), encoding="utf-8")
+    return data or {}

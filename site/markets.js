@@ -36,7 +36,10 @@ const Markets = (() => {
     if (!list.length) return;
     const optionsHtml=list.map(({dataset:{indicator}},i)=>
       `<option value="${i}">${esc(series[indicator].name)}</option>`).join('');
-    DashboardUI.heading(tab.label,'지표 '+list.length+'개',
+    const meta=document.getElementById('page-meta');
+    meta.hidden=false;
+    meta.textContent='지표 '+list.length+'개';
+    meta.insertAdjacentHTML('afterend',
       `<label class="metric-jump">${DashboardUI.icon('list',17)}
         <select id="metric-select" aria-label="지표로 바로 이동"><option value="">지표 바로가기</option>${optionsHtml}</select></label>`);
     document.getElementById('metric-select').onchange=e=>{

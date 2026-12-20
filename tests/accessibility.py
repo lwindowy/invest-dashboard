@@ -51,6 +51,7 @@ def audit(snapshot, axe, ticker, theme):
         loc(".week-study summary").click()
         check("weekly study")
         loc(".week-study summary").click()
+    dialog("private weekly choices", "[data-study-open]")
     dialog("settings", "#btn-settings")
     dialog("sync", "#sync-summary")
     if loc("#btn-menu").is_visible():
@@ -58,9 +59,9 @@ def audit(snapshot, axe, ticker, theme):
         check("menu")
         page.keyboard.press("Escape")
     routes = [
-        ("home/market", "[data-help]"), ("macro", "[data-chart]"),
-        ("flows", "#view .card"), ("calendar", "[data-month]"),
-        ("screener", "[data-sp]"), ("opportunities", "#review-desk"),
+        ("market", "[data-help]"), ("market/macro", "[data-chart]"),
+        ("market/flows", "#view .card"), ("calendar", "[data-month]"),
+        ("opportunities/explore/screener", "[data-sp]"), ("opportunities/saved", "#saved-companies"), ("opportunities", "#review-desk"),
         ("opportunities/explore", "[data-scan-view=new]"),
         ("opportunities/explore/new", "[data-scan-save]"),
         ("opportunities/explore/hidden", "[data-discover-save]"),
@@ -84,17 +85,17 @@ def audit(snapshot, axe, ticker, theme):
                 check("watch metrics")
             loc("[data-act=edit]").click()
             check("edit stocks")
-        elif route == "macro":
+        elif route == "market/macro":
             dialog("help", "[data-help]")
             dialog("chart", "[data-chart]", "#chart-plot svg")
             for summary in loc(".expectations summary").all():
                 summary.click()
             check("rate details")
-        elif route == "flows":
+        elif route == "market/flows":
             for summary in loc(".series-notes summary").all():
                 summary.click()
             check("indicator notes")
-        elif route == "screener":
+        elif route == "opportunities/explore/screener":
             loc("#scr-advanced>summary").click()
             loc(".discover-help summary").click()
             loc("[data-sp='1']").click()
@@ -127,7 +128,23 @@ def audit(snapshot, axe, ticker, theme):
                 loc("[data-rd-ticker]").first.click()
                 loc("[data-rd=evidence]").wait_for()
                 check("company")
-                dialog("evidence", "[data-rd=evidence]", "#rd-body")
+                if loc("[data-study-edit]").count():
+                    dialog("study decision", "[data-study-edit]")
+                if loc(".od-receipt summary").count():
+                    loc(".od-receipt summary").click()
+                    check("original disclosure")
+                    loc(".od-receipt summary").click()
+                if loc(".od-industry-question").count():
+                    loc(".od-industry-question summary").click()
+                    check("related industry")
+                loc("[data-rd=evidence]").click()
+                loc("#rd-body").wait_for()
+                check("evidence", "dialog[open]")
+                for item in loc("#rd-body .rd-sample").all():
+                    item.locator(":scope > summary").first.click()
+                check("price comparisons", "dialog[open]")
+                page.keyboard.press("Escape")
+                loc("dialog[open]").wait_for(state="hidden")
                 if loc(".od-bar").count():
                     dialog("sales", ".od-bar")
         elif route == "opportunities/explore/old":
@@ -148,7 +165,7 @@ def audit(snapshot, axe, ticker, theme):
             for name in ("research", "business", "payoff", "hyp"):
                 dialog(name, f'[data-{name}="{ticker}"]')
 
-    snapshot.visit("industry", ".sm-map")
+    snapshot.visit("market/industry", ".sm-map")
     check("industry")
     for mode in ["light", "dark"]:
         style("theme", mode)

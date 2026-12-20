@@ -306,6 +306,8 @@ def statements(cik, since=None, splits=None):
     """한 회사의 연간·분기 재무 표. since(날짜)가 있으면 그 뒤에 끝난 기간만 남긴다.
     splits 는 주식 분할 목록 [(날짜, 비율)]이다. 옛 공시의 EPS·주식 수를 지금 주식 기준으로 맞추는 데 쓴다."""
     data = sec.get(FACTS.format(int(cik))).json()
+    if int(data.get("cik", cik)) != int(cik):
+        raise ValueError("재무 공시의 기업 번호 불일치")
     gaap = data.get("facts", {})
     rev_raw, currency = merged(gaap, FLOW["revenue"], True, False, None)
     if not rev_raw:
@@ -443,7 +445,7 @@ def prior_company(company, version):
     return result
 
 
-def build(config, prev, today, warn):
+def build(config, prev, today, warn, deferred=None):
     """하루 한 번 관심 종목(미국)의 장기 재무와 실적 보도자료를 모은다. prev 는 이전 결과(financials.json).
     같은 날 다시 돌면 이미 받은 종목은 그대로 두고, 새로 추가된 종목만 받는다."""
     prev = prev or {}
@@ -451,32 +453,41 @@ def build(config, prev, today, warn):
     entries = config["watchlist"].get("us", [])
     same_day = prev.get("fetched") == today.isoformat() and prev.get("v") == VERSION
     not_on_sec = set(prev.get("not_on_sec") or []) if same_day else set()
-    todo = [e for e in entries if not same_day or (e["ticker"] not in old and e["ticker"] not in not_on_sec)]
+    todo = [e for e in entries if not same_day or old.get(e["ticker"], {}).get("stale")
+            or (e["ticker"] not in old and e["ticker"] not in not_on_sec)]
     keep = {e["ticker"] for e in entries}
     companies = {t: c for t, c in old.items() if same_day and t in keep}   # 오늘 이미 받은 종목 (목록에서 뺀 종목은 버린다)
     result = {"v": VERSION, "fetched": today.isoformat() if same_day or todo else prev.get("fetched"), "source": "SEC EDGAR XBRL (companyfacts)",
               "labels": LABELS, "method": METHOD, "companies": companies, "not_on_sec": sorted(not_on_sec & keep)}
     if not todo:
         return result
-    try:
-        listing = sec.get(sec.TICKERS).json().values()
-        ciks = {row["ticker"]: row["cik_str"] for row in listing}
-    except Exception as exc:
-        warn("SEC 종목 목록 (재무)", exc)
+    issuers, complete = sec.watch_directory(keep, warn, "SEC 종목 목록 (재무)")
+    if issuers is None:
         if not same_day:
             result["fetched"] = prev.get("fetched")
             result["companies"] = {t: {**c, "stale": True} for t, c in old.items() if t in keep}
         return result
-    weekly = weekly_prices([e["ticker"] for e in todo if e["ticker"] in ciks])
+    ciks = {t: c[0] for t, c in issuers.items()}
+    weekly = weekly_prices([e["ticker"] for e in todo if e["ticker"] in ciks]) if not sec.stopped() else {}
     for entry in todo:
         t = entry["ticker"]
         if t not in ciks:
-            not_on_sec.add(t)
+            if complete:
+                companies.pop(t, None)
+                not_on_sec.add(t)
+            elif t in old:
+                companies[t] = {**old[t], "stale": True}
             continue
         cik = ciks[t]
+        companies.pop(t, None)
+        not_on_sec.discard(t)
         prior = old.get(t) or {}
         if str(prior.get("cik")) != str(cik) or prior.get("since") != entry.get("sec_since"):
             prior = {}
+        if sec.stopped():
+            if prior:
+                companies[t] = {**prior, "stale": True}
+            continue
         try:
             try:   # 주식 분할 이력 (Yahoo). 못 받으면 보정 없이 만들고 표시한다
                 sp = yf.Ticker(t).splits
@@ -499,14 +510,21 @@ def build(config, prev, today, warn):
             if prior:
                 companies[t] = {**prior, "stale": True}
             continue
-        try:
-            companies[t]["release"] = earnings_release(cik, prior.get("release"))
-        except Exception as exc:
-            print(f"[참고] 실적 보도자료 {t}: {exc}", file=sys.stderr)
-            companies[t]["release"] = prior.get("release")
+        companies[t]["release"] = prior.get("release")
+        if deferred is None:
+            update_release(t, companies[t])
+        else:
+            deferred.append(t)
     result["fetched"] = today.isoformat()
     result["not_on_sec"] = sorted(not_on_sec & keep)
     return result
+
+
+def update_release(ticker, company):
+    try:
+        company["release"] = earnings_release(company["cik"], company.get("release"))
+    except Exception as exc:
+        print(f"[참고] 실적 보도자료 {ticker}: {type(exc).__name__}", file=sys.stderr)
 
 
 def ltm_rows(quarterly, keep=16):
