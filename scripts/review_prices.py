@@ -30,10 +30,10 @@ def positive(value):
     return finite(value) and value > 0
 
 
-def issuers(universe, mapping, today):
+def issuers(universe, mapping, today, *, filing_days=7):
     """Use a recent, unambiguous ticker/CIK pair. Do not infer an issuer from an accession prefix."""
     known, filings, sp = defaultdict(set), defaultdict(list), {}
-    if recent(universe.get("fetched"), today):
+    if recent(universe.get("fetched"), today, filing_days):
         for row in universe.get("rows", []):
             known[row["t"]].add(row["cik"])
             filings[row["t"]].append(row)

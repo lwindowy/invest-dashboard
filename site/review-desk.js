@@ -167,6 +167,47 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
     const result=100*((1+growth/100)/(1+shares/100)-1);
     return Number.isFinite(result)?result:null;
   }
+  function disclosure(item,ref) {
+    const doc=ref?.row.annual, research=item.research, summary=research?.evidence;
+    if (!summary || research.cik!==item.cik || summary.cik!==item.cik || research.end!==item.end ||
+        research.acc!==item.acc || ref.row.ticker!==item.ticker || ref.row.acc!==item.acc ||
+        !doc || doc.url!==summary.url || doc.filed!==summary.filed || !summary.summary ||
+        Number(filingPattern.exec(doc.url)?.[1])!==item.cik || !(Date.parse(doc.filed)<=Date.parse(ref.date))) return null;
+    const text=summary.field==='business'?doc.evidence?.find(x=>x.kind===0)?.text:doc.checks?.[summary.field];
+    return text && text===summary.text?summary:null;
+  }
+  function amounts(item) {
+    const financial=item.research?.income, panel=item.research?.spending;
+    let html='';
+    if (positive(financial?.sales) && positive(financial.base)) {
+      const {sales,base,op,old}=financial;
+      let link='';
+      if (Number.isFinite(op) && Number.isFinite(old)) {
+        if (sales>base && op<old) link='매출이 늘었지만 영업이익은 감소했습니다. 원가와 판관비를 확인하세요.';
+        else if (op>0 && old<=0) link='영업이익이 흑자로 전환됐습니다. 일회성 비용 변화를 확인하세요.';
+        else if (op<=0 && old>0) link='영업이익이 사라졌습니다. 가격과 고정비를 확인하세요.';
+        else if (sales>base && op>old && op/sales<old/base) link='영업이익이 늘었지만 매출 대비 이익률은 낮아졌습니다.';
+        else if (sales>base && op>old && op/sales>old/base) link='매출과 영업이익률이 함께 올랐습니다. 가격·판매량·원가 중 무엇이 기여했는지 확인하세요.';
+        else if (sales<base && op>old) link='매출이 줄었는데도 영업이익은 늘었습니다. 비용 절감의 지속성을 확인하세요.';
+      }
+      html+=`<details class="rd-sample rd-income"><summary>분기 매출 ${usd(sales)} · 이익과 비교</summary>
+        <table><thead><tr><th>SEC</th><th>전년 동기</th><th>이번 분기</th></tr></thead>
+        <tbody><tr><th>매출</th><td>${usd(base)}</td><td>${usd(sales)}</td></tr>
+        <tr><th>영업이익</th><td>${usd(old)}</td><td>${usd(op)}</td></tr></tbody></table>
+        ${link?`<p>${link}</p>`:''}<small>${esc(item.end)} 종료 분기 · ${source(item)}</small></details>`;
+    }
+    if (panel?.rows?.length===5 && new Set(panel.rows.map(r=>r.ticker)).size===5 &&
+        panel.rows.every(r=>positive(r.before) && positive(r.now))) {
+      const total=k=>panel.rows.reduce((n,r)=>n+r[k],0);
+      const rows=[...panel.rows,{ticker:'합계',before:total('before'),now:total('now')}];
+      html+=`<details class="rd-sample rd-spending"><summary>클라우드 5사 설비투자 ${change(100*(total('now')/total('before')-1))} · ${esc(panel.period)} 전년 동기 대비</summary>
+        <p>장비 수요를 살펴보는 참고 자료입니다. 다섯 기업의 전체 투자액에서 ${esc(item.ticker)}에 지급한 금액은 확인되지 않습니다.</p>
+        <table><thead><tr><th>기업</th><th>전년 동기</th><th>이번 분기</th></tr></thead><tbody>
+        ${rows.map(r=>`<tr><th>${esc(r.ticker)}</th><td>${usd(r.before)}</td><td>${usd(r.now)}</td></tr>`).join('')}</tbody></table>
+        <small>${esc(panel.period)} 분기 · 회계 분기 말은 3월·6월·9월·12월로 묶습니다. Yahoo Finance · ${esc(panel.fetched)} 수집</small></details>`;
+    }
+    return html;
+  }
   function financials(item, row) {
     const m=row.metrics || {}, s=row.scale || {}, end=item.end || s.end;
     const extra=item.research?.capital || {};
@@ -180,10 +221,10 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
       `기본 주식 수가 ${number(m.dilution)} 늘어 매출 증가율 ${change(s.growth)}에 비해 주당 매출 증가율은 ${change(per)}로 낮습니다.`:
       m.dilution<0?`기본 주식 수가 ${number(-m.dilution)} 줄어 주당 매출은 전년 동기 대비 ${change(per)} 변했습니다.`:
       '기본 주식 수 변화가 없어 매출과 주당 매출의 증가율이 같습니다.';
-    const amounts=x=>`<div class="rd-numbers">${metric('영업현금흐름',usd(x.cash))}${metric('설비투자',usd(x.capex))}
+    const flows=x=>`<div class="rd-numbers">${metric('영업현금흐름',usd(x.cash))}${metric('설비투자',usd(x.capex))}
       ${metric('잉여현금흐름',usd(x.fcf))}${metric('현금 전환율',number(x.conversion))}${metric('매출 대비 투자',number(x.intensity))}
       ${Number.isFinite(x.sbc)?metric('주식 보상',usd(x.sbc)):''}${Number.isFinite(x.sbcPct)?metric('매출 대비 보상',number(x.sbcPct)):''}</div>`;
-    const period=(x,label)=>`<div class="rd-period"><small>${label} · ${esc(x.start?x.start+' ~ '+x.end:x.end+' 종료')}</small>${amounts(x)}</div>`;
+    const period=(x,label)=>`<div class="rd-period"><small>${label} · ${esc(x.start?x.start+' ~ '+x.end:x.end+' 종료')}</small>${flows(x)}</div>`;
     const prior=a?.prior;
     let cash='';
     if (Number.isFinite(a?.fcf) && Number.isFinite(prior?.fcf)) {
@@ -200,7 +241,7 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
       ${metric('매출총이익률 변화',change(m.margin,'%p'))}${metric('유동비율',number(m.liquidity,'배'))}
       ${metric('기본 주식 수 변화',change(m.dilution))}${metric('희석 주식 수 변화',change(dilution))}
       ${Number.isFinite(premium)?metric('기본 대비 희석 주식 수',change(premium)):''}</div>
-      ${bridge?`<p>${bridge}</p>`:''}${cashBlock}${t?period(t,'최근 4개 분기'):''}
+      ${amounts(item)}${bridge?`<p>${bridge}</p>`:''}${cashBlock}${t?period(t,'최근 4개 분기'):''}
       <details class="rd-sample"><summary>계산 기준과 한계</summary>
         <p>주식 수는 분기 가중평균입니다. 주당 매출 증가율은 매출 증가 배율을 기본 주식 수 증가 배율로 나눈 뒤 1을 뺀 추정치입니다.</p>
         <p>희석 주식 수는 희석 주당순이익에 쓰이는 수량입니다. 적자 등으로 계산에서 제외된 잠재 주식이 있을 수 있습니다.</p>
@@ -218,7 +259,7 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
     const constraint=a.constraints?.find(x=>x?.text && !x.relief);
     const relief=a.constraints?.find(x=>x?.text && x.relief);
     const seen=new Set();
-    const lines = [['출시·납품 등 실행',checks.execution],['경쟁·특허·고객 인증',checks.moat],
+    const lines = [['출시·납품 등 실행',checks.execution],['경쟁·고객 관련 표현',checks.moat],
       ['병목 관련 표현',constraint?.text],['병목 완화·부정 표현',relief?.text],
       ['반복 매출·취소 조건',checks.repeat],
       ['고객 집중',checks.customer],['사업 내용',a.evidence?.find(x=>x.kind===0)?.text],['위험 요인',a.evidence?.find(x=>x.kind===2)?.text]]
@@ -273,6 +314,6 @@ function createReviewDesk({esc, fmt, money, signed, peerPrice, impliedGrowth, ge
       '<section class="rd-evidence"><h4>공시에서 확인할 문장</h4>'+excerpts(item,ref)+'</section>'+discussion(row);
   }
 
-  return {entries,prices,priceState,card,priceCard,perShare};
+  return {entries,prices,priceState,card,priceCard,perShare,disclosure};
 }
 if (typeof module!=='undefined') module.exports = createReviewDesk;

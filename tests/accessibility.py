@@ -130,6 +130,10 @@ def audit(snapshot, axe, ticker, theme):
                 check("company")
                 if loc("[data-study-edit]").count():
                     dialog("study decision", "[data-study-edit]")
+                if loc(".od-receipt summary").count():
+                    loc(".od-receipt summary").click()
+                    check("original disclosure")
+                    loc(".od-receipt summary").click()
                 if loc(".od-industry-question").count():
                     loc(".od-industry-question summary").click()
                     check("related industry")

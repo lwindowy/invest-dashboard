@@ -111,3 +111,31 @@ test('basic shares bridge, diluted shares and prior cash flows remain separate',
     assert.notEqual(model.question(other,ref).title,'check');
   }
 });
+
+
+test('a translated excerpt stays tied to the selected filing and the day it was reviewed',()=>{
+  const desk=make([]);
+  const source={cik:1,url:'https://www.sec.gov/Archives/edgar/data/1/000000000126123456/test.htm',
+    filed:'2026-02-01',text:'Customer sales',summary:'검증한 공시',field:'customer'};
+  const annual={url:source.url,filed:source.filed,checks:{customer:source.text}};
+  const issuer={...item,research:{...item,evidence:source}};
+  const ref={date:'2026-12-19',row:{...row,annual}};
+  assert.equal(desk.disclosure(issuer,ref),source);
+  assert.equal(desk.disclosure(issuer,{...ref,date:'2025-12-19'}),null);
+  for (const patch of [{acc:'other'},{cik:2},{end:'2026-12-30'}])
+    assert.equal(desk.disclosure({...issuer,...patch},ref),null);
+  for (const patch of [{url:'javascript:example'},{filed:'2026-01-01'},{checks:{customer:'Changed'}}])
+    assert.equal(desk.disclosure(issuer,{...ref,row:{...row,annual:{...annual,...patch}}}),null);
+});
+
+test('quarterly amounts and the buyer panel distinguish recognized sales and industry spending',()=>{
+  const desk=make([]), ref={date:'2026-12-19',row};
+  const research={...item,income:{sales:20,base:15,op:2,old:4},
+    spending:{period:'2026-09',fetched:'2026-12-15',rows:[1,2,3,4,5].map(i=>({ticker:'X'+i,now:50,before:20}))}};
+  const html=()=>desk.card(data,{...item,research},ref);
+  assert.match(html(),/매출이 늘었지만 영업이익은 감소/);
+  assert.match(html(),/클라우드 5사 설비투자/);
+  assert.match(html(),/지급한 금액은 확인되지 않습니다/);
+  research.spending.rows.pop();
+  assert.doesNotMatch(html(),/클라우드 5사 설비투자/);
+});

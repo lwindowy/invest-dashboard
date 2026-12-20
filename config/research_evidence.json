@@ -1,0 +1,274 @@
+{
+  "NVDA": {
+    "cik": 1045810,
+    "url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm",
+    "filed": "2026-02-25",
+    "field": "repeat",
+    "text": "Because most of our sales are made on a purchase order basis, our customers can generally cancel, change, or delay product purchase commitments with little notice to us and without penalty.",
+    "summary": "대부분 발주서로 판매해 고객이 별도 위약금 없이 갑자기 주문을 취소·변경하거나 미룰 수 있습니다."
+  },
+  "AMD": {
+    "cik": 2488,
+    "url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000018/amd-20251227.htm",
+    "filed": "2026-02-04",
+    "field": "execution",
+    "text": "In 2025, we delivered strong annual revenue growth with net revenue increasing 34% to $34.6 billion, compared to $25.8 billion in 2024.",
+    "summary": "2025년 순매출은 346억 달러로 전년 258억 달러보다 34% 늘었습니다."
+  },
+  "PLTR": {
+    "cik": 1321655,
+    "url": "https://www.sec.gov/Archives/edgar/data/1321655/000132165526000011/pltr-20251231.htm",
+    "filed": "2026-02-17",
+    "field": "customer",
+    "text": "Our top three customers together accounted for 16% and 17% of our revenue for the years ended December 31, 2025 and 2024, respectively.",
+    "summary": "상위 세 고객의 매출 비중은 2024년 17%에서 2025년 16%로 바뀌었습니다."
+  },
+  "ANET": {
+    "cik": 1596532,
+    "url": "https://www.sec.gov/Archives/edgar/data/1596532/000159653226000013/anet-20251231.htm",
+    "filed": "2026-02-17",
+    "field": "customer",
+    "text": "Two of our customers accounted for more than 10% of our sales for the year ended December 31, 2025.",
+    "summary": "2025년 매출의 10%를 각각 넘긴 고객은 두 곳입니다."
+  },
+  "MRVL": {
+    "cik": 1835632,
+    "url": "https://www.sec.gov/Archives/edgar/data/1835632/000183563226000011/mrvl-20260131.htm",
+    "filed": "2026-03-11",
+    "field": "customer",
+    "text": "In addition, net revenue from our ten (10) largest customers, inclusive of our distributor and direct customers, represented 82% of our total net revenue for fiscal 2026.",
+    "summary": "2026회계연도에 유통사를 포함한 상위 10곳의 순매출 비중이 82%였습니다."
+  },
+  "DDOG": {
+    "cik": 1561550,
+    "url": "https://www.sec.gov/Archives/edgar/data/1561550/000162828026008819/ddog-20251231.htm",
+    "filed": "2026-02-18",
+    "field": "repeat",
+    "text": "As of December 31, 2025, our trailing 12-month dollar-based net retention rate was about 120%.",
+    "summary": "2025년 말 기준 기존 고객의 최근 12개월 달러 기준 순유지율은 약 120%였습니다."
+  },
+  "MPWR": {
+    "cik": 1280452,
+    "url": "https://www.sec.gov/Archives/edgar/data/1280452/000143774926006113/mpwr20251231_10k.htm",
+    "filed": "2026-02-27",
+    "field": "customer",
+    "text": "Specifically, our top three customers, all of which are distributors, accounted for an aggregate of 54%, 61% and 55% of our revenue in the years ended December 31, 2025, 2024 and 2023, respectively.",
+    "summary": "2025년 상위 고객 세 곳은 모두 유통사로, 매출의 54%를 차지했습니다."
+  },
+  "MCHP": {
+    "cik": 827054,
+    "url": "https://www.sec.gov/Archives/edgar/data/827054/000082705426000016/mchp-20260331.htm",
+    "filed": "2026-05-21",
+    "field": "customer",
+    "text": "With the exception of Arrow Electronics, our largest distributor, which made up 12% and 10% of our net sales, in fiscal 2026 and in fiscal 2025, respectively, no distributor or direct customer accounted for more than 10% of our net sales.",
+    "summary": "최대 유통사 애로 일렉트로닉스의 순매출 비중은 2025회계연도 10%에서 2026회계연도 12%로 늘었습니다."
+  },
+  "LSCC": {
+    "cik": 855658,
+    "url": "https://www.sec.gov/Archives/edgar/data/855658/000143774926004100/lscc20260103_10k.htm",
+    "filed": "2026-02-13",
+    "field": "customer",
+    "text": "In fiscal years 2025, 2024, and 2023, sales to distributors accounted for approximately 84%, 89%, and 87%, respectively, of our net revenue.",
+    "summary": "유통사를 통한 순매출 비중은 2024회계연도 약 89%에서 2025회계연도 약 84%로 낮아졌습니다."
+  },
+  "MDB": {
+    "cik": 1441816,
+    "url": "https://www.sec.gov/Archives/edgar/data/1441816/000162828026016799/mdb-20260131.htm",
+    "filed": "2026-03-11",
+    "field": "customer",
+    "text": "For the years ended January 31, 2026, 2025 and 2024, no customer represented 10% or more of revenue.",
+    "summary": "2026년 1월 종료 회계연도까지 3년간 매출의 10% 이상을 차지한 단일 고객은 없었습니다."
+  },
+  "AEIS": {
+    "cik": 927003,
+    "url": "https://www.sec.gov/Archives/edgar/data/927003/000110465926014731/aeis-20251231x10k.htm",
+    "filed": "2026-02-13",
+    "field": "customer",
+    "text": "During the year ended December 31, 2023, one customer accounted for 22% of our total revenue.",
+    "summary": "2023년 한 고객이 총매출의 22%를 차지했습니다. 이후 비중은 이 문장으로 알 수 없습니다."
+  },
+  "ONTO": {
+    "cik": 704532,
+    "url": "https://www.sec.gov/Archives/edgar/data/704532/000119312526066937/onto-20260103.htm",
+    "filed": "2026-02-24",
+    "field": "customer",
+    "text": "In fiscal 2025, revenue increased 2% compared to fiscal 2024, primarily due to higher sales to NAND and OSAT customers as well as revenue attributed to the acquired Semilab USA business, partially offset by lower sales to Foundry and DRAM customers.",
+    "summary": "2025회계연도 매출은 2% 늘었습니다. 낸드·후공정 고객 매출 증가와 인수 효과가 있었고, 파운드리·D램 고객 매출은 줄었습니다."
+  },
+  "MSFT": {
+    "cik": 789019,
+    "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
+    "filed": "2026-07-29",
+    "field": "customer",
+    "text": "No sales to an individual customer or country other than the United States accounted for more than 10% of revenue for fiscal years 2026, 2025, or 2024.",
+    "summary": "2024~2026회계연도에 단일 고객 매출 비중이 10%를 넘은 사례는 없었습니다."
+  },
+  "TSLA": {
+    "cik": 1318605,
+    "url": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm",
+    "filed": "2026-01-29",
+    "field": "customer",
+    "text": "Automotive sales revenue decreased $6.66 billion, or 9%, in the year ended December 31, 2025 as compared to the year ended December 31, 2024, due a decrease of approximately 8% in cash deliveries and a lower average selling price per unit driven by sales mix and higher customer incentives such as attractive financing options.",
+    "summary": "2025년 자동차 판매 매출은 9% 줄었습니다. 회사는 현금 판매 인도량 감소와 평균 판매가 하락을 이유로 들었습니다."
+  },
+  "CSCO": {
+    "cik": 858877,
+    "url": "https://www.sec.gov/Archives/edgar/data/858877/000085887726000132/csco-20260725.htm",
+    "filed": "2026-09-02",
+    "field": "customer",
+    "text": "We saw demand in fiscal 2026 for AI infrastructure from our hyperscaler customers, which represented approximately 6% of total revenue in fiscal 2026 compared with less than 2% in fiscal 2025.",
+    "summary": "대형 클라우드 고객의 AI 인프라 수요가 매출에서 차지한 비중은 2025회계연도 2% 미만에서 2026회계연도 약 6%로 늘었습니다."
+  },
+  "TXN": {
+    "cik": 97476,
+    "url": "https://www.sec.gov/Archives/edgar/data/97476/000009747626000059/txn-20251231.htm",
+    "filed": "2026-02-06",
+    "field": "customer",
+    "text": "One of our end customers accounted for 12% of revenue in both 2025 and 2024, recognized primarily in our Analog segment.",
+    "summary": "2024년과 2025년 모두 최종 고객 한 곳이 매출의 12%를 차지했고, 대부분 아날로그 부문에서 발생했습니다."
+  },
+  "LRCX": {
+    "cik": 707549,
+    "url": "https://www.sec.gov/Archives/edgar/data/707549/000070754926000037/lrcx-20260628.htm",
+    "filed": "2026-08-07",
+    "field": "customer",
+    "text": "In fiscal year 2025, two customer accounted for approximately 17% and 15% of total revenues.",
+    "summary": "2025회계연도에 두 고객이 총매출의 약 17%와 15%를 각각 차지했습니다."
+  },
+  "ISRG": {
+    "cik": 1035267,
+    "url": "https://www.sec.gov/Archives/edgar/data/1035267/000103526726000010/isrg-20251231.htm",
+    "filed": "2026-02-03",
+    "field": "customer",
+    "text": "Less than 10% of our revenue is conducted through distributors outside of the U.S.",
+    "summary": "미국 밖 유통사를 통한 매출은 전체의 10% 미만입니다. 미국 밖 전체 매출 비중과는 구분해야 합니다."
+  },
+  "NET": {
+    "cik": 1477333,
+    "url": "https://www.sec.gov/Archives/edgar/data/1477333/000147733326000016/cloud-20251231.htm",
+    "filed": "2026-02-26",
+    "field": "customer",
+    "text": "For the years ended December 31, 2025, 2024, and 2023, no customer accounted for more than 10% of the Company’s revenue.",
+    "summary": "2023~2025년 매출의 10%를 넘는 단일 고객은 없었습니다."
+  },
+  "SNOW": {
+    "cik": 1640147,
+    "url": "https://www.sec.gov/Archives/edgar/data/1640147/000164014726000008/snow-20260131.htm",
+    "filed": "2026-03-20",
+    "field": "customer",
+    "text": "Customer accounts outside the United States generated 25% of our revenue for the fiscal year ended January 31, 2026.",
+    "summary": "2026년 1월 종료 회계연도에 미국 밖 고객 계정의 매출 비중은 25%였습니다."
+  },
+  "GRMN": {
+    "cik": 1121788,
+    "url": "https://www.sec.gov/Archives/edgar/data/1121788/000119312526056028/grmn-20251227.htm",
+    "filed": "2026-02-18",
+    "field": "customer",
+    "text": "None of the Company’s customers individually accounted for 10% or more of consolidated net sales in the years ended December 27, 2025, December 28, 2024, and December 30, 2023.",
+    "summary": "2023~2025년 연결 순매출의 10% 이상을 차지한 단일 고객은 없었습니다."
+  },
+  "ZS": {
+    "cik": 1713683,
+    "url": "https://www.sec.gov/Archives/edgar/data/1713683/000171368326000157/zs-20260731.htm",
+    "filed": "2026-09-03",
+    "field": "customer",
+    "text": "No customer accounted for 10% or more of total revenue during the periods presented.",
+    "summary": "보고서에 제시된 기간에 총매출의 10% 이상을 차지한 고객은 없었습니다."
+  },
+  "OKTA": {
+    "cik": 1660134,
+    "url": "https://www.sec.gov/Archives/edgar/data/1660134/000166013426000020/okta-20260131.htm",
+    "filed": "2026-03-05",
+    "field": "repeat",
+    "text": "Our gross margin for subscription revenue improved from 79% to 80% during fiscal 2026.",
+    "summary": "2026회계연도 구독 매출의 매출총이익률은 79%에서 80%로 올랐습니다."
+  },
+  "ALAB": {
+    "cik": 1736297,
+    "url": "https://www.sec.gov/Archives/edgar/data/1736297/000173629726000010/alab-20251231.htm",
+    "filed": "2026-02-20",
+    "field": "customer",
+    "text": "2025, our top three end customers represented an aggregate of approximately 86% of our revenue.",
+    "summary": "2025년 상위 최종 고객 세 곳이 매출의 약 86%를 차지했습니다."
+  },
+  "IR": {
+    "cik": 1699150,
+    "url": "https://www.sec.gov/Archives/edgar/data/1699150/000162828026008617/iri-20251231.htm",
+    "filed": "2026-02-17",
+    "field": "customer",
+    "text": "For the year ended December 31, 2025, 58% of our revenues were from customers in countries outside of the United States.",
+    "summary": "2025년 매출의 58%가 미국 밖 고객에게서 나왔습니다."
+  },
+  "HUBB": {
+    "cik": 48898,
+    "url": "https://www.sec.gov/Archives/edgar/data/48898/000162828026007500/hubb-20251231.htm",
+    "filed": "2026-02-12",
+    "field": "business",
+    "text": "Products of the Electrical Solutions segment have applications in the light industrial, non-residential, wireless communications, transportation, data center, and heavy industrial markets.",
+    "summary": "전기 솔루션의 적용 시장에는 데이터센터 외에 비주거 건물과 운송·중공업도 포함됩니다."
+  },
+  "CRDO": {
+    "cik": 1807794,
+    "url": "https://www.sec.gov/Archives/edgar/data/1807794/000162828026043303/crdo-20260502.htm",
+    "filed": "2026-06-15",
+    "field": "customer",
+    "text": "In fiscal 2026, sales to our top 10 customers accounted for approximately 90% of our total revenue.",
+    "summary": "2026회계연도에 상위 고객 10곳이 총매출의 약 90%를 차지했습니다."
+  },
+  "SITM": {
+    "cik": 1451809,
+    "url": "https://www.sec.gov/Archives/edgar/data/1451809/000145180926000012/sitm-20251231.htm",
+    "filed": "2026-02-11",
+    "field": "customer",
+    "text": "Our top ten direct customers, including distributors, accounted for approximately 85%, 84% and 82% of net revenues in 2025, 2024, and 2023, respectively.",
+    "summary": "유통사를 포함한 상위 직접 고객 10곳의 순매출 비중은 2024년 약 84%, 2025년 약 85%였습니다."
+  },
+  "TRMB": {
+    "cik": 864749,
+    "url": "https://www.sec.gov/Archives/edgar/data/864749/000086474926000015/trmb-20260102.htm",
+    "filed": "2026-02-25",
+    "field": "repeat",
+    "text": "Our software, services, and recurring revenue represented 79% and 76% of total revenue for 2025 and 2024.",
+    "summary": "소프트웨어·서비스·반복 매출 비중은 2024년 76%에서 2025년 79%로 늘었습니다."
+  },
+  "CGNX": {
+    "cik": 851205,
+    "url": "https://www.sec.gov/Archives/edgar/data/851205/000085120526000012/cgnx-20251231.htm",
+    "filed": "2026-02-12",
+    "field": "customer",
+    "text": "Revenue from a single customer accounted for 15% and 10% of total revenue in 2025 and 2024, respectively.",
+    "summary": "단일 고객의 매출 비중은 2024년 10%에서 2025년 15%로 늘었습니다."
+  },
+  "FORM": {
+    "cik": 1039399,
+    "url": "https://www.sec.gov/Archives/edgar/data/1039399/000103939926000009/form-20251227.htm",
+    "filed": "2026-02-20",
+    "field": "customer",
+    "text": "The sale of our products as a percentage of our revenues to customers inside of China represented 7%, 14%, and 14% of total revenue for fiscal 2025, 2024 and 2023, respectively.",
+    "summary": "중국 내 고객의 제품 매출 비중은 2024회계연도 14%에서 2025회계연도 7%로 줄었습니다."
+  },
+  "DIOD": {
+    "cik": 29002,
+    "url": "https://www.sec.gov/Archives/edgar/data/29002/000119312526044918/diod-20251231.htm",
+    "filed": "2026-02-10",
+    "field": "customer",
+    "text": "For the twelve months ended December 31, 2025, 2024, and 2023, our direct sales and EMS customers together accounted for 35%, 37%, and 32%, respectively, of our net sales.",
+    "summary": "직접 판매와 전자제품 위탁생산 고객의 합산 순매출 비중은 2024년 37%, 2025년 35%였습니다."
+  },
+  "URGN": {
+    "cik": 1668243,
+    "url": "https://www.sec.gov/Archives/edgar/data/1668243/000143774926006234/urgn20251231_10k.htm",
+    "filed": "2026-03-02",
+    "field": "execution",
+    "text": "Our sales force has promoted Jelmyto since its launch in June 2020 and Zusduri since we began commercialization in June 2025.",
+    "summary": "회사는 Jelmyto를 2020년 6월, Zusduri를 2025년 6월부터 영업팀을 통해 홍보했습니다."
+  },
+  "AISP": {
+    "cik": 1842566,
+    "url": "https://www.sec.gov/Archives/edgar/data/1842566/000165495426001280/airsp_10k.htm",
+    "filed": "2026-02-17",
+    "field": "customer",
+    "text": "For the year ended December 31, 2025, we had revenue from ninety two customers and four customers represented 87% of total revenue.",
+    "summary": "2025년 매출이 발생한 고객 92곳 중 네 곳이 총매출의 87%를 차지했습니다."
+  }
+}

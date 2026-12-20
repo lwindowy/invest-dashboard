@@ -8,18 +8,82 @@ import hidden
 import review_prices
 import sec
 
-PROFILES = json.loads((Path(__file__).resolve().parents[1] / "config/research_profiles.json").read_text(encoding="utf-8"))
+CONFIG = Path(__file__).resolve().parents[1] / "config"
+PROFILES = json.loads((CONFIG / "research_profiles.json").read_text(encoding="utf-8"))
+EVIDENCE = json.loads((CONFIG / "research_evidence.json").read_text(encoding="utf-8"))
 BACKFILL_LIMIT = 4
+
+
+# Buyer-side context for accelerator, switch and interconnect questions. These are not confirmed contracts.
+INFRASTRUCTURE = {"NVDA", "AMD", "ANET", "MRVL", "CSCO", "CRDO", "ALAB"}
+BUYERS = ("MSFT", "GOOGL", "AMZN", "META", "ORCL")
+
+
+def spending(capex, today):
+    """Compare a fixed panel of buyers. Partial quarters could otherwise manufacture growth."""
+    if (not capex or capex.get("stale") or capex.get("source") != "Yahoo Finance"
+            or not review_prices.recent(capex.get("fetched"), today)):
+        return None
+    firms = {c["ticker"]: c["quarters"] for c in capex.get("companies", []) if c.get("ticker") in BUYERS}
+    if len(firms) != len(BUYERS) or len(capex["companies"]) != len(firms):
+        return None
+    # Same calendar-quarter buckets as the main capex chart (e.g. August is grouped with September).
+    for offset in range(3):
+        q = today.year * 4 + (today.month - 1) // 3 - offset
+        year, month = q // 4, (q % 4 + 1) * 3
+        key, old = (f"{y % 100:02}.{month:02}" for y in (year, year - 1))
+        if not all(review_prices.positive(c.get(k)) for c in firms.values() for k in (key, old)):
+            continue
+        rows = [dict(ticker=t, now=firms[t][key], before=firms[t][old]) for t in BUYERS]
+        return dict(period=f"{year}-{month:02}", fetched=capex["fetched"], rows=rows)
+
+
+def income(row, refs):
+    """Amounts from matched SEC frames. A later restatement must not change a recorded comparison."""
+    if (row.get("tag") not in hidden.SALES or not review_prices.positive(row.get("base"))
+            or not review_prices.positive(row.get("sales"))):
+        return None
+    growth = 100 * (row["sales"] / row["base"] - 1)
+    if any(review_prices.finite(s.get("growth")) and abs(s["growth"] - growth) > .01
+           for s in (r.get("scale") or {} for r in refs)):
+        return None
+    result = {k: row[k] for k in ("sales", "base")}
+    if all(review_prices.finite(row.get(k)) for k in ("op", "old")):
+        margin, prior = 100 * row["op"] / row["sales"], 100 * row["old"] / row["base"]
+        expected = dict(margin=margin, before=prior, change=margin-prior)
+        if all(not review_prices.finite(s.get(k)) or abs(s[k] - v) <= .051 for r in refs
+               for s in [r.get("scale") or {}] for k, v in expected.items()):
+            result.update(op=row["op"], old=row["old"])
+    return result
+
+
+def receipt(ticker, cik, refs):
+    """Require the same EDGAR document and verbatim excerpt as the reviewed Korean summary."""
+    source = EVIDENCE.get(ticker)
+    if not source or source["cik"] != cik:
+        return None
+    for row in refs:
+        doc = row.get("annual") or {}
+        if source["url"] != doc.get("url") or source["filed"] != doc.get("filed"):
+            continue
+        if source["field"] == "business":
+            text = next((x.get("text") for x in doc.get("evidence", []) if x.get("kind") == 0), None)
+        else:
+            text = (doc.get("checks") or {}).get(source["field"])
+        if text == source["text"]:
+            return source
 
 
 def apply(data, universe, today, previous=None, get=hidden.read):
     """Fill older queue rows gradually. Use the exact filing, never the most recent filing by ticker."""
     state = data.get("dailyReview", {})
     results = {}
+    context = spending(data.get("capex"), today)
     old = (previous or {}).get("issuerResearch", {})
     records = [r for b in state.get("bySector", {}).values() for r in b.get("results", [])]
     records.extend(state.get("notes", {}).values())
-    _, filings, _ = review_prices.issuers(universe, {}, today)
+    # Old filings can still document a historical review. They do not qualify for a fresh quote.
+    _, filings, _ = review_prices.issuers(universe, {}, today, filing_days=150)
     started, calls = time.monotonic(), 0
     for item in state.get("queue", []) + state.get("conditional", []):
         t = item["ticker"]
@@ -39,6 +103,12 @@ def apply(data, universe, today, previous=None, get=hidden.read):
         if not refs:
             continue
         results[t] = record
+        if source := receipt(t, cik, refs):
+            record["evidence"] = source
+        if matched and (amounts := income(current, refs)):
+            record["income"] = amounts
+        if context and "question" in record and t in INFRASTRUCTURE:
+            record["spending"] = context
         if any("dilutedChange" in r.get("metrics", {}) for r in refs):
             continue  # New-format reviews already contain the original filing data.
         saved = old.get(t, {})

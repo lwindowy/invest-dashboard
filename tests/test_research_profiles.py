@@ -99,3 +99,46 @@ class SupplementalResearch(unittest.TestCase):
         self.assertNotIn("capital", self.data["issuerResearch"]["AMD"])
         research_profiles.apply(self.data, self.universe, DAY, deepcopy(self.data), get)
         get.assert_called_once()
+
+
+    def test_evidence_requires_original_excerpt_document_and_company(self):
+        for symbol, src in research_profiles.EVIDENCE.items():
+            with self.subTest(symbol=symbol):
+                self.assertEqual(src["cik"], research_profiles.PROFILES[symbol]["cik"])
+                self.assertRegex(src["url"], rf"^https://www\.sec\.gov/Archives/edgar/data/{src['cik']}/\d{{18}}/[\w.-]+\.html?$")
+                self.assertTrue(src["summary"] and src["text"])
+                doc = dict(url=src["url"], filed=src["filed"], checks={src["field"]: src["text"]},
+                           evidence=[dict(kind=0, text=src["text"])])
+                match = research_profiles.receipt
+                self.assertEqual(match(symbol, src["cik"], [{"annual": doc}]), src)
+                self.assertIsNone(match(symbol, src["cik"] + 1, [{"annual": doc}]))
+                for edits in (dict(checks={}, evidence=[]), dict(filed="2020-01-01"), dict(url="other")):
+                    self.assertIsNone(match(symbol, src["cik"], [{"annual": dict(doc, **edits)}]))
+
+    def test_restatement_or_nonstandard_scope_cannot_replace_reviewed_income(self):
+        amounts = dict(COMPANY, op=60, old=20)
+        ref = dict(REPORT, scale=dict(growth=50, margin=20, before=10, change=10))
+        income = research_profiles.income
+        self.assertEqual(income(amounts, [ref]), dict(sales=300, base=200, op=60, old=20))
+        self.assertNotIn("op", income(dict(amounts, old=40), [ref]))
+        self.assertIsNone(income(dict(amounts, sales=350), [ref]))
+        self.assertIsNone(income(dict(amounts, tag="partial"), [ref]))
+
+    def test_historical_evidence_survives_a_prolonged_pause_without_qualifying_the_price(self):
+        self.review.update(queue=[{"ticker": "AMD", "acc": "example"}], paused="SEC 중단")
+        later = DAY + dt.timedelta(days=12)
+        research_profiles.apply(self.data, self.universe, later, get=self.fail)
+        self.assertIn("income", self.data["issuerResearch"]["AMD"])
+        self.assertNotIn("AMD", research_profiles.review_prices.samples(self.data, self.universe, {}, later)[1])
+
+    def test_spending_comparison_requires_same_five_buyers_and_periods(self):
+        capex = dict(fetched=str(DAY), source="Yahoo Finance",
+                     companies=[dict(ticker=t, quarters={"26.09": 4, "25.09": 3})
+                                for t in research_profiles.BUYERS])
+        spending = research_profiles.spending
+        self.assertEqual(spending(capex, DAY)["period"], "2026-09")
+        self.assertIsNone(spending(dict(capex, stale=True), DAY))
+        self.assertIsNone(spending(dict(capex, companies=capex["companies"][:-1]), DAY))
+        self.assertIsNone(spending(capex, DAY + dt.timedelta(days=8)))
+        capex["companies"][0]["quarters"].pop("25.09")
+        self.assertIsNone(spending(capex, DAY))

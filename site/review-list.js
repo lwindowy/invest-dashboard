@@ -137,10 +137,16 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,studyBoard,bo
     const q=model.question(active,ref);
     const line=(key,name,iconName,text)=>`<div class="od-thought od-${key}"><h4>${icon(iconName,17)}${name}</h4><p>${esc(text)}</p></div>`;
     const industry=q.specific?model.industryQuestion(active,ref):null;
+    const doc=desk.disclosure(active,ref);
+    const fact=doc?`<div class="od-thought od-receipt"><h4>${icon('list',17)}공시 근거</h4><div>
+      <p>${esc(doc.summary)}</p>
+      <details><summary>${ymd(doc.filed)} 제출 · 원문 확인</summary>
+        <blockquote lang="en">${esc(doc.text)}</blockquote>
+        <a href="${esc(doc.url)}" target="_blank" rel="noopener noreferrer">SEC 연차보고서 ↗</a></details></div></div>`:'';
     const related=industry?`<details class="od-industry-question"><summary>${esc(ref.name)} 관점도 보기</summary>
       <p><b>${esc(industry.title)}</b></p><p>${esc(industry.idea)}</p>
       <p>${esc(industry.risk)}</p><p>${esc(industry.next)}</p></details>`:'';
-    return `<section class="od-analysis"><h3>${esc(q.title)}</h3>
+    return `<section class="od-analysis"><h3>${esc(q.title)}</h3>${fact}
       ${line('case',q.specific?'기업 가설':'가설','chart',q.idea)}${line('risk',q.specific?'병목·반론':'반론','alert',q.risk)}${line('next','다음 확인','target',q.next)}
       ${related}
       ${active.key==='conditional'?'<p class="od-conditions">조건부 검토 · 변동 원인과 회복 근거를 추가로 확인하세요.</p>':''}</section>`;

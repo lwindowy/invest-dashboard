@@ -89,6 +89,9 @@ html:has(.ui-dialog[open]) { overflow:hidden; }
 .od-analysis h3 { font-weight:700; font-size:19.5px; letter-spacing:-.035em; line-height:1.46; margin-bottom:15px }
 .od-thought { display:grid; grid-template-columns:100px 1fr; gap:10px; align-items:start }
 .od-thought+.od-thought { margin-top:11px }
+.od-receipt details { margin-top:5px; font-size:13px; color:var(--sub); }
+.od-receipt summary { cursor:pointer; font-weight:570; }
+.od-receipt blockquote { margin:8px 0; border-left:2px solid var(--rule); padding-left:12px; line-height:1.55; overflow-wrap:anywhere; }
 .od-thought h4 { gap:8px; font-size:14px; line-height:1.75; color:var(--body); letter-spacing:-.015em; white-space:nowrap; font-weight:670 }
 .od-thought h4 .ui-icon { color:var(--sub) }
 .od-case h4 .ui-icon { color:var(--accent) }
