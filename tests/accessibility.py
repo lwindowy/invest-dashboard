@@ -66,7 +66,7 @@ def audit(snapshot, axe, ticker, theme):
         ("opportunities/explore/hidden", "[data-discover-save]"),
         ("opportunities/explore/old", "#opportunities"),
         ("opportunities/history", "#od-history"),
-        ("stocks", "[data-add]"), ("journal", "#journal-items"),
+        ("stocks", "#watch-add"), ("journal", "#journal-items"),
     ]
     kr = snapshot.data["watchlist"]["kr"]
     if kr:
@@ -75,7 +75,16 @@ def audit(snapshot, axe, ticker, theme):
     for route, ready in routes:
         snapshot.visit(route, ready)
         check(route)
-        if route == "macro":
+        if route == "stocks":
+            loc("#watch-add").click()
+            check("add stock")
+            loc("#watch-add").click()
+            if loc("#watch-metrics").is_visible():
+                loc("#watch-metrics").click()
+                check("watch metrics")
+            loc("[data-act=edit]").click()
+            check("edit stocks")
+        elif route == "macro":
             dialog("help", "[data-help]")
             dialog("chart", "[data-chart]", "#chart-plot svg")
         elif route == "calendar":

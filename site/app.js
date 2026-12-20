@@ -689,13 +689,11 @@
     return '<div class="links">' + L.map(function (l) { return '<a class="btn link" href="' + esc(l[1]) + '" target="_blank" rel="noopener">' + esc(l[0]) + '</a>'; }).join('') + '</div>';
   }
   function stockDetail(s) {
-    var f = s.fund || {}, cur = s.currency, fc = f.currency || cur, d = dir(s.change_pct), e = f.earnings || {}, tg = f.target || {}, sh = f.short || {};
+    var f = s.fund || {}, cur = s.currency, fc = f.currency || cur, e = f.earnings || {}, tg = f.target || {}, sh = f.short || {};
     var none = '<p class="empty">재무 데이터를 받지 못했습니다.</p>';
     var fsrc = s.fund ? esc(f.source) + ' · ' + md(f.fetched) + ' 수집' + (f.stale ? ' · 수집 실패로 이전 값' : '') : '';
-    var head = '<section class="card stock-head"><a class="back" href="#stocks">← 종목 목록</a>' +
-      '<div class="card-head"><div><h2 class="big">' + esc(s.name) + '</h2><p class="sub">' + esc(s.ticker.replace(/\.K[SQ]$/, '')) + (f.long_name ? ' · ' + esc(f.long_name) : '') + (f.industry ? ' · ' + esc(f.industry) : '') + '</p></div>' +
-      '<div class="quote"><b>' + price(s.price, cur) + '</b><span class="' + d + '">' + signed(s.change_pct, 2, '%') + '</span></div></div>' +
-      stockLinks(s) + '<p class="src">' + stamp(s) + ' · 주가는 15분가량 지연됩니다.</p></section>';
+    const tools=hypothesisButton(s.ticker)+payoffButton(s.ticker)+businessButton(s.ticker)+researchButton(s.ticker);
+    const head=stockView.company(DATA,s,tools,stockLinks(s));
 
     var ret = '<div class="ctable wide"><div class="ctr c3 th"><span>기간</span><span>' + (cur === 'KRW' ? '수익률' : '달러 기준') + '</span><span>' + (cur === 'KRW' ? '' : '원화 환산') + '</span></div>' +
       s.returns.map(function (r) {
@@ -810,13 +808,27 @@
     var calcBox = box('가치 계산기 · DCF · 역DCF · IRR', '<div id="calc"><p class="empty">불러오는 중입니다…</p></div>');
     var qualityBox = box('퀄리티 점수', '<div id="quality"><p class="empty">불러오는 중입니다…</p></div>');
     var finBox = box('장기 재무', '<div id="fin" data-t="' + esc(s.ticker) + '"><p class="empty">불러오는 중입니다…</p></div>');
-    var nw = s.news, newsBox = '';
-    if (nw) {
-      newsBox = box('최근 뉴스', newsFilters() + (nw.items.length ? newsRows(nw.items, false) : '<p class="empty">최근 뉴스가 없습니다.</p>'),
-        '제목을 누르면 원문이 열립니다. 기사는 영어이고, 시간은 한국 시간입니다. 출처: ' + esc(nw.source) + ' · ' + md(nw.fetched) + ' ' + esc((nw.fetched || '').slice(11, 16)) + ' 수집' + (nw.stale ? ' (이전 값)' : '') + '. ' + aiStamp());
-    }
-    return head + '<div class="hyp-stock">'+hypothesisButton(s.ticker)+payoffButton(s.ticker)+businessButton(s.ticker)+researchButton(s.ticker)+'</div>' + profileBox(s) + thesisBox(s) + monthBox(s) + '<div id="qwarn"></div><div class="grid2">' + priceBox + tech + '</div>' + check + charts + multiBox +
-      '<div class="grid2">' + base + val + '</div>' + dartPanel(DATA, s.ticker, {box,esc,fmt,csvBtn}) + valHistBox + calcBox + qualityBox + finBox + debtBox + trend + earn + analyst + shortBox + newsBox + (sc ? '<div class="grid2">' + filingsBox + insiderBox + '</div>' : '');
+    const pair=(left,right)=>'<div class="grid2">'+left+right+'</div>';
+    const news=s.news?'<div id="stock-news">'+stockNews(s.news)+'</div>':'';
+    return stockView.panels([
+      ['기업 개요',head+'<div id="qwarn"></div>'+profileBox(s)+thesisBox(s)+monthBox(s)],
+      ['주가·기술',pair(priceBox,tech)+check],
+      ['비교 차트',charts+multiBox],
+      ['기업 가치',pair(base,val)+valHistBox+calcBox+qualityBox],
+      ['장기 재무',dartPanel(DATA, s.ticker, {box,esc,fmt,csvBtn})+finBox+debtBox],
+      ['실적·전망',trend+earn+analyst+shortBox],
+      ['뉴스·공시',news+(sc?pair(filingsBox,insiderBox):'')]
+    ]);
+  }
+  function stockNews(nw) {
+    return box('최근 뉴스', newsFilters() + (nw.items.length ? newsRows(nw.items, false) : '<p class="empty">최근 뉴스가 없습니다.</p>'),
+      '제목을 누르면 원문이 열립니다. 기사는 영어이고, 시간은 한국 시간입니다. 출처: ' + esc(nw.source) + ' · ' + md(nw.fetched) + ' ' + esc((nw.fetched || '').slice(11, 16)) + ' 수집' + (nw.stale ? ' (이전 값)' : '') + '. ' + aiStamp());
+  }
+  function filterNews(focus) {
+    // Preserve a stock's calculation inputs, financial chart and widget on a news filter change.
+    if ($('stock-news')) $('stock-news').innerHTML=stockNews(DATA.stocks[state.stock].news);
+    else renderView();
+    $('view').querySelector(focus)?.focus({preventScroll:true});
   }
   // ───────── 장기 재무 (SEC) — 종목별 AI용 파일(data/ai/티커.json)을 읽어 그린다 ─────────
   var AIF = {};
@@ -1236,7 +1248,7 @@
     var q = j.quality;
     if (!q || !q.warnings.length) return '';
     return '<section class="card qwarn" aria-label="경고 신호"><h2>' + pill('경고', 'bad') + ' 재무 경고 신호 ' + q.warnings.length + '개</h2><ul>' +
-      q.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul><p class="src">재무제표로 계산한 신호이며 증거가 아닙니다. 아래 "퀄리티 점수"에서 입력값과 계산식을 확인하세요.</p></section>';
+      q.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul><p class="src">재무제표에서 발견된 신호입니다. 이 수치만으로 문제를 단정할 수 없습니다. <button class="ui-link" type="button" data-quality-jump>퀄리티 점수와 계산식 보기 '+icon('right',14)+'</button></p></section>';
   }
   function qualityBody(j) {
     var q = j.quality;
@@ -1591,52 +1603,13 @@
     return 'https://github.com/' + DATA.site.repo + '/issues/new?title=' + encodeURIComponent('종목 ' + action + ': ' + ticker) +
       '&body=' + encodeURIComponent((name ? '이름: ' + name + '\n\n' : '') + '공개 요청입니다. 저장소 소유자가 제출하고 데이터 갱신과 배포가 성공하면 반영됩니다.');
   }
-  function stockList() {
-    var html = '<section class="card" aria-label="종목 추가"><h2>종목 추가</h2>' +
-      '<form class="add" data-add><label>티커<input name="ticker" required maxlength="12" pattern="[A-Za-z0-9.\\-]+" placeholder="TSLA 또는 005930" autocomplete="off" autocapitalize="characters"></label>' +
-      '<label>화면에 보일 이름 (선택)<input name="name" maxlength="30" placeholder="테슬라" autocomplete="off"></label>' +
-      '<button type="submit" class="btn" aria-pressed="true">추가 요청 열기</button></form>' +
-      '<p class="src">GitHub의 공개 요청 화면이 열립니다. 이름에도 개인 정보는 쓰지 마세요. 저장소 소유자가 제출하면 갱신과 배포를 거쳐 반영됩니다. ' +
-      '미국 종목은 티커, 한국 종목은 숫자 6자리를 적습니다. 삭제는 아래 목록 편집에서 합니다. GitHub에 로그인돼 있어야 합니다.</p></section>';
-    [['us', '미국'], ['kr', '한국']].forEach(function (m) {
-      var list = ordered(m[0], state.edit);
-      var rows = list.map(function (s, i) {
-        var hid = has(prefs.hidden, s.ticker), fav = has(prefs.fav, s.ticker), t = esc(s.ticker);
-        var name = '<div class="stock-name"><a href="#stocks/' + encodeURIComponent(s.ticker) + '"><b>' + (fav ? '★ ' : '') + esc(s.name) + '</b></a><span>' + esc(s.ticker.replace(/\.K[SQ]$/, '')) + (hid ? ' · 숨김' : '') + '</span></div>';
-        if (state.edit) {
-          return '<div class="tr edit' + (hid ? ' dim' : '') + '">' + name + '<div class="tools">' +
-            '<button type="button" class="btn" data-act="fav" data-t="' + t + '" aria-pressed="' + fav + '">★ 즐겨찾기</button>' +
-            '<button type="button" class="btn" data-act="up" data-m="' + m[0] + '" data-t="' + t + '" aria-label="' + esc(s.name) + ' 위로"' + (i === 0 || has(prefs.fav,list[i-1].ticker)!==fav ? ' disabled' : '') + '>↑</button>' +
-            '<button type="button" class="btn" data-act="down" data-m="' + m[0] + '" data-t="' + t + '" aria-label="' + esc(s.name) + ' 아래로"' + (i === list.length - 1 || has(prefs.fav,list[i+1].ticker)!==fav ? ' disabled' : '') + '>↓</button>' +
-            '<button type="button" class="btn" data-act="hide" data-t="' + t + '" aria-pressed="' + hid + '">' + (hid ? '다시 보이기' : '숨기기') + '</button>' +
-            '<a class="btn link del" href="' + esc(issueUrl('삭제', s.ticker)) + '" target="_blank" rel="noopener">삭제 요청</a></div></div>';
-        }
-        if (s.error || s.price == null) return '<div class="tr">' + name + '<span class="flat">–</span><span></span><span></span><span></span><span class="src">수집 실패</span></div>';
-        var d = dir(s.change_pct), det = DATA.stocks[s.ticker] || {}, f = det.fund || {};
-        return '<div class="tr">' + name + '<span class="price">' + price(s.price, s.currency) + '</span>' +
-          '<span class="chg-cell ' + d + '">' + signed(s.change_pct, 2, '%') + '</span>' +
-          '<span>' + (s.rsi == null ? '–' : fmt(s.rsi, 0)) + '</span><span class="flat">' + signed(s.from_high_pct, 1, '%') + '</span>' +
-          '<span>' + money(f.market_cap, s.currency) + '</span></div>';
-      }).join('');
-      html += '<section class="card" aria-label="' + m[1] + ' 종목"><div class="card-head"><h2>' + m[1] + '</h2>' +
-        (m[0] === (DATA.watchlist.us.length ? 'us' : 'kr') && DATA.watchlist[m[0]].length ? '<button type="button" class="btn" data-act="edit" aria-pressed="' + state.edit + '">' + (state.edit ? '편집 끝내기' : '목록 편집') + '</button>' : '') + '</div>';
-      if (!rows) {
-        var hint = DATA.watchlist[m[0]].length ? '목록 편집에서 숨긴 종목을 다시 보이게 할 수 있습니다.' :
-          '등록한 종목이 없습니다. 위에서 ' + (m[0] === 'us' ? '미국 티커' : '한국 종목코드 6자리') + '를 입력하세요.';
-        html += '<p class="empty">' + hint + '</p></section>';
-        return;
-      }
-      html += '<div class="scroll-x"><div class="table">' + (state.edit ? '' : '<div class="tr th"><span>종목</span><span>현재가</span><span>등락률</span><span>RSI(14)' + q('rsi') + '</span><span>52주 고점 대비' + q('from_high') + '</span><span>시가총액</span></div>') +
-        rows + '</div></div></section>';
-    });
-    return html + '<p class="src">종목 이름을 누르면 종목 한 장 요약이 열립니다. 숨기기·순서·즐겨찾기는 이 브라우저에만 저장됩니다. 숨기기는 화면에서만 가리고, 삭제 요청은 수집 대상에서 완전히 뺍니다.</p>';
-  }
+  const stockView=createStockView({$,esc,fmt,price,money,signed,dir,sparkline,md,stamp,q,issueUrl,ordered,prefs,state});
   SECTIONS.stocks = function () {
     if (state.stock) {
       var s = Object.hasOwn(DATA.stocks, state.stock) && DATA.stocks[state.stock];
       return s ? stockDetail(s) : '<section class="card"><a class="back" href="#stocks">← 종목 목록</a><h2>' + esc(state.stock) + ' 데이터가 없습니다</h2><p class="empty">관심 종목에 없거나 수집에 실패했습니다.</p></section>';
     }
-    return stockList();
+    return stockView.list();
   };
   function loadTradingView(holder) {
     StockCharts.show(holder,DATA.stocks[state.stock],root.dataset.theme==='dark',{esc,price,signed,fmt});
@@ -4701,6 +4674,7 @@
     root.dataset.section = tab.id;
     $('page-top').hidden=tab.id==='opportunities';
     if (tab.id==='home') Overview.header(state.stock==='market',weekRange());
+    else if (tab.id==='stocks') stockView.heading(state.stock && Object.hasOwn(DATA.stocks,state.stock) && DATA.stocks[state.stock]);
     else DashboardUI.heading(tab.id==='opportunities'?'':tab.label);
     const path=[state.tab,state.stock,state.detail].join('/');
     if (renderView.last !== path) { renderView.last=path; window.scrollTo(0,0); }
@@ -4751,6 +4725,10 @@
       discoveryUI.mount();
       reviewList.mount(DATA,state.detail);
       if (nav) document.querySelector(nav.matches('.od-scope')?'.od-scope [aria-current]':'.od-views [aria-current]')?.focus({preventScroll:true});
+    }
+    if (tab.id==='stocks') {
+      if (state.stock) stockView.navigate();
+      else stockView.mount(DATA);
     }
     InvestorFlows.mount(kstToday,{fmt,signed,dir});
     if ($('tv')) loadTradingView($('tv'));   // 종목 요약을 열면 차트를 바로 불러온다
@@ -4863,11 +4841,14 @@
       else window.prompt('주소를 복사하세요', cp.dataset.copy);
       return;
     }
+    if (e.target.closest('[data-quality-jump]')) {
+      DashboardUI.jump($('quality').closest('.card'));
+      return;
+    }
     var ni = e.target.closest('[data-nimp]');
     if (ni) {
       state.newsImp = ni.dataset.nimp;
-      renderView();
-      $('view').querySelector('[data-nimp][aria-pressed=true]')?.focus({preventScroll:true});
+      filterNews('[data-nimp][aria-pressed=true]');
       return;
     }
     if (e.target.closest('[data-feedall]')) { state.feedAll = true; renderView(); return; }
@@ -4898,7 +4879,8 @@
     else if (act === 'fav') { toggle(prefs.fav, t); savePrefs(); }
     else if (act === 'hide') { toggle(prefs.hidden, t); savePrefs(); }
     else if (act === 'up' || act === 'down') move(a.dataset.m, t, act === 'up' ? -1 : 1);
-    renderView();
+    stockView.update(DATA,act,t);
+    $('page-meta').textContent=ordered('us').length+ordered('kr').length+'개';
   });
   $('view').addEventListener('submit', function (e) {
     var form = e.target.closest('[data-add]');
@@ -4909,17 +4891,17 @@
   });
   $('view').addEventListener('change', function (e) {
     if (e.target.id === 'map-symbol') { state.mapSymbol = e.target.value; return; }
-    if (e.target.matches('[data-ntype]')) { state.newsType = e.target.value; renderView(); return; }
+    if (e.target.matches('[data-ntype]')) { state.newsType = e.target.value; filterNews('[data-ntype]'); return; }
     if (!e.target.matches('[data-compare]') || !DATA) return;
     state.compare = e.target.value;
     $('strength').innerHTML = strengthChart(DATA.stocks[state.stock]);   // 이 묶음만 다시 그린다
   });
 
   function viewingDetails() {
-    return state.edit || !!document.querySelector('.tv-on, dialog[open], .week-grid details[open], #review-desk[data-reading], #od-root details[open], .od-stock-link[aria-expanded=true]') ||
+    return state.edit || !!document.querySelector('#watch-form:not([hidden]), #journal details[open], .tv-on, dialog[open], .week-grid details[open], #review-desk[data-reading], #od-root details[open], .od-stock-link[aria-expanded=true]') ||
       document.activeElement?.matches('input, textarea, select') ||
       [...document.querySelectorAll('input[type="file"]')].some(input => input.files?.length) ||
-      [...document.querySelectorAll('[data-add] input, #kr-date, #journal-query, #od-root input[type=search]')].some(input => input.value);
+      [...document.querySelectorAll('[data-add] input, #watch-query, #kr-date, #journal-query, #od-root input[type=search]')].some(input => input.value);
   }
   function applyDashboard(data) {
     const previous = DATA;

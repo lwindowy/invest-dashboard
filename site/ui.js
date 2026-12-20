@@ -2,6 +2,8 @@
 'use strict';
 const DashboardUI = (() => {
   const paths = {
+    plus:'M12 4v16M4 12h16', check:'M4 12l5 5L20 6', external:'M13 4h7v7m0-7L9 15M9 5H5q-1 0-1 1v13q0 1 1 1h13q1 0 1-1v-4',
+    star:'m12 2.5 3 6 6.5 1-4.75 4.72L18 21l-6-3.2L6 21l1.25-6.78L2.5 9.5l6.5-1Z',
     menu:'M3 6h18M3 12h18M3 18h18',
     moon:'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',
     sun:'M12 1.5v3m0 15v3M1.5 12h3m15 0h3M4.6 4.6l2 2m10.8 10.8 2 2M4.6 19.4l2-2M17.4 6.6l2-2M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
@@ -103,9 +105,15 @@ const DashboardUI = (() => {
   }
 
   // In-page links must not change the hash route or re-create forms and charts.
+  function jump(section) {
+    const focus=section.querySelector('h2,h3') || section;
+    if (!focus.hasAttribute('tabindex')) focus.tabIndex=-1;
+    focus.focus({preventScroll:true});
+    section.scrollIntoView({block:'start'});
+  }
   function outline(label, options) {
     const view=document.getElementById('view');
-    const entries=options.map(([name,selector])=>[name,view.querySelector(selector)]).filter(([,el])=>el);
+    const entries=options.map(([name,target])=>[name,typeof target==='string'?view.querySelector(target):target]).filter(([,el])=>el);
     if (entries.length<2) return;
     const menu=document.createElement('nav');
     menu.className='page-outline';
@@ -115,12 +123,7 @@ const DashboardUI = (() => {
       const button=document.createElement('button');
       button.type='button';
       button.textContent=name;
-      button.onclick=()=>{
-        const focus=section.querySelector('h2,h3') || section;
-        if (!focus.hasAttribute('tabindex')) focus.tabIndex=-1;
-        focus.focus({preventScroll:true});
-        section.scrollIntoView({block:'start'});
-      };
+      button.onclick=()=>jump(section);
       menu.appendChild(button);
       return {button,section};
     });
@@ -161,5 +164,5 @@ const DashboardUI = (() => {
   }
   window.addEventListener('scroll',syncOutline,{passive:true});
   if (typeof ResizeObserver!=='undefined') new ResizeObserver(syncOutline).observe(document.getElementById('view'));
-  return {icon, init, dialog, heading, outline};
+  return {icon, init, dialog, heading, jump, outline};
 })();

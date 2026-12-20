@@ -73,9 +73,36 @@ class Snapshot:
 
     def stocks(self):
         p, loc = self.page, self.page.locator
-        self.visit("stocks/%", "[data-add]")
+        self.visit("stocks/%", "#watch-add")
+        assert loc("[data-add]").is_hidden()
+        watch = self.data["watchlist"]
+        items = watch["us"] + watch["kr"]
+        assert loc(".watch-row").count() == len(items)
+        loc("[data-watch-scope=kr]").click()
+        assert loc(".watch-row").count() == len(watch["kr"])
+        loc("[data-watch-scope=all]").click()
+        loc("#watch-sort").select_option("change_pct")
+        names = loc(".watch-row .stock-name a")
+        normal = [s for s in watch["us"] if s.get("change_pct") is not None and not s.get("error")]
+        if normal:
+            for select in (max, min):
+                top = select(normal, key=lambda s:s["change_pct"])
+                assert names.first.get_attribute("href") == "#stocks/" + top["ticker"]
+                loc("#watch-order").click()
+        loc("#watch-sort").select_option("market_cap")
+        assert loc(".watch-row").first.locator("[role=cell]").last.is_visible()
+        loc("#watch-sort").select_option("")
+        assert names.first.get_attribute("href") == "#stocks/" + items[0]["ticker"]
+        loc("#watch-add").click()
         loc("[name=ticker]").fill("brk-b")
         loc("[name=name]").fill("예시 & A")
+        loc("#watch-query").fill(items[0]["ticker"].lower())
+        assert names.first.get_attribute("href") == "#stocks/" + items[0]["ticker"]
+        loc("#watch-query").fill("no-matching-watchlist-query")
+        loc("[data-watch-reset]").click()
+        loc("[data-act=edit]").click()
+        loc("[data-act=edit]").click()
+        assert loc("[name=ticker]").input_value() == "brk-b"
         loc("[data-add] button").click()
         url = urlsplit(p.evaluate("window.issue"))
         assert url.hostname == "github.com" and url.path == "/" + self.data["site"]["repo"] + "/issues/new"
@@ -98,8 +125,11 @@ class Snapshot:
         loc(f'[data-act=hide][data-t="{second}"]').click()
         loc("[data-act=edit]").click()
         p.reload()
-        loc("[data-add]").wait_for()
+        loc("#watch-add").wait_for()
         assert not loc(f'.stock-name a[href="#stocks/{second}"]').count()
+        loc("[data-watch-scope=fav]").click()
+        assert names.count() == 1 and names.first.get_attribute("href") == "#stocks/" + first
+        loc("[data-watch-scope=all]").click()
         self.check()
         for ticker in self.data["stocks"]:
             self.visit("stocks/" + ticker, f'#fin[data-t="{ticker}"]')
@@ -111,6 +141,21 @@ class Snapshot:
         p, loc = self.page, self.page.locator
         self.visit("stocks/" + ticker, f'#fin[data-t="{ticker}"]')
         loc("#calcout").wait_for()
+        self.outline("종목 분석 항목")
+        assert loc("#stock-change").input_value() == ticker
+        loc(".stock-sources summary").click()
+        assert loc(".stock-sources a").count() >= 4
+        if loc("[data-quality-jump]").count():
+            loc("[data-quality-jump]").click()
+            assert p.evaluate("document.activeElement.closest('.card').contains(document.getElementById('quality'))")
+        if loc("#stock-news").count():
+            loc("[data-calc=years]").fill("7")
+            p.evaluate("window.activeChart = document.querySelector('#tv')")
+            loc("[data-nimp='12']").click()
+            loc("[data-ntype]").select_option("실적")
+            assert loc("[data-calc=years]").input_value() == "7"
+            assert p.evaluate("window.activeChart === document.querySelector('#tv')")
+            assert loc(".stock-sources[open]").count()
         loc("[data-calc=years]").fill("0")
         assert "년 뒤 예상 주가" not in loc("#calcout").inner_text()
         loc("[data-calc-reset]").click()
@@ -135,6 +180,25 @@ class Snapshot:
             modal.wait_for(state="hidden")
         self.visit("journal", "#journal-items")
         assert "로컬 검증용 가설" in loc("#journal-items").inner_text()
+        loc("#journal-query").fill("로컬 검증용 가설")
+        assert loc(".journal-entry").count() == 1
+        loc("#journal-query").fill("non-matching-query")
+        assert not loc(".journal-entry").count()
+        loc("#journal-reset").click()
+        assert loc(".journal-entry").count() == 1
+        loc("#journal-filter").select_option("archive")
+        assert not loc(".journal-entry").count()
+        loc("#journal-reset").click()
+        loc("#journal-backup summary").click()
+        with p.expect_download() as download:
+            loc("#journal-export").click()
+        payload = download.value.path().read_bytes()
+        before = p.evaluate("t => localStorage.getItem('hypothesis.v1.'+t)", ticker)
+        loc("#journal-file").set_input_files(dict(name="restore.json", mimeType="application/json", buffer=payload))
+        loc("#journal-status").filter(has_text="기존 기록 유지 1곳").wait_for()
+        assert loc("#journal-restore").is_disabled()
+        assert p.evaluate("t => localStorage.getItem('hypothesis.v1.'+t)", ticker) == before
+        self.check()
         self.visit("opportunities", "#od-tools")
         loc("#od-tools").click()
         loc("#pick45").select_option(ticker)
@@ -521,7 +585,7 @@ class Snapshot:
         self.visit("stocks", "[data-retry-dashboard]")
         self.override["dashboard"]["watchlist"] = {"us": [], "kr": []}
         self.page.locator("[data-retry-dashboard]").click()
-        self.page.locator("[data-add]").wait_for()
+        self.page.locator("#watch-add").wait_for()
         assert self.page.get_by_text("등록한 종목이 없습니다.", exact=False).count() == 2
         self.check()
         self.visit("home", ".week-grid")

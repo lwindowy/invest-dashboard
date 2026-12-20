@@ -24,7 +24,7 @@
 .page-outline button[aria-current]::after { content:''; background:var(--accent); height:2.5px; position:absolute; inset:auto 0 -1px; border-radius:2px; }
 .page-outline .outline-top { width:36px; margin-left:auto; }
 .outline-top svg { transform:rotate(180deg); }
-.jump-target { scroll-margin-block-start:65px; }
+.jump-target,.jump-target .card { scroll-margin-block-start:65px; }
 .jump-target :is(button,summary,input,select,a,textarea,[tabindex]) { scroll-margin-block-start:65px; }
 .jump-target:focus,.jump-target :is(h2,h3)[tabindex="-1"]:focus { outline:none; }
 .jump-target:focus-visible,.jump-target :is(h2,h3)[tabindex="-1"]:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
@@ -45,7 +45,7 @@
   .page-outline button[aria-current] { background:var(--card); box-shadow:var(--shade); }
   .page-outline button[aria-current]::after { display:none; }
   .page-outline .outline-top { width:100%; }
-  .jump-target,.jump-target :is(button,summary,input,select,a,textarea,[tabindex]) { scroll-margin-block-start:94px; }
+  .jump-target,.jump-target .card,.jump-target :is(button,summary,input,select,a,textarea,[tabindex]) { scroll-margin-block-start:94px; }
 }
 @media(max-width:380px) {
   #page-top .sync-line { gap:0 8px; }
