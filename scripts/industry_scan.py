@@ -13,6 +13,7 @@ from statistics import median
 import daily_review
 import company_research as research
 import contract_demand
+import management_review
 import emerging
 import hidden
 import industry_track
@@ -437,9 +438,15 @@ def build(data, universe, mapping, screen, today, prepared=None, statements=None
             detail["demand"] = advance
         if contracts := contract_demand.build(detail, r, facts.get("obligations"), research.EVENTS.get(r["cik"]), today):
             detail["obligations"] = contracts
-        if goals := research_signals.execution(detail, company, today, receipts=data.get("outlookReceipts")):
-            detail["outlooks"] = goals
+        for kind, field in (("quarter", "outlooks"), ("year", "annualOutlooks")):
+            goals = management_review.execution(detail, company, today, kind=kind, receipts=data.get("outlookReceipts"),
+                                                 extra=data.get("guidanceUpdates"), receipt=research.EVENTS.get(r["cik"]))
+            if goals:
+                detail[field] = goals
+                detail.setdefault("execution", {})[kind] = management_review.summarize(goals)
         evidence = research.build(data, detail, r, facts, company, statements, today, pool.get(t, {}))
+        if owner := management_review.owner_outcomes(evidence, company):
+            evidence["owner"] = owner
         operations = research.peers(r, group, rows)
         if operations:
             evidence["peers"] = operations

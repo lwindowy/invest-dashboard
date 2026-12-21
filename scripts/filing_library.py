@@ -12,7 +12,7 @@ import re
 import tarfile
 from collections import defaultdict
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 from lxml import etree
@@ -77,14 +77,41 @@ def exhibits(archive, extra=False):
                        form=f["form"], url=url, text=" ".join(raw.decode("utf-8").split()))
 
 
-def instance(raw, cik, filing):
+def exact_amount(observations):
+    """An MD&A amount may be rounded more coarsely than the statement.
+
+    Resolve different amounts only when one is strictly more precise and all
+    other observations reproduce exactly at their own declared XBRL decimals.
+    """
+    if not observations:
+        return None
+    amounts = {value for value, _, _ in observations}
+    if len(amounts) == 1:
+        return next(iter(amounts))
+    if len({ref for _, _, ref in observations}) > 1:
+        return None
+    if any(not re.fullmatch(r"-?[0-9]{1,2}", scale or "") or not -16 <= int(scale) <= 9
+           for _, scale, _ in observations):
+        return None
+    precise = max(int(scale) for _, scale, _ in observations)
+    candidates = {v for v, scale, _ in observations if int(scale) == precise}
+    if len(candidates) != 1:
+        return None
+    value = candidates.pop()
+    if all(Decimal(value).quantize(Decimal(1).scaleb(-int(scale)), rounding=ROUND_HALF_UP) == amount
+           for amount, scale, _ in observations):
+        return value
+    return None
+
+
+def instance(raw, cik, filing, cumulative=False):
     """Only consolidated, single-unit USD and the exact end of this report."""
     parser = etree.XMLParser(resolve_entities=False, load_dtd=False, no_network=True, huge_tree=False)
     root = etree.fromstring(raw, parser)
     if root.tag != NS+"xbrl" or root.getroottree().docinfo.doctype:
         raise ValueError("invalid instance")
     end = date.fromisoformat(filing["report"])
-    units, spans = set(), {}
+    units, spans, starts = set(), {}, {}
     for unit in root.iterfind(NS+"unit"):
         if len(unit) == 1 and unit[0].tag == NS+"measure" and unit[0].text == "iso4217:USD":
             if unit.nsmap.get("iso4217") == "http://www.xbrl.org/2003/iso4217":
@@ -111,6 +138,8 @@ def instance(raw, cik, filing):
                 spans[c.get("id")] = "nine"
             elif 355 <= days <= 375:
                 spans[c.get("id")] = "year"
+            if spans[c.get("id")] in ("year", "nine"):
+                starts[c.get("id")] = str(start)
     values = defaultdict(set)
     headers = defaultdict(set)
     for x in root:
@@ -128,13 +157,15 @@ def instance(raw, cik, filing):
         except InvalidOperation:
             continue
         if amount.is_finite() and abs(amount) <= 10**16 and amount == int(amount):
-            values[spans[x.get("contextRef")], tag].add(int(amount))
+            ref = x.get("contextRef")
+            values[spans[ref], tag].add((int(amount), x.get("decimals"), ref))
     if headers["DocumentPeriodEndDate"] != {str(end)} or headers["DocumentType"] != {filing["form"]}:
         return {}
 
     def single(span, tags):
-        found = [(tag, n) for tag in tags for n in values[span, tag]]
-        return found[0] if len(found) == 1 and found[0][1] >= 0 else None
+        found = [(tag, exact_amount(values[span, tag])) for tag in tags if values[span, tag]]
+        if len(found) == 1 and found[0][1] is not None and found[0][1] >= 0:
+            return found[0]
 
     row = dict(end=str(end), filed=filing["filed"], acc=filing["acc"])
     if amount := single("instant", (RPO,)):
@@ -142,10 +173,15 @@ def instance(raw, cik, filing):
     for key in ("quarter", "prior"):
         if result := single(key, REVENUE):
             row[key] = [REVENUE.index(result[0]), result[1]]
+    if cumulative:
+        for key in ("year", "nine"):
+            start = {v for k,v in starts.items() if spans[k] == key}
+            if len(start) == 1 and (result := single(key, REVENUE)):
+                row[key] = [REVENUE.index(result[0]), result[1], start.pop()]
     return row
 
 
-def series(archive):
+def series(archive, cumulative=False):
     docs = dict(documents(archive, ["manifest.json", ".xml.gz"]))
     path, body = next((k, v) for k, v in docs.items() if k.endswith("/manifest.json"))
     m = manifest(path, body)
@@ -157,7 +193,7 @@ def series(archive):
         if not 0 <= (date.fromisoformat(f["filed"])-date.fromisoformat(f["report"])).days <= 150:
             continue
         key = f'{cik}/xbrl/{f["acc"]}.xml.gz'
-        if key in docs and (row := instance(docs.pop(key), cik, f)):
+        if key in docs and (row := instance(docs.pop(key), cik, f, cumulative)):
             filings.append(row)
     return m["ticker"], dict(cik=cik, rows=sorted(filings, key=lambda x: x["end"]))
 

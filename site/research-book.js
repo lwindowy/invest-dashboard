@@ -98,6 +98,7 @@ const ResearchBook = (() => {
     const {esc,fmt,pct,mult,usd,li,external}=tools;
     const models=ResearchScenarios.create(tools);
     const sectors=SectorDemand.create(tools);
+    const leadership=ManagementReview.create(tools);
     const dollars=x=>!numeric(x)?'미확인':Math.abs(x)>=1e8?fmt(x/1e8,2)+'억 달러':
       Math.abs(x)>=1e6?fmt(x/1e6,2)+'백만 달러':usd(x);
     const short=x=>numeric(x)?fmt(x/1e6,1):'—';
@@ -121,7 +122,7 @@ const ResearchBook = (() => {
         text=`전년 동기 대비 영업이익률 ${pct(f.improvement,'%p')} 변화${numeric(w.perShare??f.perShare)?', 주당 매출 '+pct(w.perShare??f.perShare):''}.`;
       }
       if (b.checks) tag=`<span class="rb-state">보조 재무 검사　충족 ${b.checks.clear.length} · 미달 ${b.checks.fail.length} · 미확인 ${b.checks.missing.length}${b.archive||b.retained?'　보관 자료 포함':''}</span>`;
-      const actions=`<div class="rb-jump"><button type="button" data-rb-open="4">사업 근거</button><button type="button" data-rb-open="7">3년 계산</button>${hasStudy?'<button type="button" data-rb-open="past">과거 검증</button>':''}<button type="button" data-rb-report title="현재 시나리오가 담긴 HTML 보고서">보고서 저장</button></div><small role="status" data-report-state></small>`;
+      const actions=`<div class="rb-jump"><button type="button" data-rb-open="4">사업 근거</button><button type="button" data-rb-open="5">경영진</button><button type="button" data-rb-open="7">3년 계산</button>${hasStudy?'<button type="button" data-rb-open="past">과거 검증</button>':''}<button type="button" data-rb-report title="현재 시나리오가 담긴 HTML 보고서">보고서 저장</button></div><small role="status" data-report-state></small>`;
       return `${text?`<div class="rb-thesis"><b>${esc(b.trigger)}</b>　${text}${tag}</div>`:''}
         ${e?.previous?'<p class="ig-warning">이전 발표를 보존한 기록입니다. 최근 결산과 발표 시점이 다릅니다.</p>':''}
         ${actions}`;
@@ -293,26 +294,6 @@ const ResearchBook = (() => {
       <small>클라우드 사업자의 투자 여력을 가늠하는 보조 지표입니다. 토지와 일반 설비도 포함하며 특정 반도체·데이터센터 주문액으로 환산할 수 없습니다. 자체 설비 확대는 외부 임차 수요를 줄일 수도 있습니다.</small>`:''}</div>`;
     }
 
-    function outlooks(r) {
-      const rows=r.outlooks;
-      if (!rows?.length) return '<small>비교할 분기 매출 전망과 실적 쌍이 없습니다. 가동 일정이나 계약 금액으로 매출 달성률을 추정하지 않습니다.</small>';
-      const labels={above:'상단 초과',inside:'범위 안',below:'하단 미달',pending:'기한 전',unknown:'실적 대기'};
-      const group=(items,linked)=>{
-        if (!items.length) return '';
-        const done=items.filter(x=>numeric(x.actual)),n=done.length;
-        const count=k=>done.filter(x=>x.state===k).length;
-        const avg=f=>done.reduce((a,x)=>a+f(x.error),0)/n;
-        return `<h4>${linked?'발표 원문 연결':'과거 전망 참고 계산 · 원문 재대조 전'}</h4>
-        ${!linked?'<p class="ig-warning">수기로 입력한 과거 범위입니다. 발표일의 공시 검색으로 연결되며 원문을 확인한 집계에서는 제외했습니다.</p>':''}
-        ${n?`<p><b>하단 이상 ${n-count('below')} / ${n}건 · ${pct(100*(n-count('below'))/n)}</b>　범위 안 ${count('inside')}건, 상단 초과 ${count('above')}건, 하단 미달 ${count('below')}건</p>
-        <p>중간값 대비 평균 차이 ${pct(avg(v=>v))} · 평균 절대 오차 ${pct(avg(Math.abs))}</p>`:''}
-        ${columns('분기 매출 · 백만 달러 · 발표일 링크',['분기 말 / 발표','목표 범위','실적','판정 / 차이'],[...items].reverse().map(x=>[esc(x.end)+'<br>'+external(x.url,x.issued),fmt(x.low,2)+' ~ '+fmt(x.high,2),numeric(x.actual)?fmt(x.actual,3):'—',labels[x.state]+(numeric(x.error)?'<br>'+pct(x.error):'')]))}`;
-      };
-      return `<div class="rb-box rb-outlooks"><h4>경영진이 제시한 매출과 실제 실적</h4>
-      <small>등록한 최초 전망과 같은 분기의 연결 매출을 비교합니다. 기한 전·결측은 분모에서 뺐습니다. 중간값이 낮게 설정되면 달성률이 높아집니다. 일부 분기 표본이며 경영진 개인의 평가와 구분하세요.</small>
-      ${group(rows.filter(x=>x.linked),true)}${group(rows.filter(x=>!x.linked),false)}
-      ${companyLink(r,'10-','실적 원문 대조')}</div>`;
-    }
     function business(r,d,market,study,sectorEvidence,extra) {
       const b=r.book||{},e=b.evidence,p=b.peers,m=e?.bridge,profile=d.sec?.companies?.[r.t]?.cik===r.cik?d.stocks?.[r.t]?.profile:null;
       const strength=profile?.strengths?.[0];
@@ -350,7 +331,11 @@ const ResearchBook = (() => {
         <small>투자 논리 점검판 ${esc(history.updated)} 기준입니다. 이후 상황은 새 공시로 확인하세요.</small>
         ${milestones.map(y=>`<p><b>${esc(y.what)} · ${esc(y.status)}</b><br>${esc(y.when)}　${esc(y.note||'')}
           ${(y.src||[]).map(i=>history.sources?.[i-1]).filter(s=>s?.url).map(s=>external(s.url,s.date)).join(' ')}</p>`).join('')}</details>`:'';
-      const promises=e?.goal?`<h4>목표와 실제 실행</h4><p>${esc(e.execution)}</p>
+      const sameRange=e?.goal?.type==='quarterRevenue' && r.outlooks?.some(x=>x.linked && x.url===e.url &&
+        x.end===e.goal.end && x.low===e.goal.low/1e6 && x.high===e.goal.high/1e6);
+      const update=e?.goal?.type==='operating' && timeline.find(v=>v.date===e.date && v.kind==='일정 변경');
+      const promises=sameRange?`<p>${external(e.url,e.date+' 추가 확인 사항')}　${esc(e.execution)}</p>`:
+        e?.goal?`<h4>${update?'가동 목표와 일정 변경':'목표와 실제 실행'}</h4><p>${esc(e.execution)}</p>
         <p>${external(e.url,e.date+' 발표')} · ${esc(e.goal.name)} · ${esc(e.goal.due||e.goal.end)}${e.goal.extended?' (최장 '+esc(e.goal.extended)+')':''}</p>
         <p><b>${esc(e.state)}</b>　${numeric(e.result)?esc(e.resultEnd)+' 매출 '+dollars(e.result):e.goal.type==='operating'?'가동 ARR은 실제 가동 공시를 확인해야 합니다. 매출액으로 달성 여부를 추측하지 않습니다.':'같은 회계기간의 매출 공시가 들어오면 제시 범위와 대조합니다.'}</p>`:'';
       const record=timeline.length?`<details><summary>실적 전망과 변경 이력 <span>${timeline.length}건</span></summary><div class="rb-record">${timeline.map(x=>{
@@ -386,7 +371,9 @@ const ResearchBook = (() => {
         <small>${esc(b.eventsAsOf)}까지의 보관 목록 · 제출 항목만 대조했습니다. 변동 사유나 승인 조건은 원문에서 확인하세요.</small>
         ${b.events.map(d=>`<p>${doc(r.cik,d.acc,d.date+' '+d.form)}　${d.codes.map((k,i)=>esc(k+' '+d.names[i])).join(' · ')}</p>`).join('')}
         ${b.events.some(d=>d.codes.includes('5.02'))?'<small>5.02에는 임원 선임·사임과 보상 약정 변경이 함께 들어갑니다.</small>':''}`:'';
-      return outlooks(r)+events+promises+record+delivered+pay+vote+insiders;
+      const goals=e?.goal?.type==='operating' && !r.outlooks?.length && !r.annualOutlooks?.length?
+        promises:leadership.outlooks(r)+promises;
+      return goals+record+delivered+leadership.ownership(r)+events+pay+vote+insiders;
     }
 
     function capital(r,track) {
@@ -412,7 +399,7 @@ const ResearchBook = (() => {
         <p>설비투자 계획 ${dollars(m.capexPlan)} 중 현금·확정 금융·선급금 ${dollars(m.committed)}, 추가 조달 목표 ${dollars(m.capexPlan-m.committed)}입니다.</p>
         <p>확보 재원에는 인출 제한 현금과 아직 받지 않은 약정액도 들어갑니다. 사용 가능한 현금을 다시 더하면 중복 계산입니다.</p>
         <button type="button" class="ui-link" data-rb-open="7">증자와 차입 비교 →</button></div>`:'';
-      return step(6,'자본 배분과 주식 희석',years.length?'3년 현금흐름':'투자와 환원',current+moves+plan+history+track);
+      return step(6,'자본 배분과 주식 희석',years.length?'3년 현금흐름':'투자와 환원',current+moves+plan+leadership.capital(r)+history+track);
     }
     function bind(host,r,q) {
       models.bind(host,r,q);

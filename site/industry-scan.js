@@ -95,6 +95,7 @@ const IndustryScan = (() => {
     const book=ResearchBook.create(tools);
     const backup=FilingBackup.create({...tools,today});
     const demandUI=SectorDemand.create(tools);
+    const leaders=ManagementReview.create(tools);
     function prices(r,q,g) {
       const v=r.value, peers=v.peers, trial=r.quarterValue;
       return `<details class="rb-step" data-lens="2"><summary>2　가격과 비교 기업 <span>${Number.isFinite(v.median)?'선행 PER '+mult(q.fpe):r.book?.relative?'매출 배수 '+r.book.relative.peers.length+'곳':'선행 PER 대기'}</span></summary>
@@ -128,7 +129,9 @@ const IndustryScan = (() => {
     }
     function management(r,d) {
       const m=r.management;
-      return `<details class="rb-step" data-lens="5"><summary>5　경영진과 공시 <span>${m.people?.length?'명단 '+m.people.length+'명':'명단 미확인'}</span></summary>
+      const x=r.execution?.quarter || r.execution?.year;
+      const hint=x?.n?(r.execution?.quarter?'분기':'연간')+' 전망 대조 '+x.n+'건':r.book?.evidence?.goal?'이행 점검':m.people?.length?'명단 '+m.people.length+'명':'명단 미확인';
+      return `<details class="rb-step" data-lens="5"><summary>5　경영진과 공시 <span>${hint}</span></summary>
         ${m.people?.length?`<p>${esc(m.peopleDate)} 확인 · 공개 명단 일부</p>${m.people.map(p=>`<p>${external(p.url,p.name)} · ${esc(p.role)}</p>`).join('')}`:'<p>발행사와 연결된 최근 임원 명단이 없습니다.</p>'}
         ${book.management(r,d)}
         ${backup.events(r,d)}
@@ -313,6 +316,7 @@ const IndustryScan = (() => {
         ${clues?`<a href="${path}view/relative">재무와 가격 ${fmt(clues,0)}곳</a>`:''}
         ${g.replay?.examples?'<a href="'+path+'view/past">과거 검증</a>':''}</nav>
         ${links?`<h4>사업 근거와 반론을 정리한 기업</h4><nav aria-label="기업별 분석 보고서">${links}</nav>`:''}
+        ${leaders.board(g)}
         <p><small>종목을 선택하면 일곱 가지 분석과 3년 시나리오를 볼 수 있습니다. 보고서 저장 후 브라우저 인쇄 메뉴에서 PDF로 저장할 수 있습니다.</small></p>
       </details>`;
     }
@@ -549,6 +553,12 @@ const IndustryScan = (() => {
       if (target && exact && $('#ig-title') && matchMedia('(max-width:820px)').matches) {
         $('#ig-title').focus({preventScroll:true});
         report.scrollIntoView({block:'start'});
+      }
+      if (target && exact && path[4]==='execution' && $('#ig-title')) {
+        const step=$('[data-lens="5"]');
+        step.open=true;
+        step.querySelector('summary').focus({preventScroll:true});
+        step.scrollIntoView({block:'start'});
       }
       if (target==='view' && path[4]==='brief') {
         const summary=$('.ig-overview>summary');

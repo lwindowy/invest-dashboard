@@ -9,6 +9,7 @@ from demand_archive import pair
 from demand_study import matched
 import research_signals as rs
 import research_receipts as receipts
+import management_guidance as guidance
 import exit_study as study
 
 TODAY = date(2026,12,20)
@@ -71,10 +72,10 @@ class OutlookTests(TestCase):
         self.assertFalse(check(20e6)[0]['linked'])
 
     def test_revenue_only(self):
-        parse=receipts.revenue_ranges
-        self.assertEqual(parse('Revenue is expected to be $8.1 billion, plus or minus 2%.'),{(7938,8262)})
-        self.assertEqual(parse('Revenue of between $2.649 - $2.653 billion.'),{(2649,2653)})
-        self.assertEqual(parse('Revenue between $270 million and $290 million.'),{(270,290)})
+        def parse(body):
+            url='https://www.sec.gov/Archives/edgar/data/1321655/000132165526000045/guide.htm'
+            return guidance.extract('PLTR',1321655,'2026-11-02',url,'For Q4 2026, we expect: • '+body)
+        self.assertEqual(parse('Revenue of between $2.649 - $2.653 billion.')[0][1][2:4],[2649,2653])
         self.assertFalse(parse('Commercial revenue of between $2.649 - $2.653 billion.'))
         self.assertFalse(parse('Revenue of $1 billion. Operating income between $1 and $2 million.'))
 
@@ -85,12 +86,17 @@ class OutlookTests(TestCase):
         day='2022-05-25'
         recent.return_value=[dict(form='8-K',items='2.02',reportDate=day,filingDate=day,accessionNumber=ACC)]
         get.side_effect=[SimpleNamespace(text='<tr><td>1</td><td>x</td><td>guide.htm</td><td>EX-99.1</td></tr>'),
-                         SimpleNamespace(text='Revenue is expected to be $8.1 billion, plus or minus 2%.')]
+                         SimpleNamespace(text='NVIDIA’s outlook for the second quarter of fiscal 2023 is as follows: '
+                                              '• Revenue is expected to be $8.1 billion, plus or minus 2%.')]
         old=receipts.refresh({},TODAY)
         self.assertTrue(any(r.get('url','').endswith('/guide.htm') for r in old.values()))
         self.assertEqual(receipts.refresh(old,TODAY),old)
         self.assertEqual(get.call_count,2)
         self.assertEqual(recent.call_count,1)
+        get.side_effect=[SimpleNamespace(text='<tr><td>1</td><td>x</td><td>guide.htm</td><td>EX-99.1</td></tr>'),
+                         SimpleNamespace(text='NVIDIA’s outlook for the third quarter of fiscal 2023 is as follows: '
+                                              '• Revenue is expected to be $8.1 billion, plus or minus 2%.')]
+        self.assertFalse(any(r.get('url') for r in receipts.refresh({},TODAY).values()))
 
     def test_wrong_issuer_receipt_not_promoted(self):
         k='1321655/2023-02-13/2023-03-31/503/507'
@@ -98,6 +104,8 @@ class OutlookTests(TestCase):
         company=dict(cik=ROW['cik'],currency='USD')
         self.assertFalse(rs.execution(ROW,company,TODAY,receipts={k:receipt})[0]['linked'])
         receipt['url']=receipt['url'].replace('/99/','/1321655/')
+        self.assertFalse(rs.execution(ROW,company,TODAY,receipts={k:receipt})[0]['linked'])
+        receipt['periodChecked']=True
         self.assertTrue(rs.execution(ROW,company,TODAY,receipts={k:receipt})[0]['linked'])
 
 

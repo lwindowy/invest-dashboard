@@ -108,3 +108,32 @@
   #ig .rb-capture>div { grid-template-columns:1fr auto; gap:6px; font-size:13px; }
   #ig .rb-capture [aria-hidden] { grid-row:2; grid-column:1/-1; height:7px; }
 }
+
+#mr-board { margin-top:14px; }
+#ig #mr-board summary { font-size:15px; }
+#ig #mr-board a { display:inline-block; padding:5px 0; }
+#ig .mr-section { margin-top:14px; border-top:1px solid var(--line); }
+#ig .mr-section h4 { margin-top:10px; }
+#ig .mr-section .mr-result { margin:8px 0 10px; }
+#ig .mr-result>b { font-size:16px; color:var(--accent-ink); }
+#ig .mr-result .ig-dl>div { background:var(--card); border-radius:7px; }
+#ig .mr-history .ui-link { font-weight:550; font-size:12px; }
+#ig .mr-history td { overflow-wrap:anywhere; }
+#ig .mr-ownership { margin:16px 0; }
+#ig .mr-ownership h4 { margin-top:0; }
+#ig .mr-ownership p { margin:5px 0; }
+#ig .rb-outlooks small { display:block; }
+#ig .mr-tentative summary { color:var(--caution); }
+#ig [data-lens] { scroll-margin-top:72px; }
+@media(max-width:540px) {
+  #ig .mr-revisions th:first-child { width:34%; }
+  #ig .mr-history { display:block; }
+  #ig .mr-history caption { display:block; }
+  #ig .mr-history thead { position:absolute; clip-path:inset(50%); height:1px; width:1px; overflow:hidden; }
+  #ig .mr-history tbody { display:block; }
+  #ig .mr-history tbody tr { display:grid; grid-template-columns:1fr 1fr; border-block-end:1px solid var(--line); padding-block:6px; }
+  #ig .mr-history tbody :is(th,td) { text-align:left; border:0; padding:5px 2px; font-size:13px; }
+  #ig .mr-history tbody td:nth-child(even) { text-align:right; }
+  #ig .mr-history tbody :is(th,td)::before { content:attr(data-label); display:block; font-size:12px; font-weight:500; color:var(--sub); margin-bottom:2px; }
+  #ig .mr-history tbody th::before { content:'결산일 / 전망 공시'; }
+}

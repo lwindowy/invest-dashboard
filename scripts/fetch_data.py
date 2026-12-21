@@ -46,6 +46,7 @@ import industry_history
 import industry_scan
 import filing_backup
 import sector_demand
+import management_review
 import research_profiles
 import kr_peers
 from refresh_check import load_dashboard, reuse_charts
@@ -1825,6 +1826,11 @@ def main():
     data["industryCache"] = (prev or {}).get("industryCache", {})
     data["industryHistory"] = (prev or {}).get("industryHistory", {})
     data["outlookReceipts"] = (prev or {}).get("outlookReceipts", {})
+    data["guidanceUpdates"] = (prev or {}).get("guidanceUpdates", {})
+    try:
+        data["guidanceUpdates"] = management_review.refresh(data["guidanceUpdates"], fin, review_day)
+    except Exception as exc:
+        warn("기업별 매출 전망", type(exc).__name__)
     prepared, scan_result = None, {}
     try:
         prepared = industry_scan.context(universe, smap or {}, review_day)

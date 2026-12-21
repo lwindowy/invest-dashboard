@@ -11,6 +11,7 @@ from pathlib import Path
 from statistics import median
 
 import contract_demand
+from management_guidance import exhibit_text
 import research_profiles
 from review_prices import positive, recent
 
@@ -40,7 +41,7 @@ def verify(folder, statements):
                 release = next((x for x in filing_library.exhibits(path, extra=True)
                                 if x["acc"] == source["acc"] and x["cik"] == source["cik"]), {})
             if (release.get("url") != source["url"] or source["issued"] != release.get("filed")
-                    or not contains(source, release.get("text", ""))):
+                    or not contains(source, exhibit_text(release))):
                 raise ValueError(f'공시 근거 불일치 {t} {source["issued"]}')
             total += 1
     return total
@@ -57,7 +58,7 @@ def item(source, row, company, today):
         return
     release = (company or {}).get("release") or {}
     if release.get("acc") == source["acc"] and (release.get("url") != source["url"]
-            or release.get("date") != issued or not contains(source, release.get("text") or "")):
+            or release.get("date") != issued or not contains(source, exhibit_text(release))):
         return
     out = {k: source[k] for k in ("t", "cik", "issued", "end", "url", "metrics", "note")}
     out["available"] = bool(row)

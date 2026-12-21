@@ -1071,6 +1071,27 @@ class Snapshot:
             self.visit("opportunities/review", ".od-research")
             loc(".od-research").click()
             loc(".ig-overview[open]").wait_for()
+            forecasts = [r for r in g["rows"] if r.get("execution")]
+            if forecasts:
+                loc("#mr-board>summary").click()
+                assert loc("#mr-board tbody tr").count() == len(forecasts)
+                with p.expect_download() as file:
+                    loc("[data-csv=management-guidance]").click()
+                lines = list(csv.reader(io.StringIO(file.value.path().read_text(encoding="utf-8-sig"))))
+                assert all(len(line) == len(lines[0]) for line in lines)
+                assert sum(line[-1] == "포함" for line in lines[1:]) == sum(
+                    section["n"] for company in forecasts for section in company["execution"].values())
+                self.check()
+                revised = next((r for r in forecasts if any(x.get("revisions") for x in r.get("outlooks", []))), None)
+                if revised:
+                    loc(f'#mr-board a[href$="/{revised["t"]}/execution"]').click()
+                    loc("[data-lens='5'][open]").wait_for()
+                    assert revised["t"] in loc("#ig-title").inner_text()
+                    loc(".mr-revisions summary").first.click()
+                    loc(".mr-details summary").first.click()
+                    assert loc(".mr-history tbody a").first.is_visible()
+                    self.check()
+                    self.visit("opportunities/explore/value/view/brief", ".ig-overview[open]")
             if g.get("demand", {}).get("groups"):
                 loc("#ig-demand>summary").click()
                 if loc(".sd-study").count():

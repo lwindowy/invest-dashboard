@@ -77,7 +77,7 @@ def build(row, original, live, receipt, today):
             return []
         if any(x.get("quarter") and x["quarter"][1] != row["sales"] for x in docs if x["acc"] == row["acc"]):
             return []
-    if (receipt and receipt["acc"] == row["acc"] and receipt["filed"] <= str(today)
+    if (receipt and receipt.get("cik") == row["cik"] and receipt["acc"] == row["acc"] and receipt["filed"] <= str(today)
             and original["tag"] in REVENUE and not any(x["end"] == row["end"] for x in docs)):
         tag = REVENUE.index(original["tag"])
         docs.append(dict(acc=row["acc"], filed=receipt["filed"], end=row["end"],
