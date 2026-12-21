@@ -680,6 +680,17 @@ class Snapshot:
             for group in ('discountTurn','sustained','room','candidate','basket'):
                 loc('[data-m-cohort]').select_option(group)
                 self.check()
+        loc('.mk-flow summary').click()
+        for group in ('peers','selected','grid','slower'):
+            loc('[data-m-group]').select_option(group)
+            self.check()
+        loc('[data-m-demand-study] a[href*="slower/expanding/36"]').click()
+        loc('[data-m-record]').first.wait_for()
+        assert loc('[data-m-filter=flow]').input_value()=='slower'
+        assert loc('[data-m-filter=cycle]').input_value()=='expanding'
+        loc('[data-m-record] summary').first.click()
+        assert '매출 성장 10% 미만' in loc('.mk-case[open]').inner_text()
+        self.visit(lab, '#mk [data-m-stats] h3')
         loc('[data-m-kind]').select_option('loss')
         loc('.mk-case summary').first.click()
         assert loc('.mk-case[open] a[href*="sec.gov"]').count()
@@ -724,6 +735,23 @@ class Snapshot:
             self.visit(desk,'[data-m-retry]')
             return
         self.visit(desk,"#mk .mk-controls")
+        if loc(".mk-demand").count():
+            loc(".mk-demand summary").click()
+            self.check()
+            with p.expect_download() as download:
+                loc('[data-csv="mk-drivers"]').click()
+            with download.value.path().open(encoding='utf-8-sig') as handle:
+                links=list(csv.DictReader(handle))
+            assert len(links)==loc('.mk-demand li').count()
+            loc('[data-m-demand=slower]').click()
+            assert loc('[data-m-mode=all]').get_attribute('aria-pressed')=='true'
+            if loc('[data-m-ticker]').count():
+                with p.expect_download() as download:
+                    loc('[data-csv="mk-current"]').click()
+                with download.value.path().open(encoding='utf-8-sig') as handle:
+                    cases=list(csv.DictReader(handle))
+                assert cases and all(x["구매 흐름"]=="확장" and x["자체 매출 성장 10% 미만 확인"] for x in cases)
+            loc('[data-m-reset]').first.click()
         loc(".mk-distribution summary").click()
         self.check()
         assert loc("[data-m-target=all]").count()==m["sectors"]

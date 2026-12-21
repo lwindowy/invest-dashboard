@@ -3,6 +3,7 @@
 const MarketValidation=(()=>{
   const {study,base,num,count,percent,delta,points,times,iso,pick,reasons,statuses,moves,phases,valid}=MarketScreen;
   const {cells,panel,table,note,source,price}=MarketCompany;
+  const {cycles,flowType}=MarketScreen;
   const lengths={6:'6개월',12:'1년',36:'3년',60:'5년'};
   const original={basket:'분산 선정',candidate:'저평가 전체',all:'비교 대상 전체'};
   const secondary={discountTurn:'전환과 가격',early:'실적 전환 전체',room:'연속 성장과 가격',sustained:'연속 성장 전체'};
@@ -213,12 +214,43 @@ const MarketValidation=(()=>{
       <p>SEC 공시 가공 자료와 당시 확보 가능한 종목 연결 정보, 일별 종가를 사용했습니다. 자료 부족과 생존 편향이 남아 있습니다. 매매가 가능한 실제 수익, 미래 수익 또는 모든 미국 상장사의 통계로 볼 수 없습니다.</p>
       <a class="ui-link" href="https://github.com/lwindowy/invest-dashboard/blob/main/docs/market-validation.md" target="_blank" rel="noopener noreferrer">자료와 계산 방법 ↗</a>`);
   }
+  const demandSets={buyers:'공급 분야 전체',slower:'자체 매출 성장 10% 미만',selected:'세 목록 중 한 곳 이상 선정',peers:'동종 실적 흐름'};
+  const demandOptions=map=>({...demandSets,...Object.fromEntries(Object.entries(map||{}).map(([k,c])=>[k,c.source+' · '+flowType(c)]))});
+  const demandGroup=(p,r,k)=>k==='buyers'?!!p?.driver:k==='peers'?!!p?.peers:k==='slower'?p?.slower:
+    k==='selected'?p?.driver&&(r.rank||r.step==='pass'||r.stage==='relative'):p?.driver===k;
+  function demandStudy(h,n,map,pickGroup,esc) {
+    const data=h.demandStudy;
+    if (!data) return '';
+    const c=pick(map,pickGroup,null),g=pick(data.sets,pickGroup)||pick(data.branches,pickGroup,{});
+    const list=Object.keys(cycles).filter(k=>g[k]?.n);
+    const entries=list.map(k=>{
+      const x=g[k];
+      const link=`<a class="ui-link" href="${study}/records/${esc(pickGroup)}/${k}/${n}">${cycles[k]} →</a>`;
+      return [link,rate(x.met,x.verified),points(x.excess),pairs(x.met,x.verified),pairs(x.known,x.n),count(x.issuers),
+        delta(x.mean),delta(x.median),count(x.loss),count(x.half),count(x.five),points(x.tech),delta(x.floor),
+        delta(x.trim),pairs(x.dateWins,x.dateN),points(x.equalDateExcess)];
+    });
+    const peers=pickGroup==='peers',a=g.expanding;
+    return `<div class="mk-tools mk-count"><b>${lengths[n]} 뒤 실적과 주가</b>
+      <select aria-label="업종 신호 대조" data-m-group>${options(demandOptions(map),pickGroup,esc)}</select></div>
+      <p>${peers?'같은 업종에서 본인을 제외한 나머지 기업의 연간 실적 변화를 봅니다.':c?
+        esc(c.source)+'의 '+flowType(c)+' 흐름과 '+esc(c.target)+' 분야를 연결했습니다.':
+        '구매 업종의 설비투자나 매출이 늘면 관련 공급 기업도 성장했는지 봅니다.'}</p>
+      ${a?.n?`<p>확장기 ${count(a.n)}건에서 실적을 확인한 ${count(a.verified)}건 중 ${count(a.met)}건이 기준을 넘었습니다. ${a.known?
+        `주가를 확인한 ${count(a.known)}건의 수익률은 SPY 대비 ${points(a.excess)}였습니다.`:'주가 대조 자료가 없습니다.'}</p>`:''}
+      ${entries.length?table('수요와 후속 실적',['구분','달성률','SPY 대비','달성 / 실적 확인','주가 확인 / 전체','기업 수',
+        '평균','중앙값','손실','절반 하락','5배 이상','QQQ 대비','누락 전손 시','최고 기업 제외','우위 / 시점','시점별 동일 비중 차이'],entries):'<p>이 기간에 해당하는 관측이 없습니다.</p>'}
+      ${note('구분을 누르면 당시 판단과 후속 공시를 확인할 수 있습니다. 실적 달성은 4분기 매출이 연 10% 이상 늘고 영업흑자일 때입니다. 금융은 흑자에서 순이익이 연 10% 이상 성장한 경우입니다. 실적과 주가가 확인된 표본은 서로 다를 수 있습니다.')}
+      ${note('중앙값 10% 이상에 60% 이상 증가하면 확장, 중앙값 음수에 증가 기업 40% 이하면 위축입니다. 5곳 또는 전체의 3분의 1 미만은 근거 부족입니다. 흐름이 전혀 없는 구간은 표시하지 않습니다.')}
+      ${note('과거 결과를 확인한 뒤 별도로 세운 가설입니다. 위의 검증 대상 선택과 독립적입니다. 한 기업이 여러 번 나오고 동일 시기와 업종에 같은 신호가 부여됩니다. 업종 차이도 섞여 있어 예측력으로 단정할 수 없습니다.')}`;
+  }
   const isOlder=h=>h.series[0].day<'2022';
   const periods={main:'36',vintage:'60'};
   let months='36',key='basket',kind='loss';
-  function overview(el,report,u) {
+  function overview(el,report,u,direct=false) {
     const {esc,icon}=u;
     const older=!!report.vintage;
+    let pickGroup='slower',expanded=direct;
     el.innerHTML=`<div class="od-pane mk-block mk-issuer mk-report">
       <div class="mk-heading"><div><h2>저평가 성장주 검증</h2>
         <p>${older?'2020~21년 네 시점':'2022~25년 분기별 판단'} · ${iso(report.asof)}까지 추적</p></div>
@@ -228,6 +260,8 @@ const MarketValidation=(()=>{
       <div data-m-stats></div></div><div data-m-breakdown></div>`;
     function render(){
       const h=report.horizons[months];
+      const last=el.querySelector('.mk-flow');
+      if (last) expanded=last.open;
       el.querySelector('[data-m-stats]').innerHTML=headline(h,key,months);
       el.querySelector('[data-m-breakdown]').innerHTML=`
         <div class="od-pane mk-block mk-sheet">
@@ -238,6 +272,9 @@ const MarketValidation=(()=>{
           <a class="ui-link mk-audit-link" href="${route('records',older)}">${lengths[months]} 관측 ${count(h.groups.all.n)}건 검색 ${icon('right',15)}</a>
         </div>
         ${growthStudy(h,months,key)}${checkup(h,key)}${comparison(h,months,u)}
+        ${h.demandStudy?`<details class="mk-block od-pane mk-sheet mk-flow" ${expanded?'open':''}>
+          <summary>구매 업종이 커지면 공급사도 성장했나요</summary>
+          <div data-m-demand-study>${demandStudy(h,months,report.demandMap,pickGroup,esc)}</div></details>`:''}
         ${sensitivity(h,key,report.fee)}${splits(h,key,u)}${misses(h)}${older?'':longTerm(report)}${limits(h,report.coverage)}`;
       el.querySelectorAll('[data-m-horizon]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mHorizon===months));
     }
@@ -246,6 +283,11 @@ const MarketValidation=(()=>{
       if (b) {months=b.dataset.mHorizon;periods[older?'vintage':'main']=months;render();}
     };
     el.onchange=e=>{
+      if (e.target.hasAttribute('data-m-group')) {
+        pickGroup=e.target.value;
+        el.querySelector('[data-m-demand-study]').innerHTML=demandStudy(report.horizons[months],months,report.demandMap,pickGroup,esc);
+        el.querySelector('[data-m-group]').focus({preventScroll:true});
+      }
       if (e.target.hasAttribute('data-m-cohort')) {key=e.target.value;render();}
       if (e.target.hasAttribute('data-m-kind')) {
         kind=e.target.value;
@@ -253,6 +295,7 @@ const MarketValidation=(()=>{
       }
     };
     render();
+    if (direct) requestAnimationFrame(()=>el.querySelector('.mk-flow')?.scrollIntoView({block:'start'}));
   }
   const scopes={all:'전체',basket:'분산 선정',candidate:'저평가 전체',...secondary};
   const results={all:'모든 결과',double:'2배 이상',five:'5배 이상',ten:'10배 이상',loss:'손실',half:'절반 이상 하락',
@@ -261,12 +304,19 @@ const MarketValidation=(()=>{
     const cols=raw?.columns;
     const periods=Object.keys(report.horizons);
     if (raw?.version!==report.version || raw.asof!==report.asof || !Array.isArray(cols) ||
-      report.vintage!==raw.vintage || !periods.length || !Array.isArray(raw.rows) ||
+      report.vintage!==raw.vintage || report.signals!==raw.signals || !periods.length || !Array.isArray(raw.rows) ||
+      (raw.signals && (!cols.includes('pulse')||!Array.isArray(raw.pulse)||!report.demandMap)) ||
       raw.rows.length!==report.horizons[periods[0]].groups.all.n ||
       !['day','cik','acc','t',...periods.map(n=>'m'+n)].every(k=>cols.includes(k))) throw Error('검증 기록 불일치');
     const seen=new Set();
     const rows=raw.rows.map(v=>{
       const r=Object.fromEntries(cols.map((c,i)=>[c,v[i]]));
+      if (r.pulse) {
+        if (!Array.isArray(r.pulse)||!raw.signals||r.pulse.length!==raw.pulse.length) throw Error('업종 기록 불일치');
+        r.pulse=Object.fromEntries(raw.pulse.map((key,j)=>[key,r.pulse[j]]));
+        if (!Object.hasOwn(cycles,r.pulse.peers)||r.pulse.driver&&(!Object.hasOwn(report.demandMap,r.pulse.driver)||
+          !Object.hasOwn(cycles,r.pulse.phase))) throw Error('업종 분류 불일치');
+      }
       const k=r.day+'/'+r.cik;
       if (!valid(r.t)||!source(r.cik,r.acc)||iso(r.day)==='미확인'||v.length!==cols.length||seen.has(k)) throw Error('검증 행 불일치');
       seen.add(k);
@@ -274,8 +324,13 @@ const MarketValidation=(()=>{
     });
     for (const [n,h] of Object.entries(report.horizons)) {
       const due=rows.filter(r=>r['m'+n]!=null),closed=due.filter(r=>num(r['m'+n][0]));
-      const dates=new Set(h.series.map(s=>s.day));
+      const dates=new Map(h.series.map(s=>[s.day,s.end]));
       if (due.length!==h.groups.all.n || closed.length!==h.groups.all.known || due.some(r=>!dates.has(r.day))) throw Error('검증 기간 불일치');
+      if (h.demandStudy) for (const r of due) {
+        const next=r.pulse?.['report'+n],met=r.pulse?.['operating'+n];
+        if (!!next!==(typeof met==='boolean')||next&&(!source(r.cik,next[0])||next[1]<=r.day||next[1]>dates.get(r.day)))
+          throw Error('업종 결과 공시 불일치');
+      }
     }
     return rows;
   }
@@ -284,6 +339,8 @@ const MarketValidation=(()=>{
     return rows.filter(r=>{
       if (q && !(r.t.includes(q) || String(r.cik)===q || String(r.sic).startsWith(q))) return false;
       if (f.industry && f.industry!==r.industry) return false;
+      if (f.flow && !demandGroup(r.pulse,r,f.flow)) return false;
+      if (f.cycle && (f.flow==='peers'?r.pulse?.peers:r.pulse?.phase)!==f.cycle) return false;
       const item=r[out],gain=item?.[0];
       if (item==null || f.scope==='basket'&&!r.slot || f.scope==='candidate'&&!r.rank ||
         f.scope==='discountTurn'&&r.stage!=='relative' || f.scope==='early'&&!r.change ||
@@ -302,7 +359,17 @@ const MarketValidation=(()=>{
       return b.day.localeCompare(a.day) || a.t.localeCompare(b.t);
     });
   }
-  function record(r,point,n,esc) {
+  function demandProof(r,n,esc,map) {
+    const p=r.pulse;
+    if (!p) return '';
+    const c=map?.[p.driver],proof=p['report'+n];
+    const condition=`동종 실적 ${pick(cycles,p.peers)}${c?' · '+esc(c.source)+' '+flowType(c)+' '+pick(cycles,p.phase):''}${p.slower?' · 자체 4분기 매출 성장 10% 미만':''}`;
+    if (!proof) return note(condition+(['12','36'].includes(n)?' · 후속 실적 미확인':''));
+    const [acc,filed,key,from,to,op]=proof;
+    const pace=to>=0?delta(100*((to/from)**(12/Number(n))-1)):'적자 전환';
+    return note(condition)+`<p>${lengths[n]} 실적 ${p['operating'+n]?'달성':'미달'} · ${key==='net'?'순이익':'매출'} 연평균 ${pace}${num(op)?op>0?' · 영업흑자':' · 영업이익 0 이하':''} · ${filing({cik:r.cik,acc},'결과 공시 '+iso(filed))}</p>`;
+  }
+  function record(r,point,n,esc,map) {
     const z=r['m'+n],got=num(z[0]);
     const outcome=got?pick(paths,z[2]||'close'):pick(paths,z,'확인 불가');
     const tag=r.slot?'분산 선정 '+count(r.slot):pick(statuses,r.status,'검토');
@@ -316,15 +383,18 @@ const MarketValidation=(()=>{
       ${cells([['전년비',delta(r.growth)],['직전 분기 전년비',delta(r.prior)],['주식 수 전년비',delta(r.dilution)],
         ['당시 PER',times(r.pe)],['매출 배수',times(r.ps)],['당시 점수',count(r.score)],...stats])}
       <p>${iso(p.start)}~${iso(p.end)} · ${outcome} · SPY ${delta(p.benchmarks.SPY.gain)} · QQQ ${delta(p.benchmarks.QQQ.gain)}${got&&num(z[1])?' · 최대 낙폭 '+percent(z[1]):''}</p>
-      ${scaleAtDate(r,n)}${outcomeDetails(r,n)}
+      ${demandProof(r,n,esc,map)}${scaleAtDate(r,n)}${outcomeDetails(r,n)}
     </details>`;
   }
   function records(el,raw,report,{esc,icon,csvBtn}) {
     const rows=expand(raw,report);
     const older=!!report.vintage;
     const dates=Object.fromEntries(Object.entries(report.horizons).map(([n,h])=>[n,Object.fromEntries(h.series.map(x=>[x.day,x]))]));
-    const code=location.hash.split('/')[4];
-    const f={months,q:/^\d{1,10}$/.test(code)?code:'',scope:'all',result:'all',industry:'',sort:'date'};
+    const [code,phase,period]=location.hash.split('/').slice(4);
+    const flows=report.demandMap?demandOptions(report.demandMap):{};
+    const flow=Object.hasOwn(flows,code)?code:'';
+    if (flow && Object.hasOwn(dates,period)) periods.main=months=period;
+    const f={months,q:/^\d{1,10}$/.test(code)?code:'',scope:'all',result:'all',industry:'',sort:'date',flow,cycle:flow&&Object.hasOwn(cycles,phase)?phase:''};
     const sectors=[...new Set(rows.map(x=>x.industry).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
     const select=(k,label,values)=>`<select aria-label="${label}" data-m-filter="${k}">${options(values,f[k],esc)}</select>`;
     el.innerHTML=`<section class="od-pane mk-block mk-sheet mk-archive">
@@ -337,6 +407,8 @@ const MarketValidation=(()=>{
         ${select('scope','선별 조건',scopes)}${select('result','결과',results)}
         ${sectors.length?select('industry','당시 산업',{'':'모든 산업',...Object.fromEntries(sectors.map(k=>[k,k]))}):''}
         ${select('sort','기록 정렬',{date:'최근 판단순',high:'수익 높은 순',low:'손실 큰 순'})}
+        ${report.demandMap?select('flow','업종 신호 구분',{'':'모든 업종 신호',...flows})+
+          select('cycle','업종 신호 단계',{'':'모든 단계',...cycles}):''}
       </div>
       <div data-m-list></div>${citation()}</section>`;
     const list=el.querySelector('[data-m-list]');
@@ -344,17 +416,19 @@ const MarketValidation=(()=>{
     const size=18;
     function paint() {
       const items=filter(rows,f), n=f.months;
-      const csv=items.length?csvBtn('mk-records',['판단일','종목','CIK','SIC','산업','공시 접수번호','판정','판정 근거','저평가 순위','분산 순위','전환','가격 조건','전년비 %','직전 전년비 %','주식 수 %','PER','매출 배수','개월','진입일','종료일','결과','수익률 %','최대 낙폭 %','SPY %','QQQ %','연속 성장','항목','100달러당 필요 이익','유사 기업 달성','유사 기업 확인','3년 실제 이익','결과 공시'],
+      const csv=items.length?csvBtn('mk-records',['판단일','종목','CIK','SIC','산업','공시 접수번호','판정','판정 근거','저평가 순위','분산 순위','전환','가격 조건','전년비 %','직전 전년비 %','주식 수 %','PER','매출 배수','개월','진입일','종료일','결과','수익률 %','최대 낙폭 %','SPY %','QQQ %','연속 성장','항목','100달러당 필요 이익','유사 기업 달성','유사 기업 확인','3년 실제 이익','결과 공시','동종 실적','구매 업종 가설','구매 흐름','자체 매출 성장 10% 미만 확인','후속 실적 기준','실적 공시','접수일','대상 항목','시작 USD','종료 USD','종료 영업이익 USD'],
         items.map(r=>{
           const p=dates[n][r.day],v=r['m'+n],known=num(v[0]);
           return [r.day,r.t,r.cik,r.sic,r.industry,r.acc,pick(statuses,r.status),pick(reasons,r.reason),r.rank,r.slot,pick(moves,r.change),pick(phases,r.stage),
             r.growth,r.prior,r.dilution,r.pe,r.ps,n,p.start,p.end,pick(paths,known?v[2]||'close':v),known?v[0]:null,known?v[1]:null,p.benchmarks.SPY.gain,p.benchmarks.QQQ.gain,
             pick(MarketScreen.steps,r.step),r.scale?.unit,r.scale?.need,r.scale?.reached,r.scale?.known,
-            n==='36'&&r.scale?.unit?r.observed?.scale:null,n==='36'?r.observed?.acc:null];
+            n==='36'&&r.scale?.unit?r.observed?.scale:null,n==='36'?r.observed?.acc:null,
+            pick(cycles,r.pulse?.peers),report.demandMap?.[r.pulse?.driver]?.source,pick(cycles,r.pulse?.phase),r.pulse?.slower?'해당':'',
+            r.pulse?.['operating'+n]==null?'':r.pulse['operating'+n]?'달성':'미달',...(r.pulse?.['report'+n]||Array(6).fill(null))];
         }),(older?'market-vintage-records-':'market-records-')+n+'m'):'';
       const end=Math.min(offset+size,items.length);
       list.innerHTML=`<div class="mk-tools mk-count"><strong role="status">${count(items.length)}건 · ${lengths[n]} 후</strong>${csv}</div>
-        ${items.length?items.slice(offset,end).map(x=>record(x,dates,n,esc)).join(''):'<p>이 기간과 조건에 해당하는 관측이 없습니다.</p>'}
+        ${items.length?items.slice(offset,end).map(x=>record(x,dates,n,esc,report.demandMap)).join(''):'<p>이 기간과 조건에 해당하는 관측이 없습니다.</p>'}
         ${items.length>size?`<div class="mk-pager">
           <button type="button" class="btn small" data-m-step="-1" ${offset===0?'disabled':''}>이전</button>
           <span>${count(offset+1)}–${count(end)} / ${count(items.length)}</span>
@@ -364,6 +438,13 @@ const MarketValidation=(()=>{
       const k=e.target.dataset.mFilter;
       if (!k||!Object.hasOwn(f,k)) return;
       f[k]=e.target.value;
+      if (k==='cycle' && f.cycle && !f.flow) {
+        f.flow='buyers';
+        el.querySelector('[data-m-filter=flow]').value=f.flow;
+      } else if (k==='flow' && !f.flow) {
+        f.cycle='';
+        el.querySelector('[data-m-filter=cycle]').value='';
+      }
       months=f.months;
       periods[older?'vintage':'main']=months;
       offset=0;
@@ -514,9 +595,10 @@ const MarketValidation=(()=>{
       mode==='records'?u.request(older?'studies/market-vintage-records.json':'studies/market-records.json'):null]);
     if (!el.isConnected) return;
     months=periods[older?'vintage':'main'];
+    if (part==='demand' && months==='6') periods.main=months='36';
     if (report?.version!==1 || !!report.vintage!==older || !report.horizons?.[months]?.groups?.basket) throw Error('검증 자료 확인 필요');
     if (mode==='records') records(el,raw,report,u);
-    else overview(el,report,u);
+    else overview(el,report,u,part==='demand');
   }
   return {mount,filter,expand,alert,unseen,performance};
 })();

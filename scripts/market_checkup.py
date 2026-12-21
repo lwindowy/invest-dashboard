@@ -23,7 +23,7 @@ def index(history, ids):
             table[(row["cik"], row["fp"], row["family"])].append(
                 {
                     k: row[k]
-                    for k in ("cik", "family", "end", "acc", "filed", "net", "sales", "ttmMargin", "fcf")
+                    for k in ("cik", "family", "end", "acc", "filed", "net", "op", "sales", "ttmMargin", "fcf")
                     if k in row
                 }
             )
@@ -35,14 +35,14 @@ def cagr(value, base):
         return round(100 * ((value / base) ** (1 / 3) - 1), 2)
 
 
-def pair(row, data, end):
+def pair(row, data, end, *, years=3):
     start = date.fromisoformat(row["end"])
     hits = [
         sample
         for sample in data.get((row["cik"], row["fp"], row["family"]), [])
         if row["filed"] < sample["filed"] <= min(end, LAST)
         and sample["end"] <= sample["filed"]
-        and abs((date.fromisoformat(sample["end"]) - start).days - 3 * 365.25) <= 12
+        and abs((date.fromisoformat(sample["end"]) - start).days - years * 365.25) <= 12
     ]
     return hits[0] if len(hits) == 1 else None
 

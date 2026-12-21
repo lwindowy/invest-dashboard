@@ -466,7 +466,7 @@ def write(path, data):
     )
 
 
-def export(trial_file, business, output, extension=None, *, panel, frozen):
+def export(trial_file, business, output, extension=None, *, panel, frozen, demand=None):
     trials = list(load(trial_file))
     market_checkup.attach(trials, load(panel))
     report = summary(trials)
@@ -487,9 +487,14 @@ def export(trial_file, business, output, extension=None, *, panel, frozen):
     report["business"] = json.loads(business.read_text())
     if extension:
         report["archive"] = json.loads(extension.read_text())
+    records = audit(trials)
+    if demand:
+        import market_demand_study
+
+        market_demand_study.attach(trials, report, records, demand, panel)
     output.mkdir(exist_ok=True, parents=True)
     write(output / "market-validation.json", report)
-    write(output / "market-records.json", audit(trials))
+    write(output / "market-records.json", records)
     print([(n, s["groups"]["basket"]["n"]) for n, s in report["horizons"].items()])
 
 
@@ -499,6 +504,7 @@ if __name__ == "__main__":
     parser.add_argument("business", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--extension", type=Path)
+    parser.add_argument("--demand", type=Path)
     parser.add_argument("--panel", type=Path, required=True)
     parser.add_argument("--frozen", type=Path, required=True)
     export(**vars(parser.parse_args()))

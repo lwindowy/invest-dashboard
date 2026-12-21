@@ -98,6 +98,10 @@ def audit(snapshot, axe, ticker, theme):
                 loc('[data-m-cohort]').select_option("room")
                 check("sustained growth historical outcomes")
         elif route == desk:
+            if loc(".mk-demand").count():
+                loc(".mk-demand summary").click()
+                check("buyer industry signals")
+                loc(".mk-demand summary").click()
             loc('.mk-distribution summary').click()
             check("industry coverage")
             loc('.mk-distribution summary').click()

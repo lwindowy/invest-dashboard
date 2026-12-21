@@ -164,3 +164,65 @@ test('prospective returns never assume zero for a stopped, pending or not-yet-du
   assert.equal(one.average,null);
   assert.equal(one.sp,null);
 });
+
+test('industry demand filters keep buying signals separate from price screening',()=>{
+  const p={phase:'expanding',driver:'compute',breadth:'mixed',slower:true};
+  const list=[
+    {t:'AX',pulse:p},{t:'B',pulse:{...p,slower:false}},
+    {t:'C',pulse:{...p,phase:'fading',breadth:'expanding'}},
+    {t:'D',pulse:p,wait:'price'},{t:'EX',wait:'discrepancy',reason:'discrepancy'}
+  ];
+  const tickers=type=>mk.select(list,{mode:'all',query:'',type}).map(x=>x.t);
+  assert.deepEqual(tickers('slower'),['AX']);
+  assert.deepEqual(tickers('demand'),['AX','B']);
+  assert.deepEqual(tickers('peers'),['C']);
+  assert.deepEqual(tickers('driver-compute'),['AX','B','C']);
+  assert.deepEqual(tickers('discrepancy'),['EX']);
+});
+
+test('industry signals reconcile to actual filings, overlapping cohorts, prices and all outcome paths',()=>{
+  const raw=study('records');
+  assert.throws(()=>lab.expand({...raw,signals:'unmatched'},report));
+  const audit=lab.expand(raw,report);
+  const filter={q:'',sort:'date',scope:'all',result:'all'};
+  for (const months of ['12','36']) {
+    const h=report.horizons[months],demand=h.demandStudy;
+    const end=Object.fromEntries(h.series.map(x=>[x.day,x.end]));
+    const due=audit.filter(x=>x['m'+months]!=null);
+    for (const r of due) {
+      const p=r.pulse;
+      if (!p) continue;
+      const proof=p['report'+months],result=p['operating'+months];
+      if (!proof) {
+        assert.equal(result,null);
+        continue;
+      }
+      const [acc,filed,key,initial,actual,op]=proof;
+      assert.ok(company.source(r.cik,acc));
+      assert.ok(filed>r.day && filed<=end[r.day]);
+      assert.ok(initial>0 && Number.isFinite(actual));
+      assert.ok(key==='sales'?Number.isFinite(op):key==='net'&&op===null);
+      const yrs=Number(months)/12;
+      assert.equal(result,actual*100**yrs>=initial*110**yrs && (key==='net'||op>0));
+    }
+    for (const [flow,groups] of Object.entries({...demand.sets,...demand.branches})) {
+      for (const [cycle,g] of Object.entries(groups)) {
+        const rows=lab.filter(audit,{...filter,months,flow,cycle});
+        const verified=rows.filter(r=>r.pulse['report'+months]);
+        const priced=rows.filter(r=>Array.isArray(r['m'+months]));
+        assert.equal(g.n,rows.length);
+        assert.equal(g.issuers,new Set(rows.map(r=>r.cik)).size);
+        assert.equal(g.known,priced.length);
+        assert.equal(g.half,priced.filter(x=>x['m'+months][0]<=-50).length);
+        assert.equal(g.five,priced.filter(x=>x['m'+months][0]>=400).length);
+        assert.equal(g.verified,verified.length);
+        assert.equal(g.met,verified.filter(r=>r.pulse['operating'+months]).length);
+        if (priced.length) {
+          const spy=Object.fromEntries(h.series.map(x=>[x.day,x.benchmarks.SPY.gain]));
+          const excess=priced.reduce((v,x)=>v+x['m'+months][0]-spy[x.day],0)/priced.length;
+          assert.ok(Math.abs(g.excess-excess)<.000501);
+        }
+      }
+    }
+  }
+});

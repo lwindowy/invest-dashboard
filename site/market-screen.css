@@ -23,10 +23,10 @@
 .mk-heading { justify-content:space-between; align-items:flex-start; gap:10px; }
 .mk-heading p,.mk-hint { margin-top:6px; font-size:14px; }
 .mk-heading .ui-link { white-space:nowrap; }
-.mk-distribution { margin-top:10px; font-size:14px; }
-.mk-distribution summary { color:var(--accent-ink); font-size:14px; font-weight:640; cursor:pointer; }
-.mk-distribution summary span { color:var(--sub); font-size:13px; font-weight:500; margin-left:6px; }
-.mk-distribution .mk-tools { margin:10px 0; }
+:is(.mk-distribution,.mk-demand) { margin-top:10px; font-size:14px; }
+:is(.mk-distribution,.mk-demand) summary { color:var(--accent-ink); font-size:14px; font-weight:640; cursor:pointer; }
+:is(.mk-distribution,.mk-demand) summary span { color:var(--sub); font-size:13px; font-weight:500; margin-left:6px; }
+:is(.mk-distribution,.mk-demand) .mk-tools { margin:10px 0; }
 .mk-distribution .mk-table { max-height:390px; overflow:auto; }
 .mk-distribution .mk-table .ui-link { font-variant-numeric:tabular-nums; font-size:14px; justify-content:center; min-height:30px; min-width:32px; }
 .mk-distribution .mk-table th { background:var(--card); position:sticky; left:0; }
@@ -35,6 +35,22 @@
 .mk-distribution .mk-table :is(th,td) { padding:5px 10px; }
 .mk-distribution .mk-table tbody th button { text-align:left; line-height:1.4; word-break:keep-all; }
 .mk-distribution .mk-table tbody th { min-width:98px; }
+.mk-demand ul { list-style:none; margin:12px 0; padding:0; max-height:408px; overflow:auto; }
+.mk-demand li+li { border-top:1px solid var(--rule); }
+.mk-demand li button {
+  display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%;
+  background:none; border:0; padding:11px 5px; color:var(--ink); text-align:left; cursor:pointer;
+  line-height:1.52; font-variant-numeric:tabular-nums; font-size:14px;
+}
+.mk-demand li button:focus-visible { outline-offset:-2px; }
+.mk-demand li button:hover { background:var(--soft); }
+.mk-demand li button span:last-child { text-align:right; white-space:nowrap; font-weight:660; }
+.mk-demand li small { display:block; font-size:13px; color:var(--sub); font-weight:500; }
+.mk-demand li span:first-child small { color:var(--accent-ink); }
+.mk-flow { scroll-margin-top:92px; }
+.mk-flow .mk-table tbody th { min-width:92px; white-space:nowrap; }
+.mk-flow .mk-tools { margin:14px 0; }
+.mk-flow .mk-tools select { max-width:100%; min-width:0; }
 .mk-panel .mk-caption { font-size:13px; line-height:1.65; margin-top:14px; }
 .mk-panel .mk-warning { font-size:14px; color:var(--warn-ink); background:var(--warn-bg); border-radius:10px; padding:11px 14px; margin:12px 0; }
 .mk-modes { margin:15px 0 17px; border-bottom:1px solid var(--line); gap:24px; }
@@ -153,7 +169,7 @@
 .mk-table { margin:12px 0; border-radius:10px; overflow:auto; max-height:440px; }
 .mk-table table { font-size:14px; text-align:right; width:100%; border-collapse:separate; border-spacing:0; white-space:nowrap; line-height:1.4; }
 .mk-table :is(th,td) { padding:10px 12px; font-weight:510; border-bottom:1px solid var(--rule); }
-.mk-table th { position:sticky; left:0; text-align:left; color:var(--ink); background:var(--card); max-width:180px; white-space:normal; font-weight:660; }
+.mk-table th { position:sticky; left:0; text-align:left; color:var(--ink); background:var(--card); min-width:74px; max-width:180px; white-space:normal; word-break:keep-all; font-weight:660; }
 .mk-table thead th { background:var(--soft); color:var(--sub); white-space:nowrap; font-size:13px; left:auto; top:0; z-index:1; text-align:right; }
 .mk-table thead th:first-child { left:0; z-index:2; text-align:left; }
 @media(max-width:700px) {

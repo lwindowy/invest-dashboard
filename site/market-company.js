@@ -237,6 +237,32 @@ const MarketCompany=(()=>{
         <a class="ui-link" href="#opportunities/explore/value/theme/${encodeURIComponent(s.name)}">관련 기업 비교 →</a></div>`;
     }).join('');
   }
+  function pulse(r,book,esc,csvBtn) {
+    const s=r.pulse?.peers;
+    if (!s) return '';
+    const {cycles,flowType,study}=MarketScreen;
+    const peer=`<h4>같은 업종의 1년 실적 · ${pick(cycles,s.phase)}</h4>
+      <p>자기 회사를 제외한 ${count(s.total)}곳 중 ${count(s.n)}곳을 비교했습니다. ${num(s.median)?
+        `${count(s.growing)}곳의 ${title(r)}이 늘었고 증가율 중앙값은 ${delta(s.median)}입니다.`:'비교할 자료가 부족합니다.'}</p>
+      ${note('업종 코드 앞 두 자리와 회계 유형이 같은 기업의 최근 4분기 합계를 그 전 4분기와 비교합니다. 금융은 직전 연간 순이익이 양수인 기업을 봅니다. 주가가 없는 기업도 포함합니다.')}`;
+    const c=book.channels?.[r.pulse.driver];
+    if (!c || c.phase!==r.pulse.phase) return peer;
+    const field=flowType(c);
+    const titleLine=`<h4 data-m-flow>구매 업종의 ${field} · ${pick(cycles,c.phase)}</h4>
+      <p>${esc(c.source)} → ${esc(c.target)}</p>`;
+    const caution=note(`업종 코드로 연결한 가설입니다. ${field} 증가를 이 회사의 수주로 보지 않습니다. <a class="ui-link" href="${study}/demand">과거에 통했는지 확인 →</a>`);
+    if (!c.members?.length) return peer+titleLine+`<p>${count(c.total)}곳 중 ${count(c.n)}곳만 비교해 추세 판단을 보류했습니다.</p>`+caution;
+    const samples=c.members.slice(0,5);
+    const exportRows=csvBtn('mk-flow',['기준일','구매 업종','지표','종목','CIK','결산일','접수일','최근 4분기 USD','이전 4분기 USD','증가율 %','공시'],
+      c.members.map(x=>[book.asof,c.source,field,x.t,x.cik,x.end,x.filed,x.now,x.prior,x.growth,source(x.cik,x.acc)]),'buyer-industry-'+r.t);
+    return peer+titleLine+
+      cells([['비교 / 전체',count(c.n)+' / '+count(c.total)],['증가한 기업',count(c.growing)+'곳'],['기업별 증가율 중앙값',delta(c.median)],
+        [field+' 합계 변화',delta(c.overall)],['직전 최대 기업 비중',percent(c.largest)],['자체 매출 4분기 변화',delta(r.annual)]])+
+      `<p>${iso(c.first)}${c.first===c.last?'':'~'+iso(c.last)} 결산 합계 ${dollars(c.prior)} → ${dollars(c.amount)}. ${c.largest>=40?'한 회사의 비중이 커서 합계와 중앙값을 함께 보세요.':''}</p>
+        <div class="mk-tools mk-count"><span>직전 ${field} 상위 ${count(samples.length)}곳</span>${exportRows}</div>`+
+      table('구매 업종 기업별 근거',['공시','최근 4분기','직전 4분기','증가율','접수일'],samples.map(x=>[
+        outside(source(x.cik,x.acc),x.t,esc),dollars(x.now),dollars(x.prior),delta(x.growth),iso(x.filed)]))+caution;
+  }
   function industry(r,book,esc,data,csvBtn) {
     const e=r.evidence || {}, p=r.peer || {}, d=book.demand?.[r.industry];
     const order=e.order;
@@ -254,7 +280,7 @@ const MarketCompany=(()=>{
       summary.lines.map(a=>[esc(a.name),percent(a.weight),delta(a.growth),points(a.points)]))}`:'';
     const issuer=SectorDemand.create({esc,csvBtn}).company({t:r.t,cik:r.cik},data);
     const themes=hypotheses(r,data,esc);
-    return panel('산업 수요와 사업 경쟁력',current+issuer+views+(margin?receipt+group:'')+parts+themes+
+    return panel('산업 수요와 사업 경쟁력',current+issuer+views+(margin?receipt+group:'')+pulse(r,book,esc,csvBtn)+parts+themes+
       note('계약 잔액이 곧바로 매출이 되지는 않습니다. 성장과 수익성은 경쟁우위의 간접 근거입니다. 산업 가설은 해당 기업의 수주나 공급 관계를 입증하지 않습니다. 고객 집중도와 대체 기술은 원문에서 확인하세요.'));
   }
   function management(r,esc) {
