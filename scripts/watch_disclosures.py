@@ -31,6 +31,76 @@ GROUPS = (
 TAGS = {tag for _, _, tags in GROUPS for tag in tags}
 
 
+def domestic(item, stock, picture, today):
+    """Comparable Korean quarterly balances from the same statements as revenue."""
+    ticker = item["ticker"]
+    fund = stock.get("fund") or {}
+    if (
+        item["market"] != "kr"
+        or stock.get("ticker") != ticker
+        or picture.get("kind") != "yahoo"
+        or picture.get("currency") != "KRW"
+        or fund.get("currency") != "KRW"
+        or not valid_date(fund.get("fetched"), today, 14)
+        or any(picture.get(key) for key in ("aged", "blocked", "waiting", "mismatch"))
+    ):
+        return {}
+    qs = picture.get("quarters") or []
+    if not qs or not qs[-1].get("base"):
+        return {}
+    last = qs[-1]
+    inputs = []
+    for end in (last["end"], last["base"]):
+        rows = [q for q in fund.get("quarters", []) if q.get("date") == end]
+        if len(rows) != 1 or not any(q["end"] == end and q["revenue"] == rows[0].get("revenue") for q in qs):
+            return {}
+        inputs.append(rows[0])
+    current, prior = inputs
+
+    def inventory(r):
+        keys = ("materials", "inProgress", "finished", "otherStock", "allowance")
+        values = {k: number(r[k]) for k in keys if r.get(k) is not None}
+        if (
+            not values
+            or None in values.values()
+            or values.get("allowance", 0) > 0
+            or any(v < 0 for k, v in values.items() if k != "allowance")
+            or sum(values.values()) != number(r.get("inventory"))
+        ):
+            return set()
+        return set(values)
+
+    keys = inventory(current)
+    if keys != inventory(prior):
+        keys = set()
+    rows = []
+    for key, label, _ in GROUPS:
+        x, y = number(current.get(key)), number(prior.get(key))
+        if x is None or y is None or x < 0 or y <= 0:
+            continue
+        if key == "deferred":
+            if any(
+                number(r.get("current_liabilities")) is None or r["current_liabilities"] < r[key]
+                for r in inputs
+            ):
+                continue
+            label = "유동 이연수익"
+        elif key not in keys:
+            continue
+        rows.append(dict(key=key, label=label, amount=x, prior=y, rate=round((x / y - 1) * 100, 2)))
+    if not rows:
+        return {}
+    return dict(
+        end=last["end"],
+        base=last["base"],
+        issued=fund["fetched"],
+        url=f"https://finance.yahoo.com/quote/{ticker}/balance-sheet/",
+        rows=rows,
+        source="yahoo",
+        previous=bool(stock.get("stale") or fund.get("stale")),
+    )
+
+
 def receipt(x, today):
     return (
         valid_date(x.get("filed"), today, 3 * 366)

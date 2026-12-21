@@ -212,7 +212,14 @@ function createWatchResearch({esc,fmt,money,signed}) {
     let body=stats([['분기 매출',m(q.revenue)],['직전 분기 대비',pct(q.sequential)],['성장률 변화',number(q.acceleration)?signed(q.acceleration,1,'%p'):'–'],
       ['연속 매출 성장',number(f.growthStreak)?f.growthStreak+'분기':'–'],['분기 영업이익',m(q.op_income)],['이익률 전년 차이',number(q.marginDelta)?signed(q.marginDelta,1,'%p'):'–'],
       ['희석주식 수 전년비',pct(q.dilution)],['주식 보상 / 매출',rate(f.sbcPct)]]);
-    body+=`<p class="wr-foot">성장률 변화는 전년 동기 대비 성장률이 직전 분기보다 얼마나 바뀌었는지 나타냅니다. 주당 수치는 분할을 확인한 희석 가중평균 주식 수를 씁니다.</p>`;
+    const shares={
+      checked:'국내 주당 성장은 두 분기 모두 주식분할 기록이 없고 희석주식 수와 주당순이익의 곱이 보통주 귀속 순이익과 0.5% 이내로 일치할 때 계산합니다.',
+      split:'비교 기간에 주식분할이 있거나 일별 분할 이력을 충분히 확인하지 못해 주당 비교를 보류했습니다.',
+      missing:'희석 가중평균 주식 수와 순이익을 함께 확인할 수 없어 주당 비교를 보류했습니다.',
+      period:'전년 같은 분기의 희석주식 수를 대조할 결산 자료가 부족합니다.',
+      income:'희석주식 수와 주당순이익의 곱이 보통주 귀속 순이익과 0.5% 넘게 달라 주당 비교를 보류했습니다. 우선주 배분과 반올림 영향을 확인하세요.'
+    };
+    body+=`<p class="wr-foot">성장률 변화는 전년 동기 대비 성장률이 직전 분기보다 얼마나 바뀌었는지 나타냅니다. ${shares[f.shareCheck] || '주당 수치는 분할을 확인한 희석 가중평균 주식 수를 씁니다.'}</p>`;
     body+=`<h4>현금과 부채</h4>`+stats([['현금 및 현금성 자산',m(q.cash)],['단기 금융자산',m(q.short_investments)],['총차입금',m(q.debt)],
       ['유동비율',multiple(f.currentRatio)],['영업현금흐름',m(q.ocf)],['설비투자',m(q.capex)],['설비투자 / 매출',rate(f.capexPct)],['연구개발 / 매출',rate(f.rndPct)]]);
     if (number(f.cashLessDebt) || number(f.currentDebt)) body+=stats([['현금 − 총차입금',m(f.cashLessDebt)],['1년 내 차입금',m(f.currentDebt)],['현금 / 단기 차입금',multiple(f.debtCoverage)]]);
@@ -361,9 +368,11 @@ function createWatchResearch({esc,fmt,money,signed}) {
     if (op.uncertain) body+='<p class="wr-alert">영업 지표의 원문 금액이나 변화율이 맞지 않아 해당 항목을 보류했습니다.</p>';
     const pair=op.balances;
     if (pair?.rows?.length) {
-      const values=table('공시 영업 지표',['항목',date(pair.base),date(pair.end),'전년비'],pair.rows.map(x=>[esc(x.label),m(x.prior),m(x.amount),pct(x.rate)]));
-      const sources=`<p class="wr-foot">${link(pair.priorUrl,'전년 공시')} · ${link(pair.url,date(pair.issued)+' 공시')}${pair.archive?' · 보관 원문':''}. 계약 잔액은 수익으로 인식되는 시점이 다를 수 있습니다. 재고·설비 증가는 수요와 함께 확인하세요.</p>`;
-      const title=(pair.previous?'이전 결산 영업 지표':'공시 영업 지표')+' · '+date(pair.end);
+      const kr=pair.source==='yahoo', label=kr?'분기 재무상태표':'공시 영업 지표';
+      const values=table(label,['항목',date(pair.base),date(pair.end),'전년비'],pair.rows.map(x=>[esc(x.label),m(x.prior),m(x.amount),pct(x.rate)]));
+      const sources=kr?`<p class="wr-foot">${link(pair.url,'Yahoo Finance')} · ${date(pair.issued)} 수집. 재고는 평가충당금 등 조정 내역을 반영한 합계가 두 분기 모두 맞을 때 세부 금액을 표시합니다. 재고나 선수금 증가는 매출과 함께 확인하세요.</p>`:
+        `<p class="wr-foot">${link(pair.priorUrl,'전년 공시')} · ${link(pair.url,date(pair.issued)+' 공시')}${pair.archive?' · 보관 원문':''}. 계약 잔액은 수익으로 인식되는 시점이 다를 수 있습니다. 재고·설비 증가는 수요와 함께 확인하세요.</p>`;
+      const title=(pair.previous?'이전 ':'')+label+' · '+date(pair.end);
       body+=pair.previous || examples?group(title,values+sources,false,'wr-balances'):`<h4>${title}</h4>${values}${sources}`;
     }
     if (!examples && !metrics.length && !op.drivers && (!pair || pair.previous) && !op.orders && !op.deferred) body+='<p class="wr-foot">이 회사의 출하·가동·고객 지표는 아직 확인하지 못했습니다. 위의 업종별 항목은 다음 공시에서 검증할 가설입니다.</p>';

@@ -106,3 +106,21 @@ test('finance views explain the omitted cash yield and multiple-based valuation 
   assert.match(html,/시가총액 \/ 자기자본/);
   assert.doesNotMatch(html,/잉여현금 수익률|undefined|NaN/);
 });
+
+test('domestic balances retain the secondary source and explain an EPS mismatch',()=>{
+  const {data,item}=snapshot();
+  const local={...row,market:'kr'};
+  item.market='kr';
+  data.watchlist={us:[],kr:[local]};
+  item.report.industry={key:'chips',name:'반도체'};
+  item.report.financial={currency:'KRW',kind:'yahoo',end:'2026-03-31',shareCheck:'income',
+    quarters:[{end:'2026-03-31',revenue:30000000000}]};
+  item.report.operations={balances:{source:'yahoo',base:'2025-03-31',end:'2026-03-31',issued:'2026-06-25',
+    url:'https://finance.yahoo.com/quote/005930.KS/balance-sheet/',rows:[{label:'완제품 재고',prior:10,amount:20,rate:100}]}};
+  item.report.state='partial';
+  const html=research.card(data,local,true);
+  assert.match(html,/완제품 재고/);
+  assert.match(html,/0\.5% 넘게/);
+  assert.match(html,/평가충당금/);
+  assert.doesNotMatch(html,/전년 공시|undefined|NaN/);
+});

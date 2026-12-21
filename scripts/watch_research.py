@@ -118,7 +118,11 @@ def analyze(item, data, fin, rows, now, pool, extras=None, dart=None):
         if value.get("comparisons"):
             value["comparisons"] = [x for x in value["comparisons"] if x["metric"] != "screenYield"]
     operations = watch_evidence.operating(item, data, row, company, picture, docs, today)
-    balances = watch_disclosures.comparable(item, company, picture, docs, today)
+    balances = (
+        watch_disclosures.domestic(item, stock, picture, today)
+        if item["market"] == "kr" and not special
+        else watch_disclosures.comparable(item, company, picture, docs, today)
+    )
     if balances and not balances["previous"]:
         # When a scanned report and an original statement overlap, do not
         # repeat a figure or hide a discrepancy behind a preferred source.

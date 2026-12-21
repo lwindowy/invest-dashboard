@@ -371,6 +371,41 @@ def capital_quality(f, *, special=False):
     return dict(result, start=start["end"], end=end["end"], special=special) if result else {}
 
 
+def domestic_shares(qs, stock, today):
+    """Use the same quarterly KRW series for both observations. Never infer shares from EPS."""
+    fund = stock["fund"]
+    last = qs[-1]
+    peers = [q for q in qs[:-1] if 355 <= period_gap(last["end"], q["end"]) <= 375]
+    if len(peers) != 1:
+        return "period"
+    base = peers[0]
+    window = stock.get("splitWindow") or {}
+    if (
+        not valid_date(window.get("end"), today, 10)
+        or not valid_date(window.get("start"), today, 760)
+        or period_gap(base["end"], window["start"]) < 105
+        or window["end"] < last["end"]
+        or type(window.get("tradingDays")) is not int
+        or window["tradingDays"] < 250
+    ):
+        return "split"
+    sources = {r["date"]: r for r in fund["quarters"] if r.get("date")}
+    pair = []
+    for q in (base, last):
+        record = sources[q["end"]]
+        count, eps, net = (number(record.get(k)) for k in ("avgDiluted", "eps", "commonIncome"))
+        if not positive(count) or not eps or not net or count > 1e12:
+            return "missing"
+        # Allow at most a 0.5% difference. Preferred-share allocations or
+        # rounding can explain it, but an unverified denominator cannot be used.
+        if abs(count * eps - net) > abs(net) * 0.005:
+            return "income"
+        pair.append((q, count))
+    for q, count in pair:
+        q.update(shares_diluted=count, perShare=ratio(q["revenue"], count, 1, 6))
+    return "checked"
+
+
 def financials(item, stock, company, fetched, today):
     """Pick a whole set of homogeneous quarters. Falling back is explicit."""
     feed = item.get("feed") or {}
@@ -429,7 +464,12 @@ def financials(item, stock, company, fetched, today):
         return dict(blocked="correction", end=end)
     if not link and kind == "sec":
         link = next((d for d in docs if d["end"] == end and d["form"] in ("10-Q", "10-K", "20-F")), None)
+    basis = None
+    if kind == "yahoo" and qs and item["market"] == "kr":
+        basis = domestic_shares(qs, stock, today)
     out = financial_picture(qs, ys, today)
+    if basis:
+        out["shareCheck"] = basis
     out.update(
         kind=kind,
         currency=unit,

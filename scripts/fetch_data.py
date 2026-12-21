@@ -106,13 +106,16 @@ def fetch_yahoo(symbols):
             time.sleep(5 * attempt)
         try:
             df = yf.download(todo, period="2y", interval="1d", group_by="ticker",
-                             auto_adjust=False, progress=False, threads=False)
+                             auto_adjust=False, progress=False, threads=False, actions=True)
         except Exception as exc:  # 네트워크·차단 등
             last_err = exc
             continue
         for s in todo:
             try:
-                bars = df[s][["High", "Low", "Close"]].dropna(subset=["Close"])
+                columns = ["High", "Low", "Close"]
+                if s.endswith((".KS", ".KQ")) and "Stock Splits" in df[s]:
+                    columns.append("Stock Splits")
+                bars = df[s][columns].dropna(subset=["Close"])
             except KeyError:
                 continue
             if len(bars) >= 2:
@@ -917,6 +920,16 @@ def fundamentals(ticker, old, today, quotes=None):
                             ("inventory","Inventory"), ("receivables","Receivables")]:
                 if isinstance(bal, pd.DataFrame):
                     q[k] = row(bal, name, col)
+            if (ticker.endswith((".KS", ".KQ")) and info.get("financialCurrency") == "KRW"
+                    and info.get("currency") == "KRW" and info.get("symbol") == ticker):
+                q["commonIncome"] = row(inc, "Net Income Common Stockholders", col)
+                q["avgDiluted"] = row(inc, "Diluted Average Shares", col)
+                if isinstance(bal, pd.DataFrame):
+                    for k, name in [("inProgress","Work In Process"), ("materials","Raw Materials"),
+                                    ("finished","Finished Goods"), ("otherStock","Other Inventories"),
+                                    ("allowance","Inventories Adjustments Allowances"),
+                                    ("deferred","Current Deferred Revenue")]:
+                        q[k] = row(bal, name, col)
             if q["revenue"] is not None:
                 fund["quarters"].append(q)
     except Exception as exc:
@@ -1019,6 +1032,19 @@ def estimate_log(old, fund, today):
     return [v for v in history if v["day"] != day] + [{"day": day, "event": event, "eps": value}]
 
 
+def split_window(bars):
+    """Keep a bounded daily split check from the same KR price request. Missing actions are unknown."""
+    if "Stock Splits" not in bars or not bars.index.is_unique or not bars.index.is_monotonic_increasing:
+        return None
+    values = bars["Stock Splits"]
+    if len(values) < 2 or not values.eq(0).fillna(False).all():
+        return None
+    dates = values.index
+    if (dates[1:] - dates[:-1]).max() > pd.Timedelta(days=14):
+        return None
+    return dict(start=day(dates[0]), end=day(dates[-1]), tradingDays=len(values))
+
+
 def stock_detail(entry, market, row, ctx, old):
     """종목 한 장 요약에 필요한 값. 가격 계열은 매번, 재무 계열은 하루 한 번 갱신한다."""
     bars = ctx["yahoo"][entry["ticker"]]
@@ -1039,6 +1065,8 @@ def stock_detail(entry, market, row, ctx, old):
     except Exception as exc:
         warn(f"재무 {entry['ticker']}", exc)
         detail["fund"] = {**old_fund, "stale": True} if old_fund else None
+    if market == "kr":
+        detail["splitWindow"] = split_window(bars)
     detail["eps_log"] = estimate_log(old, detail["fund"], ctx["today"])
     detail["news"] = stock_news(entry, (old or {}).get("news"), (detail["fund"] or {}).get("long_name"))
     return detail

@@ -159,3 +159,118 @@ class DomesticYears(unittest.TestCase):
         fetch.domestic_years(None, later, fund, today + dt.timedelta(days=6))
         self.assertEqual(later["annualFetched"], str(today))
         self.assertEqual(later["annual"], fund["annual"])
+
+
+class DomesticQuarters(unittest.TestCase):
+    today = dt.date(2026, 6, 25)
+
+    def setUp(self):
+        self.base = dict(
+            date="2025-03-31",
+            revenue=100,
+            avgDiluted=10,
+            commonIncome=20,
+            eps=2,
+            inventory=80,
+            materials=20,
+            inProgress=40,
+            finished=25,
+            allowance=-5,
+            current_liabilities=40,
+            deferred=10,
+        )
+        self.last = dict(
+            self.base,
+            date="2026-03-31",
+            revenue=165,
+            avgDiluted=11,
+            commonIncome=33,
+            eps=3,
+            inventory=95,
+            materials=25,
+            finished=35,
+            deferred=8,
+        )
+        self.item = dict(ticker=SYMBOL, market="kr")
+        self.stock = dict(
+            self.item,
+            fund=dict(fetched=str(self.today), currency="KRW", quarters=[self.base, self.last]),
+            splitWindow=dict(start="2024-11-25", end="2026-06-25", tradingDays=380),
+        )
+
+    def numbers(self):
+        import watch_numbers
+
+        return watch_numbers.financials(self.item, self.stock, {}, None, self.today)
+
+    def balances(self):
+        import watch_disclosures
+
+        result = watch_disclosures.domestic(self.item, self.stock, self.numbers(), self.today)
+        return {row["key"]: row["rate"] for row in result.get("rows", [])}
+
+    def test_checked_share_growth_and_reconciled_inventory(self):
+        q = self.numbers()["quarters"][-1]
+        self.assertEqual((q["growth"], q["dilution"], q["perGrowth"]), (65, 10, 50))
+        self.assertEqual(self.balances(), dict(inProgress=0, materials=25, finished=40, deferred=-20))
+        self.last["inventory"] = 100  # gross total ignores the valuation adjustment
+        self.assertEqual(self.balances(), dict(deferred=-20))
+        self.last["current_liabilities"] = 7
+        self.assertFalse(self.balances())
+        self.last.pop("allowance")  # even a reconciled figure requires the same components
+        self.assertFalse(self.balances())
+
+    def test_avoid_unchecked_shares_and_stale_balance_inference(self):
+        for window in (
+            None,
+            dict(self.stock["splitWindow"], tradingDays=20),
+            dict(self.stock["splitWindow"], end="2026-04-21"),
+        ):
+            self.stock["splitWindow"] = window
+            self.assertEqual(self.numbers()["shareCheck"], "split")
+            self.assertNotIn("perGrowth", self.numbers()["quarters"][-1])
+        self.setUp()
+        self.last["commonIncome"] = 36
+        self.assertEqual(self.numbers()["shareCheck"], "income")
+        self.assertNotIn("dilution", self.numbers()["quarters"][-1])
+        self.last["eps"] = None
+        self.assertEqual(self.numbers()["shareCheck"], "missing")
+        self.stock["fund"]["currency"] = "USD"
+        self.assertFalse(self.balances())
+
+    def test_same_kr_request_reads_split_series_without_changing_us_bars(self):
+        from unittest.mock import patch
+
+        import fetch_data as fetch
+        import pandas as pd
+
+        frame = pd.DataFrame(
+            {"High": 12, "Low": 9, "Close": 10, "Stock Splits": 0.0},
+            index=pd.bdate_range("2024-11-25", self.today),
+        )
+        with patch.object(
+            fetch.yf, "download", return_value=pd.concat({SYMBOL: frame, "TEST": frame}, axis=1)
+        ) as download:
+            found = fetch.fetch_yahoo([SYMBOL, "TEST"])
+            self.assertTrue(download.call_args.kwargs["actions"])
+            self.assertListEqual(list(found["TEST"].columns), ["High", "Low", "Close"])
+            self.assertEqual(fetch.split_window(found[SYMBOL])["tradingDays"], len(frame))
+        self.assertIsNone(fetch.split_window(frame.drop(frame.index[10:50])))
+        self.assertIsNone(fetch.split_window(found["TEST"]))
+        for event in (2, 0.1, None):
+            frame.loc[frame.index[50], "Stock Splits"] = event
+            self.assertIsNone(fetch.split_window(frame))
+
+    def test_domestic_research_needs_dated_reconciled_operating_inputs(self):
+        import watch_research
+
+        now = dt.datetime.combine(self.today, dt.time(18), watch_research.KST)
+        data = dict(stocks={SYMBOL: self.stock})
+        note = watch_research.analyze(self.item, data, {}, {}, now, {})
+        self.assertTrue(note["coverage"]["operations"])
+        balances = note["operations"]["balances"]
+        self.assertEqual(balances["source"], "yahoo")
+        self.assertEqual(balances["issued"], str(self.today))
+        self.stock["stale"] = True
+        note = watch_research.analyze(self.item, data, {}, {}, now, {})
+        self.assertFalse(note["coverage"]["operations"])
