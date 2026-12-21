@@ -47,7 +47,8 @@
 .mk-demand li button span:last-child { text-align:right; white-space:nowrap; font-weight:660; }
 .mk-demand li small { display:block; font-size:13px; color:var(--sub); font-weight:500; }
 .mk-demand li span:first-child small { color:var(--accent-ink); }
-.mk-flow { scroll-margin-top:92px; }
+.mk-flow,.mk-sheet:has([data-m-recovery-study]) { scroll-margin-top:92px; }
+.mk-panel [data-m-recovery-study] .mk-table th[scope="row"] { white-space:nowrap; }
 .mk-flow .mk-table tbody th { min-width:92px; white-space:nowrap; }
 .mk-flow .mk-tools { margin:14px 0; }
 .mk-flow .mk-tools select { max-width:100%; min-width:0; }

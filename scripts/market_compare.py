@@ -13,12 +13,28 @@ from statistics import mean, median
 
 from market_basis import keep
 from market_pairs import MAX_RATIO, NEIGHBORS
+from market_recovery import GROUPS
 from market_scope import ALTERNATIVE, FIELDS, PPE
 from market_summary import write
 from review_prices import finite, positive
 
 CONTROL_HASH = "a5331eeb286656a397b4f336265b5187e08c6d157d1fea265cc0142c13cbe87c"
 SPEND_HASH = "8aedaf4f7df25296a0b83c41bf90b285bd2ab4b0b36a5398ba1ddf78ef082e0c"
+RECOVERY_HASH = "d898cfaff9f96c476c6f477ac799194371e8bf8c232bef46c6241d4438f9d08b"
+RECOVERY_FIELDS = (
+    "level",
+    "sales",
+    "margin",
+    "funds",
+    "price",
+    "perShare",
+    "opMargin",
+    "improvement",
+    "fcf",
+    "runway",
+    "liabilities",
+    "peer",
+)
 MASKS = {"basket": 1, "candidate": 2, "discountTurn": 4, "room": 8, "union": 15}
 
 
@@ -193,7 +209,69 @@ def sensitivity(index, report, n):
     )
 
 
-def build(controls, folder, spending):
+def attach_profiles(index, values):
+    if set(index) != set(values):
+        raise ValueError("missing observation dates")
+    summary = {}
+    for day, group in values.items():
+        summary[day] = []
+        for cik, acc, profile in group:
+            r = index[day][cik]
+            if (
+                "recovery" in r
+                or r["acc"] != acc
+                or r["reason"] != "loss"
+                or profile["level"] not in range(len(GROUPS))
+                or set(profile) - set(RECOVERY_FIELDS)
+            ):
+                raise ValueError("different pre-profit cohort")
+            r["recovery"] = profile
+            summary[day].append([cik, *(profile.get(k) for k in RECOVERY_FIELDS)])
+    return summary
+
+
+def recovery_study(index, report, n):
+    spy = {g["day"]: g["benchmarks"]["SPY"]["gain"] for g in report["series"]}
+    all_rows = [r for day, items in index.items() if day in spy for r in items.values()]
+    initial = first(all_rows)
+    study = {}
+    for number, label in enumerate(GROUPS):
+
+        def stage(group):
+            return [r for r in group if r.get("recovery", {}).get("level", -1) >= number]
+
+        repeated = stage(all_rows)
+        selected = first(repeated)
+        stats = dict(
+            n=len(repeated), signal=first_stats(selected, n, spy), initial=first_stats(stage(initial), n, spy)
+        )
+        if int(n) >= 36:
+            # Only the 36-month admission window is used for accounts, even
+            # when a separate 60-month price follow-up exists.
+            linked = [r for r in selected if r.get("observed")]
+            if any(r["observed"]["status"] not in ("turn", "negative") for r in linked):
+                raise ValueError("inconsistent initial income")
+
+            def result(rows):
+                values = [gain(r, n) for r in rows if gain(r, n) is not None]
+                return dict(
+                    total=len(rows),
+                    known=len(values),
+                    five=sum(x >= 400 for x in values),
+                    half=sum(x <= -50 for x in values),
+                    median=average(values, median),
+                )
+
+            stats["accounting"] = {
+                k: result([r for r in selected if (r.get("observed") or {}).get("status") == k])
+                for k in ("turn", "negative", None)
+            }
+            stats["accounting"]["unknown"] = stats["accounting"].pop(None)
+        study[label] = stats
+    return study
+
+
+def build(controls, folder, spending, recovery):
     raw = controls.read_bytes()
     if hashlib.sha256(raw).hexdigest() != CONTROL_HASH:
         raise ValueError("the match list was not frozen on the same basis")
@@ -202,6 +280,10 @@ def build(controls, folder, spending):
     if hashlib.sha256(extra).hexdigest() != SPEND_HASH:
         raise ValueError("unexpected supplemental capex sensitivity")
     data = json.loads(extra)
+    profiles = recovery.read_bytes()
+    if hashlib.sha256(profiles).hexdigest() != RECOVERY_HASH:
+        raise ValueError("different pre-profit assumptions")
+    losses = json.loads(profiles)
     if tuple(data["columns"]) != FIELDS:
         raise ValueError("column order mismatch")
     for era, aggregate, audit in (
@@ -214,6 +296,9 @@ def build(controls, folder, spending):
             raise ValueError("study dates do not match")
         index = keyed(frozen[era], records)
         attach_spending(index, data[era])
+        records["recoveryVersion"] = report["recoveryVersion"] = RECOVERY_HASH
+        records["recoveryFields"] = RECOVERY_FIELDS
+        records["recoveryData"] = attach_profiles(index, losses[era])
         records["spendVersion"] = report["spendVersion"] = SPEND_HASH
         records["spendData"] = data[era]
         report["controls"] = records["controls"] = CONTROL_HASH
@@ -221,6 +306,7 @@ def build(controls, folder, spending):
         for n, h in report["horizons"].items():
             h["issuerStudy"] = evaluate(index, h, n)
             h["spending"] = sensitivity(index, h, n)
+            h["recovery"] = recovery_study(index, h, n)
             s = h["issuerStudy"]["lanes"]["union"]
             print(era, n, s["signal"]["total"], s["matched"]["complete"], s["matched"].get("gap"))
         write(outputs[0], report)
@@ -232,4 +318,5 @@ if __name__ == "__main__":
     parser.add_argument("controls", type=Path)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--spending", type=Path, required=True)
+    parser.add_argument("--recovery", type=Path, required=True)
     build(**vars(parser.parse_args()))

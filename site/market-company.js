@@ -356,6 +356,7 @@ const MarketCompany=(()=>{
       <div class="mk-signal">${verdict(r)}</div>${sustained(r)}${incomplete(r)}
       <h3>다음에 확인할 점</h3>${review(r)}
       <div class="mk-tools mk-actions">${outside(r.url,'SEC 공시 '+iso(r.filed),esc)}${detail}${download}</div></div>
+      ${r.recovery?panel('흑자 전 점검과 실패 사례',MarketRecovery.conditions(r)+`<a class="ui-link" href="${MarketScreen.study}/recovery">같은 단계에서 상승·하락한 기업 보기 →</a>`):''}
       ${reconciliation(r)}${unitProfit(r)}${scenarios(r)}${history(r,esc)}${prices(r,book,esc)}${statements(r)}${industry(r,book,esc,d,csvBtn)}
       ${management(r,esc)}${capital(r)}${score(r)}
       <p class="mk-caption">공시 재가공 자료 ${iso(book.accounts)} · 현재 주가와 다를 수 있습니다. 표의 금액은 미국 달러입니다.</p>

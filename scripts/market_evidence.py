@@ -10,6 +10,7 @@ from datetime import date
 
 import market_analogs
 import market_potential
+import market_recovery
 from market_basis import divide, keep
 from market_turns import classify
 from review_prices import finite, positive, recent
@@ -199,6 +200,8 @@ def enrich(rows, scan, today):
             r["evidence"] = info
         if warnings := attention(r):
             r["attention"] = warnings
+        if profile := market_recovery.profile(r):
+            r["recovery"] = profile
         if cap := annual_capital(r):
             r["capital"] = cap
         if "wait" not in r:

@@ -4,6 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const mk=global.MarketScreen=require('../site/market-screen.js');
 const company=global.MarketCompany=require('../site/market-company.js');
+const recovery=global.MarketRecovery=require('../site/market-recovery.js');
 const comparison=global.MarketComparison=require('../site/market-comparison.js');
 const lab=require('../site/market-validation.js');
 const study=name=>JSON.parse(fs.readFileSync(path.join(__dirname,'..','site','studies','market-'+name+'.json')));
@@ -233,6 +234,7 @@ for (const [file,summary] of [['records','validation'],['vintage-records','vinta
     const raw=study(file), report=study(summary);
     assert.throws(()=>lab.expand({...raw,controls:'other'},report));
     assert.throws(()=>lab.expand({...raw,spendVersion:'other'},report));
+    assert.throws(()=>lab.expand({...raw,recoveryVersion:'other'},report));
     const rows=lab.expand(raw,report),average=n=>n.reduce((x,y)=>x+y,0)/n.length;
     const broken=structuredClone(raw.matches);
     const first=Object.values(broken).flat().find(x=>x[3].length===3);
@@ -241,6 +243,9 @@ for (const [file,summary] of [['records','validation'],['vintage-records','vinta
     const outlays=structuredClone(raw.spendData);
     Object.values(outlays).flat()[0][4]=-1;
     assert.throws(()=>lab.expand({...raw,spendData:outlays},report));
+    const damaged=structuredClone(raw.recoveryData);
+    Object.values(damaged).flat()[0][1]=4;
+    assert.throws(()=>lab.expand({...raw,recoveryData:damaged},report));
     const approx=(x,y)=>assert.ok(Math.abs(x-y)<.000501,JSON.stringify([x,y]));
     for(const [months,h] of Object.entries(report.horizons)){
       const s=h.issuerStudy,points=Object.fromEntries(h.series.map(x=>[x.day,x.benchmarks.SPY.gain]));
@@ -250,6 +255,27 @@ for (const [file,summary] of [['records','validation'],['vintage-records','vinta
       assert.equal(base.length,s.baseline.total);
       assert.equal(find('all','initial','outside').length,s.baseline.five-s.lanes.union.eligible.five);
       const cash=h.spending;
+      for(const [key,g] of Object.entries(h.recovery)){
+        const full=find(key,''),before=find(key,'initial'),pick=find(key,'first');
+        assert.equal(full.length,g.n);
+        assert.equal(before.length,g.initial.total);
+        assert.equal(pick.length,g.signal.total);
+        assert.equal(new Set(pick.map(x=>x.cik)).size,pick.length);
+        assert.equal(find(key,'first','five').length,g.signal.five);
+        assert.equal(find(key,'first','half').length,g.signal.half);
+        for (const x of pick) {
+          assert.equal(x.reason,'loss');
+          assert.equal(recovery.csv(x).length,recovery.headers.length);
+          if (key==='belowSales') assert.ok(x.ps<=x.recovery.peer+.0051 && x.recovery.funds && x.recovery.sales && x.recovery.margin);
+        }
+        if(g.accounting) for(const [outcome,z] of Object.entries(g.accounting)){
+          const cases=find(key,'first','later-'+outcome);
+          assert.equal(cases.length,z.total);
+          assert.equal(cases.filter(v=>Array.isArray(v['m'+months])).length,z.known);
+          assert.equal(cases.filter(v=>v['m'+months][0]>=400).length,z.five);
+          assert.equal(cases.filter(v=>v['m'+months][0]<=-50).length,z.half);
+        }
+      }
       assert.equal(find('spend','').length,cash.changed.n);
       assert.equal(find('extra','').length,cash.changed.added);
       assert.equal(find('extra','initial').length,cash.earliest.total);

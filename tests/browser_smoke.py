@@ -707,6 +707,13 @@ class Snapshot:
         loc('[data-m-record] summary').first.click()
         assert loc('.mk-case[open] [data-m-outlay]').count() and '잉여현금' in loc('.mk-case[open]').inner_text()
         self.check()
+        self.visit(lab+'/recovery','[data-m-recovery-study]')
+        loc('[data-m-recovery-study] a[href$="/later-turn"]').click()
+        loc('[data-m-record]').first.wait_for()
+        assert loc('[data-m-filter=result]').input_value()=='later-turn'
+        loc('[data-m-record] summary').first.click()
+        assert loc('.mk-case[open] [data-m-recovery]').count() and '흑자 전환' in loc('.mk-case[open]').inner_text()
+        self.check()
         self.visit(lab,'#mk [data-m-stats] h3')
         loc('[data-m-kind]').select_option('loss')
         loc('.mk-case summary').first.click()
@@ -790,6 +797,11 @@ class Snapshot:
             assert not any(x.startswith('market-detail-') for x in self.count)
         loc('[data-m-mode=early]').click()
         loc('[data-m-more]').click()
+        self.check()
+        loc('[data-m-losses]').click()
+        assert loc('[data-m-field=type]').input_value()=='preProfit'
+        loc('[data-m-field=type]').select_option('belowSales')
+        assert loc('[data-m-mode=all]').get_attribute('aria-pressed')=='true'
         self.check()
         loc('[data-m-mode=all]').click()
         loc('[data-m-page="1"]').click()
