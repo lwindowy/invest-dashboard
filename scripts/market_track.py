@@ -133,6 +133,71 @@ def first_month(now, day, rows, mode="basket"):
     )
 
 
+def criteria(r):
+    """Use the same flags as the historical quarterly account. No current ranking is inferred later."""
+    return (
+        int(bool(r.get("slot")))
+        + 2 * bool(r.get("rank"))
+        + 4 * ((r.get("early") or {}).get("stage") == "relative")
+        + 8 * (r.get("step") == "pass")
+        + 16 * (r["growth"] >= 15 and r["prior"] >= 10)
+    )
+
+
+def initial(row):
+    return dict(
+        t=row["t"],
+        cik=row["cik"],
+        sic=row["sic"],
+        industry=row["industry"],
+        acc=row["acc"],
+        flags=criteria(row),
+        reason=row["reason"],
+        quote=row["price"],
+    )
+
+
+def first_reviews(runs, now, day, rows):
+    """One first comparable observation per SEC issuer, including all non-selections.
+
+    Record the first later qualification separately, never as an initial hit.
+    A renamed or reused symbol cannot replace an existing observation.
+    """
+    seen = set()
+    current = str(now.astimezone(NY).date())
+    for cohort in runs.values():
+        for old in cohort["selected"]:
+            seen.add(old["cik"])
+            t = old["t"]
+            if (
+                old["flags"] & 15
+                or t in cohort["later"]
+                or current <= cohort["observed"]
+                or current > cohort["due"][-1]
+            ):
+                continue
+            r = rows.get(t)
+            if r and r["cik"] == old["cik"] and "wait" not in r and criteria(r) & 15:
+                cohort["later"][t] = dict(observed=current, reference=day, flags=criteria(r), acc=r["acc"])
+    additions = [initial(r) for r in rows.values() if "wait" not in r and r["cik"] not in seen]
+    if not additions:
+        return
+    created = now.isoformat(timespec="seconds")
+    if created in runs:
+        raise ValueError("conflicting first observation")
+    start = market_sessions.next_date(current)
+    runs[created] = dict(
+        observed=current,
+        created=created,
+        reference=day,
+        expected=start,
+        due=[horizon(start, n) for n in STEPS],
+        selected=sorted(additions, key=lambda r: r["cik"]),
+        later={},
+        positions={t: {} for t in (*BENCHMARKS, *(r["t"] for r in additions))},
+    )
+
+
 def confirm_recovered(recovered, previous, rows, day):
     """Only bridge a gap if the same issuer was known on both sides."""
     if not previous or not recovered:
@@ -197,6 +262,9 @@ def ledger(previous, now, day, rows, quotes, mode="basket", *, history=None):
                 raise ValueError("unexpected recovery day")
             update_cohort(cohort, past, rows, prices)
         update_cohort(cohort, day, rows, quotes)
+    if mode == "initial":
+        first_reviews(runs, now, day, rows)
+        return runs
     month = current[:7]
     if month not in runs and (record := first_month(now, day, rows, mode)):
         runs[month] = record

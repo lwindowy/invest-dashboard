@@ -8,6 +8,7 @@ const company=global.MarketCompany=require('../site/market-company.js');
 const recovery=global.MarketRecovery=require('../site/market-recovery.js');
 const comparison=global.MarketComparison=require('../site/market-comparison.js');
 const portfolio=require('../site/market-portfolio.js');
+const first=require('../site/market-first.js');
 const lab=require('../site/market-validation.js');
 const study=name=>JSON.parse(fs.readFileSync(path.join(__dirname,'..','site','studies','market-'+name+'.json')));
 const report=study('validation');
@@ -411,4 +412,34 @@ test('additional exchange and issuer estimates require matching SEC links, dates
     assert.ok(!x.validEvent({...sym,issuer:42}));
     assert.ok(!x.validEvent({...sym,shares:20}));
   }
+});
+
+test('the initial decision never learns from a subsequent selection or a future return',()=>{
+  const acc='0000000020-26-000011',marked='2027-01-15';
+  const selected=['A','B','C','D','E'].map((t,i)=>({t,cik:i+1,flags:[3,16,8,0,4][i],acc}));
+  const priced=gain=>({entry:2,asof:marked,gain,marks:{6:{gain}}});
+  const positions={A:priced(100),B:priced(400),C:priced(-50),D:priced(-99),E:{stop:'identity'},
+    SPY:priced(10),QQQ:{stop:'late'}};
+  const run={observed:'2026-06-15',marked,due:['2026-12-16','2027-06-16'],selected,positions,
+    later:{B:{observed:'2027-01-08',flags:4},D:{observed:'2026-12-16',flags:8}}};
+  const at=term=>first.expand({run},term);
+  const names=(term,scope)=>at(term).filter(x=>first.rowMatches(x,scope)).map(x=>x.t);
+  assert.deepEqual(names('6','picked'),['A','C','E']);
+  assert.deepEqual(names('6','later'),['D']);
+  assert.deepEqual(names('now','later'),['B','D']);
+  assert.deepEqual(names('6','skipped'),['B']);
+  assert.deepEqual(names('6','avoided'),['D']);
+  assert.deepEqual(names('6','unknown'),['E']);
+  assert.equal(at('6')[1].simple,true);
+  assert.deepEqual(first.summary(at('6')),{n:5,due:5,known:4,average:87.75,versus:77.75,pairs:4,twice:2,five:1,half:2});
+  assert.equal(names('12','pending').length,5);
+  assert.equal(first.summary(at('12')).average,null);
+  positions.C.pending=marked;
+  positions.SPY.pending=marked;
+  assert.deepEqual(names('now','unknown'),['C','E']);
+  assert.equal(first.summary(at('now')).versus,null);
+  assert.equal(first.summary(at('6')).pairs,4);
+  assert.throws(()=>first.expand({a:run,b:run},'now'));
+  selected[1].acc='missing';
+  assert.throws(()=>at('6'));
 });

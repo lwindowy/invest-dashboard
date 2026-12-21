@@ -783,6 +783,22 @@ class Snapshot:
             loc(f'[data-m-strategy="{k}"]').click()
             assert loc(f'[data-m-strategy="{k}"]').get_attribute("aria-pressed")=="true"
             self.check()
+        if m.get("initialLedger"):
+            loc('.mk-initial summary').click()
+            with p.expect_download() as download:
+                loc('[data-csv="mk-first"]').click()
+            with download.value.path().open(encoding='utf-8-sig') as handle:
+                initial=list(csv.DictReader(handle))
+            first=[x for run in m["initialLedger"].values() for x in run["selected"]]
+            assert len(initial)==len(first)==len({x["CIK"] for x in initial})
+            assert {int(x["CIK"]) for x in initial if x["첫 판정"]!="미선정"}=={
+                x["cik"] for x in first if x["flags"] & 15
+            }
+            assert all(not x["가격 수익률 %"] for x in initial if x["상태"]!="확인")
+            loc('[data-initial-term]').select_option("36")
+            loc('[data-initial-scope]').select_option('miss')
+            loc('[data-initial-industry]').select_option(index=1)
+            self.check()
         if not m.get("digest"):
             self.visit(desk,'[data-m-retry]')
             return

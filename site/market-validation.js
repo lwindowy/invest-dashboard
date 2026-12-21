@@ -611,7 +611,8 @@ const MarketValidation=(()=>{
         <button type="button" class="mk-pick" data-m-strategy="growthLedger">연속 성장과 가격</button>
       </div>
       <div data-m-track></div>
-      </div><div data-m-events>${eventList(m,u)}</div>`;
+      </div><div data-m-initial></div><div data-m-events>${eventList(m,u)}</div>`;
+    MarketFirst.mount(el.querySelector('[data-m-initial]'),m,u,currentLink);
     function render() {
       el.querySelectorAll('[data-m-strategy]').forEach(b=>b.setAttribute('aria-pressed',mode===b.dataset.mStrategy));
       const month=el.querySelector('[data-m-run]')?.value;

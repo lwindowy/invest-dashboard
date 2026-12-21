@@ -52,6 +52,7 @@ class ResearchRefresh(unittest.TestCase):
         missed = self.run_at(data, "2026-12-21T18:20:00-05:00")
         self.assertNotIn("digest", missed["marketResearch"])
         self.assertEqual(self.meta["ledger"], missed["marketResearch"]["ledger"])
+        self.assertEqual(self.meta["initialLedger"], missed["marketResearch"]["initialLedger"])
         self.assertTrue(missed["marketResearch"]["failed"])
         self.prices.side_effect = None
         self.prices.return_value["day"] = "2026-12-21"
@@ -99,10 +100,21 @@ class ResearchRefresh(unittest.TestCase):
         self.prices.return_value["quotes"]["A"]["price"] = 200
         lag = self.run_at(self.original, "2026-12-21T17:31:00-05:00")
         self.assertTrue(lag["marketResearch"]["lag"])
+        self.assertEqual(lag["marketResearch"]["initialLedger"], self.meta["initialLedger"])
         self.assertEqual(lag["marketResearch"]["checkpoint"], self.meta["checkpoint"])
         self.prices.return_value["day"] = "2026-12-21"
         healthy = self.run_at(lag, "2026-12-21T22:00:00-05:00")
         self.assertTrue(any(e["t"] == "A" and e["kind"] == "left" for e in healthy["marketResearch"]["events"]))
+
+    def test_older_report_without_first_ledger_uses_actual_upgrade_time(self):
+        older = copy.deepcopy(self.original)
+        older["marketResearch"].pop("initialLedger")
+        timestamp = "2026-12-18T18:38:00-05:00"
+        meta = self.run_at(older, timestamp)["marketResearch"]
+        self.assertEqual(list(meta["initialLedger"]), [timestamp])
+        self.assertEqual(meta["ledger"], self.meta["ledger"])
+        self.assertEqual(len(meta["initialLedger"][timestamp]["selected"]), meta["comparable"])
+        self.assertEqual(self.accounts.call_count, 1)
 
     def test_existing_same_day_file_can_seed_a_checkpoint_without_requery(self):
         older = copy.deepcopy(self.original)

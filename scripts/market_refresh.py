@@ -174,7 +174,7 @@ def overview(rows):
     )
 
 
-def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None, growth=None):
+def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None, growth=None, firsts=None):
     today = now.date()
     day = batch["day"]
     if (
@@ -209,6 +209,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
     updates = events or []
     turns = turns or {}
     growth = growth or {}
+    firsts = firsts or {}
     if not lag:
         if previous:
             base = previous.get("coverage") or overview(previous["rows"])
@@ -222,6 +223,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
         ledger = market_track.ledger(ledger, now, day, rows, prices, history=history)
         turns = market_track.ledger(turns, now, day, rows, prices, "discountTurn", history=history)
         growth = market_track.ledger(growth, now, day, rows, prices, "room", history=history)
+        firsts = market_track.ledger(firsts, now, day, rows, prices, "initial", history=history)
     report = dict(
         version=VERSION,
         generated=generated,
@@ -244,6 +246,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
         ledger=ledger,
         turnLedger=turns,
         growthLedger=growth,
+        initialLedger=firsts,
         events=updates,
         **stats,
     )
@@ -290,7 +293,8 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
     try:
         if prior_path:
             cached = read_cache(prior_path, old)
-        if (cached or old.get("failed") and not old.get("digest")) and not collect_due(old, now):
+        ready = cached and ("initialLedger" in old or old.get("lag") or old.get("failed"))
+        if (ready or old.get("failed") and not old.get("digest")) and not collect_due(old, now):
             meta = data["marketResearch"] = dict(old, **publish_files(folder, cached)) if cached else dict(old)
             if cached and not (old.get("lag") or old.get("failed") or old.get("checkpoint")):
                 meta["checkpoint"] = checkpoint(cached, old)
@@ -312,7 +316,7 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
             and prices is None
             and batch["day"] == session
             and recent(inputs["day"], now.date(), 4)
-            and any(old.get(k) for k in ("ledger", "turnLedger", "growthLedger"))
+            and any(old.get(k) for k in ("ledger", "turnLedger", "growthLedger", "initialLedger"))
         ):
             batch["recovered"] = market_sources.recover_prices(prior["asof"], batch["day"])
         panel, meta = build(
@@ -325,6 +329,7 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
             events=old.get("events"),
             turns=old.get("turnLedger"),
             growth=old.get("growthLedger"),
+            firsts=old.get("initialLedger"),
         )
         if cached and meta["lag"]:
             # A delayed partial update must not silently become the next
@@ -351,6 +356,7 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
                 ledger=old.get("ledger", {}),
                 turnLedger=old.get("turnLedger", {}),
                 growthLedger=old.get("growthLedger", {}),
+                initialLedger=old.get("initialLedger", {}),
                 events=old.get("events", []),
             )
         )
@@ -404,7 +410,7 @@ def verify_position(cohort, pos):
             raise ValueError("만기일과 결과 불일치")
 
 
-def verify_observations(prior, ledger):
+def verify_observations(prior, ledger, *, initial=False):
     for month, past in prior.items():
         now = ledger.get(month)
         if not now or any(
@@ -412,10 +418,13 @@ def verify_observations(prior, ledger):
         ):
             raise ValueError("전 산업 관찰 대상 변경")
         if now.get("marked", "") < past.get("marked", "") or (
-            now.get("marked") == past.get("marked") and now != past
+            now.get("marked") == past.get("marked")
+            and (now["positions"] != past["positions"] if initial else now != past)
         ):
             raise ValueError("추적 시점 또는 기록 변경")
         for t, pos in past["positions"].items():
+            if t not in now["positions"]:
+                raise ValueError("전 산업 관찰 기업 누락")
             new = now["positions"][t]
             if (pos.get("stop") or "60" in pos.get("marks", {})) and new != pos:
                 raise ValueError("종료된 관찰 변경")
@@ -433,7 +442,7 @@ def verify_observations(prior, ledger):
         selected = entry["selected"]
         names = {r["t"] for r in selected}
         if (
-            month != entry["observed"][:7]
+            month != (entry["created"] if initial else entry["observed"][:7])
             or entry["reference"] > entry["observed"]
             or entry.get("expected") != market_sessions.next_date(entry["observed"])
             or not names
@@ -445,6 +454,58 @@ def verify_observations(prior, ledger):
             raise ValueError("관찰 대상 식별 오류")
         for mark in entry["positions"].values():
             verify_position(entry, mark)
+
+
+def verify_firsts(prior, meta, rows=None):
+    old = prior.get("initialLedger", {})
+    saved = meta.get("initialLedger", {})
+    verify_observations(old, saved, initial=True)
+    if meta.get("lag") or meta.get("failed"):
+        if old != saved:
+            raise ValueError("지연 중 첫 비교 이력 변경")
+        return
+    if rows is None:
+        raise ValueError("최초 비교 명단 누락")
+    seen = set()
+    today = str(datetime.fromisoformat(meta["generated"]).astimezone(market_sources.NY).date())
+    for key, group in saved.items():
+        previous = old.get(key, {})
+        additions = group["later"]
+        earlier = previous.get("later", {})
+        if group["due"] != [market_track.horizon(group["expected"], n) for n in market_track.STEPS]:
+            raise ValueError("최초 비교의 만기 변경")
+        if set(additions) - {x["t"] for x in group["selected"]} or any(
+            additions.get(k) != v for k, v in earlier.items()
+        ):
+            raise ValueError("후속 최초 선정 변경")
+        if not previous and (
+            key != meta["generated"] or group["reference"] != meta["asof"] or "marked" in group
+        ):
+            raise ValueError("최초 관측일 오류")
+        for x in group["selected"]:
+            if x["cik"] in seen:
+                raise ValueError("최초 비교 기업 중복")
+            seen.add(x["cik"])
+            t = x["t"]
+            r = rows.get(t)
+            eligible = r and r["cik"] == x["cik"] and "wait" not in r
+            if not previous and (not eligible or x != market_track.initial(r) or group["observed"] != today):
+                raise ValueError("최초 비교 판정 불일치")
+            if t not in earlier:
+                late = None
+                if (
+                    eligible
+                    and not x["flags"] & 15
+                    and group["observed"] < today <= group["due"][-1]
+                    and market_track.criteria(r) & 15
+                ):
+                    late = dict(
+                        observed=today, reference=meta["asof"], flags=market_track.criteria(r), acc=r["acc"]
+                    )
+                if additions.get(t) != late:
+                    raise ValueError("나중에 통과한 기업 판정 오류")
+    if any("wait" not in x and x["cik"] not in seen for x in rows.values()):
+        raise ValueError("비교 가능 기업의 최초 관측 누락")
 
 
 def verify(folder, previous, current):
@@ -459,6 +520,7 @@ def verify(folder, previous, current):
     if (meta.get("lag") or meta.get("failed")) and meta.get("checkpoint") != old.get("checkpoint"):
         raise ValueError("지연 중 전 산업 비교 기준 변경")
     if not meta.get("digest") and meta.get("failed"):
+        verify_firsts(old, meta)
         return
     report = read_cache(folder / FILENAME, meta)
     if not report or any(meta[k] != v for k, v in overview(report["rows"]).items()):
@@ -467,6 +529,7 @@ def verify(folder, previous, current):
         raise ValueError("전 산업 비교 기준 불일치")
     market_publication.verify(folder, report, meta, encode)
     rows = report["rows"]
+    verify_firsts(old, meta, rows)
     if meta.get("watch", {}) != watch_links(current, rows):
         raise ValueError("전 산업 관심기업 연결 불일치")
     ids = {r["cik"] for r in rows.values()}

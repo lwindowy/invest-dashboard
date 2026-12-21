@@ -69,3 +69,4 @@ for name in validation records vintages vintage-records portfolio continuity; do
   printf '%s matches\n' "$file"
 done
 PYTHONPATH="$scripts${PYTHONPATH:+:$PYTHONPATH}" python "$scripts/../tests/market_replay.py" "$quotes" "$frozen"
+PYTHONPATH="$scripts${PYTHONPATH:+:$PYTHONPATH}" python "$scripts/../tests/market_first_replay.py" "$quotes" "$frozen"

@@ -104,6 +104,11 @@ def audit(snapshot, axe, ticker, theme):
             loc("[data-m-assume]").select_option("loss")
             loc("#mk details").evaluate_all("xs=>xs.forEach(x=>x.open=true)")
             check("market portfolio and constituents")
+        elif route == study+"/follow" and loc(".mk-initial").count():
+            loc(".mk-initial summary").click()
+            loc("[data-initial-term]").select_option("36")
+            loc("[data-initial-scope]").select_option("miss")
+            check("first observation for every issuer")
         elif route == desk:
             loc('[data-m-mode=early]').click()
             loc('[data-m-losses]').click()
