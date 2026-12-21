@@ -201,3 +201,17 @@
   .mk-report .mk-heading select { margin-top:9px; }
   .mk-panel .mk-report .mk-modes { justify-content:flex-start; gap:24px; }
 }
+
+/* Separate the earlier, fully matured study from the recent quarterly one. */
+.mk-panel .mk-era { font-size:14px; margin-left:auto; padding:8px 0; white-space:nowrap; }
+.mk-panel .mk-vintage { color:var(--sub); font-size:13px; line-height:1.55; margin:8px 0 13px; }
+@media (max-width:500px) {
+  .mk-panel .mk-report .mk-terms { gap:16px; }
+  .mk-panel .mk-era { font-size:13px; }
+  .mk-panel .mk-archive>.mk-tools { flex-wrap:wrap; }
+}
+@media (max-width:365px) {
+  .mk-panel .mk-report .mk-terms { gap:9px; flex-wrap:wrap; }
+  .mk-panel .mk-report .mk-terms .mk-pick { font-size:13px; }
+  .mk-panel .mk-era { font-size:12px; gap:1px; }
+}

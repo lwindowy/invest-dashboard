@@ -411,7 +411,7 @@ HEADINGS = (
 )
 
 
-def audit(trials):
+def audit(trials, *, headings=HEADINGS):
     cache = {}
     for trial in trials:
         for entry in trial["records"]:
@@ -455,8 +455,8 @@ def audit(trials):
     return dict(
         version=VERSION,
         asof=END,
-        columns=HEADINGS,
-        rows=[[row.get(k) for k in HEADINGS] for row in cache.values()],
+        columns=headings,
+        rows=[[row.get(k) for k in headings] for row in cache.values()],
     )
 
 

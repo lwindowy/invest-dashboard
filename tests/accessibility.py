@@ -75,6 +75,7 @@ def audit(snapshot, axe, ticker, theme):
     study = "opportunities/history/market"
     desk = "opportunities/review/market"
     routes.extend([(study,"#mk [data-m-stats] h3"),(study+"/records","[data-m-record]"),
+                   (study+"/vintage","#mk [data-m-horizon='60']"), (study+"/vintage-records","[data-m-record]"),
                    (study+"/follow","[data-m-track]")])
     if snapshot.data.get("marketResearch",{}).get("digest"):
         routes.append((desk,"[data-m-field=query]"))
@@ -89,11 +90,11 @@ def audit(snapshot, axe, ticker, theme):
     for route, ready in routes:
         snapshot.visit(route, ready)
         check(route)
-        if route == study or route == study + "/records":
+        if route in (study,study+"/records",study+"/vintage",study+"/vintage-records"):
             loc(".mk-case summary").first.click()
             loc("#mk .mk-sheet").evaluate_all("xs=>xs.forEach(x=>x.open=true)")
             check("market research expanded "+route)
-            if route==study:
+            if route in (study,study+"/vintage"):
                 loc('[data-m-cohort]').select_option("room")
                 check("sustained growth historical outcomes")
         elif route == desk:

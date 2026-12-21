@@ -19,7 +19,7 @@ LAST = "2026-09-30"
 def index(history, ids):
     table = defaultdict(list)
     for row in history:
-        if row["cik"] in ids and "2024-07-01" <= row["filed"] <= LAST:
+        if row["cik"] in ids and "2023-01-01" <= row["filed"] <= LAST:
             table[(row["cik"], row["fp"], row["family"])].append(
                 {
                     k: row[k]

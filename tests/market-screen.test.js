@@ -6,9 +6,7 @@ const mk=global.MarketScreen=require('../site/market-screen.js');
 const company=global.MarketCompany=require('../site/market-company.js');
 const lab=require('../site/market-validation.js');
 const study=name=>JSON.parse(fs.readFileSync(path.join(__dirname,'..','site','studies','market-'+name+'.json')));
-const raw=study('records');
 const report=study('validation');
-const audit=lab.expand(raw,report);
 
 test('sector counts preserve every issuer, overlap, missing rows and empty sectors',()=>{
   const a={industry:'전자',status:'candidate',slot:1,early:{stage:'relative'},step:'pass'};
@@ -76,63 +74,74 @@ test('listing and detail files cannot silently cross issuer, version or release'
       {rows:{EX:{...row,acc:'old'}}},{rows:{}}]) assert.throws(()=>mk.detail({...part,...x},list,'EX'));
 });
 
-test('observation-level audit has no future filings, duplicate issuers or retroactive selections',()=>{
-  assert.throws(()=>lab.expand({...raw,version:99},report));
-  assert.throws(()=>lab.expand({...raw,rows:raw.rows.slice(1)},report));
-  assert.throws(()=>lab.expand({...raw,asof:'2099-12-31'},report));
-  assert.equal(new Set(audit.map(r=>r.cik+'-'+r.day)).size,audit.length);
-  for(const period of report.coverage) {
-    const rows=audit.filter(r=>r.day===period.day);
-    assert.ok(period.registry<period.day);
-    assert.equal(rows.length,period.paired-Object.values(period.waits).reduce((q,n)=>q+n,0));
-    const selected=rows.filter(x=>x.slot);
-    assert.ok(selected.length<=20);
-    for(const r of selected) assert.ok(r.rank && selected.filter(x=>x.industry===r.industry).length<=2);
-    for(const r of rows) {
-      assert.ok(r.filed<=r.day);
-      assert.ok(company.source(r.cik,r.acc));
-      assert.equal(r.status==='candidate',!!r.rank);
-      assert.ok(Object.hasOwn(mk.reasons,r.reason));
-      if (r.observed) {
-        assert.ok(company.source(r.cik,r.observed.acc));
-        assert.ok(r.m36 && r.observed.filed>r.day);
+for (const [name,raw,report] of [['2022–25',study('records'),study('validation')],['2020–21',study('vintage-records'),study('vintages')]]) {
+  const audit=lab.expand(raw,report);
+  test(name+' audit has no future filings, duplicate issuers or retroactive selections',()=>{
+    assert.throws(()=>lab.expand({...raw,vintage:'other'},report));
+    assert.throws(()=>lab.expand({...raw,rows:[raw.rows[1],...raw.rows.slice(1)]},report));
+    assert.throws(()=>lab.expand({...raw,version:99},report));
+    assert.throws(()=>lab.expand({...raw,rows:raw.rows.slice(1)},report));
+    assert.throws(()=>lab.expand({...raw,asof:'2099-12-31'},report));
+    assert.equal(new Set(audit.map(r=>r.cik+'-'+r.day)).size,audit.length);
+    for(const period of report.coverage) {
+      const rows=audit.filter(r=>r.day===period.day);
+      assert.ok(period.registry<period.day);
+      assert.equal(rows.length,period.paired-Object.values(period.waits).reduce((q,n)=>q+n,0));
+      const selected=rows.filter(x=>x.slot);
+      assert.ok(selected.length<=20);
+      for(const r of selected) assert.ok(r.rank && selected.filter(x=>x.industry===r.industry).length<=2);
+      for(const r of rows) {
+        assert.ok(r.filed<=r.day);
+        assert.ok(company.source(r.cik,r.acc));
+        assert.equal(r.status==='candidate',!!r.rank);
+        assert.ok(Object.hasOwn(mk.reasons,r.reason));
+        if (r.observed) {
+          assert.ok(company.source(r.cik,r.observed.acc));
+          assert.ok(r.m36 && r.observed.filed>r.day);
+        }
       }
     }
-  }
-});
+  });
 
-test('independent recomputation of realised outcomes, index excess, losses and missed winners',()=>{
-  for (const [months,result] of Object.entries(report.horizons)) {
-    const points=Object.fromEntries(result.series.map(x=>[x.day,x]));
-    for(const x of result.series) assert.ok(x.day<x.start&&x.start<x.end&&x.end<=report.asof);
-    for(const scope of ['all','basket','candidate','early','discountTurn','sustained','room']) {
-      const find=(type)=>lab.filter(audit,{q:'',months,result:type,scope,sort:'date'});
-      const all=find('all'), stats=result.groups[scope];
-      const outcomes=all.filter(r=>Array.isArray(r['m'+months]));
-      assert.equal(stats.n,all.length);
-      assert.equal(stats.known,outcomes.length);
-      assert.equal(find('missing').length,stats.n-stats.known);
-      assert.equal(find('exit').length,stats.exits);
-      for(const k of ['five','ten','loss','half']) assert.equal(find(k).length,stats[k]);
-      const changes=outcomes.map(r=>r['m'+months][0]);
-      const mean=x=>x.reduce((a,b)=>a+b,0)/x.length;
-      const approx=(x,y)=>assert.ok(Math.abs(x-y)<.000501,JSON.stringify([months,scope,x,y]));
-      approx(mean(changes),stats.mean);
-      for(const [bench,k] of [['SPY','excess'],['QQQ','tech']]) {
-        approx(mean(outcomes.map((r,i)=>changes[i]-points[r.day].benchmarks[bench].gain)),stats[k]);
-      }
-      assert.ok(Math.abs(mean(changes.concat(Array(stats.n-stats.known).fill(-100)))-stats.floor)<.00501);
-      if (scope==='all') assert.equal(find('missed').length,stats.five-result.groups.candidate.five);
-      if(months==='36'){
-        const a=result.checkup[scope];
-        assert.equal(all.filter(r=>r.observed).length,a.linked);
-        assert.equal(all.filter(r=>r.observed?.enough).length,a.reached);
-        assert.equal(a.both,a.neither+a.bothYes+a.onlyEarnings+a.onlyStock);
-        for (const r of all) if (r.observed) assert.ok(r.observed.filed<=points[r.day].end);
+  test(name+' independent recomputation of realised outcomes, index excess, losses and missed winners',()=>{
+    for (const [months,result] of Object.entries(report.horizons)) {
+      const points=Object.fromEntries(result.series.map(x=>[x.day,x]));
+      for(const x of result.series) assert.ok(x.day<x.start&&x.start<x.end&&x.end<=report.asof);
+      for(const scope of ['all','basket','candidate','early','discountTurn','sustained','room']) {
+        const find=(type)=>lab.filter(audit,{q:'',months,result:type,scope,sort:'date'});
+        const all=find('all'), stats=result.groups[scope];
+        const outcomes=all.filter(r=>Array.isArray(r['m'+months]));
+        assert.equal(stats.n,all.length);
+        assert.equal(stats.known,outcomes.length);
+        assert.equal(find('missing').length,stats.n-stats.known);
+        assert.equal(find('exit').length,stats.exits);
+        for(const k of ['five','ten','loss','half']) assert.equal(find(k).length,stats[k]);
+        const changes=outcomes.map(r=>r['m'+months][0]);
+        const mean=x=>x.reduce((a,b)=>a+b,0)/x.length;
+        const approx=(x,y)=>assert.ok(Math.abs(x-y)<.000501,JSON.stringify([months,scope,x,y]));
+        approx(mean(changes),stats.mean);
+        for(const [bench,k] of [['SPY','excess'],['QQQ','tech']]) {
+          approx(mean(outcomes.map((r,i)=>changes[i]-points[r.day].benchmarks[bench].gain)),stats[k]);
+        }
+        assert.ok(Math.abs(mean(changes.concat(Array(stats.n-stats.known).fill(-100)))-stats.floor)<.00501);
+        if (scope==='all') {
+          assert.equal(find('missed').length,stats.five-result.groups.candidate.five);
+          const union=all.filter(r=>r.rank || r.stage==='relative' || r.step==='pass');
+          assert.equal(result.priceCheck.union.prices.n,union.length);
+          assert.equal(result.priceCheck.union.prices.five,union.filter(r=>r['m'+months][0]>=400).length);
+          assert.equal(Object.values(result.outcomes).reduce((sum,c)=>sum+c,0),all.length);
+        }
+        if(months==='36'){
+          const a=result.checkup[scope];
+          assert.equal(all.filter(r=>r.observed).length,a.linked);
+          assert.equal(all.filter(r=>r.observed?.enough).length,a.reached);
+          assert.equal(a.both,a.neither+a.bothYes+a.onlyEarnings+a.onlyStock);
+          for (const r of all) if (r.observed) assert.ok(r.observed.filed<=points[r.day].end);
+        }
       }
     }
-  }
-});
+  });
+}
 
 test('app alerts stay unread until the reader explicitly saves the receipt',()=>{
   const items={events:[{day:'2026-03-01',t:'ONE',kind:'entered'}]};

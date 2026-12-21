@@ -699,6 +699,21 @@ class Snapshot:
         assert len(rows)>0 and all(float(r["수익률 %"])>=400 and not r["저평가 순위"] for r in rows)
         loc('[data-m-filter=q]').fill(rows[0]["CIK"])
         self.check()
+        loc('[data-m-switch]').click()
+        loc('[data-m-filter=months] option[value="60"]').wait_for(state="attached")
+        assert loc('[data-m-filter=months]').input_value() == "60"
+        loc('[data-m-filter=result]').select_option("missing")
+        assert loc('[data-m-record]').count()
+        loc('.mk-nav a[href$="/vintage"]').click()
+        loc('[data-m-horizon="60"][aria-pressed="true"]').wait_for()
+        loc('[data-m-horizon="36"]').click()
+        loc('[data-m-kind]').select_option("miss")
+        loc('.mk-case summary').first.click()
+        assert loc('.mk-case[open] a[href$="index.html"]').count()
+        loc('[data-m-switch]').click()
+        loc('[data-m-horizon="6"]').wait_for()
+        assert loc('[data-m-horizon="36"]').get_attribute("aria-pressed")=="true"
+        self.check()
         loc('.mk-nav a[href$="/follow"]').click()
         loc('[data-m-track]').wait_for()
         for k in ("ledger","turnLedger","growthLedger"):

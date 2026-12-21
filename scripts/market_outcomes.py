@@ -72,11 +72,11 @@ def settlements(csv_path):
     return result
 
 
-def actions(panel, folder, ids):
+def actions(panel, folder, ids, *, begin="2021-09-01"):
     """Only outcome support. Missing contemporary records never remove an entry."""
     filings = defaultdict(list)
     for r in load(panel):
-        if r["cik"] in ids and r["filed"] >= "2021-09-01":
+        if r["cik"] in ids and r["filed"] >= begin:
             filings[r["cik"]].append((r["filed"], r.get("t"), r["acc"]))
     split = {}
     for cik in ids:

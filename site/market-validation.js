@@ -8,7 +8,8 @@ const MarketValidation=(()=>{
   const secondary={discountTurn:'전환과 가격',early:'실적 전환 전체',room:'연속 성장과 가격',sustained:'연속 성장 전체'};
   const groups={...original,simple:'단순 성장',discount:'PER 할인',turn:'회복 관찰',...secondary};
   const paths={close:'종가 확인',cash:'현금 인수',cancel:'주식 소각',reported:'현금 인수 추정',entry:'진입가 미확인',
-    absent:'시세 공백',identity:'발행사 미확인',break:'급등락 미해결',split:'분할 미해결',terms:'정산 미확인',conflict:'시세·정산 충돌'};
+    absent:'시세 공백',identity:'발행사 미확인',break:'급등락 미해결',split:'분할 미해결',terms:'정산 미확인',conflict:'시세·정산 충돌',
+    basis:'당시 가격 단위 불일치',unlinked:'두 시세 자료 연결 불가'};
   const kinds={loss:'선정 후 하락',hit:'선정 후 상승',miss:'놓친 급등',risk:'거른 급락',exit:'상장 종료',turnLoss:'전환 후 하락',turnHit:'전환 후 상승',roomLoss:'연속 성장 후 하락',roomHit:'연속 성장 후 상승'};
   const events={entered:'분산 편입',left:'분산 제외',report:'새 재무 공시',candidate:'저평가 신규',lost:'저평가 이탈',turn:'전환 신규',turnLost:'전환 이탈',caution:'주의 근거 추가',growth:'연속 성장 신규',growthLost:'연속 성장 이탈'};
   const stops={identity:'종목 변경',late:'시세 지연',basis:'분할·급등락 확인',entry:'시작가 미확인'};
@@ -24,11 +25,13 @@ const MarketValidation=(()=>{
   const citation=()=>note(`상장폐지 내역은 <a class="ui-link" href="https://www.quotelinks.com/delisted-stocks-report.html" target="_blank" rel="noopener noreferrer">Quotelinks ↗</a>
     <a class="ui-link" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0 ↗</a> 자료에서 발행사와 Form 25를 대조하고 단일 달러 현금 계약을 추려 재계산했습니다. 직접 확인한 계약과 구분합니다.`);
   const screens={overview:'과거 검증',records:'종목별 기록',follow:'실전 추적'};
-  const nav=(mode,m,icon)=>`<div class="mk-tools mk-back">
+  const route=(mode,older)=>study+({overview:older?'/vintage':'',records:older?'/vintage-records':'/records',follow:'/follow'})[mode];
+  const switcher=(view,older,icon)=>`<a class="ui-link mk-era" data-m-switch href="${route(view,!older)}">${older?'최근 표본':'이전 표본 5년'} ${icon('right',14)}</a>`;
+  const nav=(mode,m,icon,older)=>`<div class="mk-tools mk-back">
     <a href="#opportunities/history" class="ui-link">${icon('back',15)} 검증 기록</a>
     ${m.digest?`<a href="${base}" class="ui-link">오늘의 후보 ${icon('right',15)}</a>`:''}</div>
     <nav class="mk-nav" aria-label="전 산업 검증">${Object.entries(screens).map(([v,s])=>
-      `<a href="${study}${v==='overview'?'':'/'+v}" ${v===mode?'aria-current="page"':''}>${s}</a>`).join('')}</nav>`;
+      `<a href="${route(v,older)}" ${v===mode?'aria-current="page"':''}>${s}</a>`).join('')}</nav>`;
   function headline(h,key,months) {
     const a=h.groups[key],full=h.groups.all;
     const gap=a.excess;
@@ -146,7 +149,7 @@ const MarketValidation=(()=>{
         <p>추적 시작가 ${price(x.entry)} · ${pick(paths,z.status)} ${e?' · '+iso(e.date)+' '+price(e.amount):''}</p>
         ${scaleAtDate(x,months)}${outcomeDetails(x,months)}
         <div class="mk-tools">${filing(x,'당시 공시 '+iso(x.filed))}${form}
-          <a class="ui-link" href="${study}/records/${esc(String(x.cik))}">다른 시점 보기</a></div></details>`;
+          <a class="ui-link" href="${route('records',isOlder(h))}/${esc(String(x.cik))}">다른 시점 보기</a></div></details>`;
     };
     return h.examples.filter(x=>x.kind===kind).map(block).join('') || '<p>해당 기간에 확인된 사례가 없습니다.</p>';
   }
@@ -158,7 +161,7 @@ const MarketValidation=(()=>{
     const era=Object.entries(h.eras).map(([part,set])=>[part==='early'?'2022~23년':'2024~25년',...values(set[key])]);
     return panel('어느 시기와 산업에서 달랐나요',
       `<p>${groups[key]} 기준입니다. 표본이 작은 산업이나 한두 분기의 차이를 반복 가능한 수익으로 해석하기 어렵습니다.</p>
-       ${table('판단 시기별', ['판단 시기',...cols],era)}
+       ${isOlder(h)?'':table('판단 시기별', ['판단 시기',...cols],era)}
        ${table('분기별', ['판단일',...cols,'진입일','종료일','SPY'],ranges)}
        ${table('산업별', ['산업군',...cols,'전체 확인'],sectors)}`);
   }
@@ -166,7 +169,7 @@ const MarketValidation=(()=>{
     const n=h.groups.all.five,got=h.groups.candidate.five;
     const why=Object.entries(h.fiveReasons).filter(([k])=>k!=='passed').sort((a,b)=>b[1]-a[1]);
     return panel('다섯 배 이상 오른 기업을 왜 놓쳤나요',
-      `<p>확인된 ${count(n)}건 중 저평가 후보는 ${count(got)}건이었습니다. 결과를 보고 추가한 전환·가격 조건에는 ${count(h.groups.discountTurn.five)}건이 들었습니다.</p>
+      `<p>확인된 ${count(n)}건 중 저평가 후보는 ${count(got)}건이었습니다. 실적 전환과 가격 조건에는 ${count(h.groups.discountTurn.five)}건, 연속 성장과 가격 조건에는 ${count(h.groups.room.five)}건이 들었습니다. 세 목록에서 중복을 빼면 ${count(h.priceCheck.union.prices.five)}건입니다.</p>
         <ul class="mk-list">${why.map(([k,v])=>`<li>${count(v)}건 · ${pick(reasons,k)}</li>`).join('')}</ul>
         ${note('기업별로 처음 걸린 조건을 한 가지만 세었습니다. 관측 대상에 들어오지 않은 기업은 계산할 수 없습니다.')}`);
   }
@@ -206,18 +209,22 @@ const MarketValidation=(()=>{
       <h4>선별 전 자료 범위</h4>
       ${table('시점별 범위',['판단일','종목 명부','명부 기업','공시 연결','가격·실적 확인'],
         coverage.filter(a=>h.series.some(s=>s.day===a.day)).map(a=>[iso(a.day),iso(a.registry),count(a.listed),count(a.paired),count(a.paired-Object.values(a.waits).reduce((n,x)=>n+x,0))]))}
-      ${note('2024년 2월 이전 가격에는 분할 조정분이 포함될 수 있습니다. 과거 보존 자료와 공시로 주식 수 기준을 대조했습니다. 추적 시작가는 가격 자료의 단위라 당시 거래소 표기와 다를 수 있습니다.')}
+      ${isOlder(h)?note('2020년 12월부터 2021년 8월까지 각 분기에 한 번, 당시 나스닥 자료의 주가·거래량·시가총액을 사용했습니다. 이후 주가는 2022년 3월 10일을 기준으로 두 시세 자료를 연결했습니다. 시작가는 판단일 주식 단위로 환산한 다음 거래일 종가입니다.'):note('2024년 2월 이전 가격에는 분할 조정분이 포함될 수 있습니다. 과거 보존 자료와 공시로 주식 수 기준을 대조했습니다. 추적 시작가는 가격 자료의 단위라 당시 거래소 표기와 다를 수 있습니다.')}
       <p>SEC 공시 가공 자료와 당시 확보 가능한 종목 연결 정보, 일별 종가를 사용했습니다. 자료 부족과 생존 편향이 남아 있습니다. 매매가 가능한 실제 수익, 미래 수익 또는 모든 미국 상장사의 통계로 볼 수 없습니다.</p>
       <a class="ui-link" href="https://github.com/lwindowy/invest-dashboard/blob/main/docs/market-validation.md" target="_blank" rel="noopener noreferrer">자료와 계산 방법 ↗</a>`);
   }
+  const isOlder=h=>h.series[0].day<'2022';
+  const periods={main:'36',vintage:'60'};
   let months='36',key='basket',kind='loss';
   function overview(el,report,u) {
     const {esc,icon}=u;
+    const older=!!report.vintage;
     el.innerHTML=`<div class="od-pane mk-block mk-issuer mk-report">
       <div class="mk-heading"><div><h2>저평가 성장주 검증</h2>
-        <p>2022~25년 분기별 판단 · ${iso(report.asof)}까지 추적</p></div>
+        <p>${older?'2020~21년 네 시점':'2022~25년 분기별 판단'} · ${iso(report.asof)}까지 추적</p></div>
         <select aria-label="검증 대상" data-m-cohort>${options({...original,...secondary},key,esc)}</select></div>
-      <div class="mk-modes">${Object.keys(report.horizons).map(n=>action(n,lengths[n]+' 후',months===n)).join('')}</div>
+      <div class="mk-modes mk-terms">${Object.keys(report.horizons).map(n=>action(n,lengths[n]+' 후',months===n)).join('')}${switcher('overview',older,icon)}</div>
+      ${older?'<p class="mk-caption mk-vintage">당시 주가와 거래량이 남은 네 시점에 같은 조건을 적용했습니다. 2022년 3월 이전에 사라진 종목은 일부 정산을 확인하지 못했습니다. 최근 표본과 따로 봅니다.</p>':''}
       <div data-m-stats></div></div><div data-m-breakdown></div>`;
     function render(){
       const h=report.horizons[months];
@@ -228,15 +235,15 @@ const MarketValidation=(()=>{
             <select aria-label="검증 사례" data-m-kind>${options(kinds,kind,esc)}</select></div>
           <p class="mk-caption">유형별로 수익 또는 손실이 큰 사례를 최대 네 곳씩 골랐습니다. 저평가 선정에는 분산 한도 밖의 후보도 포함됩니다.</p>
           <div data-m-examples>${cases(h,kind,u)}</div>
-          <a class="ui-link mk-audit-link" href="${study}/records">${lengths[months]} 관측 ${count(h.groups.all.n)}건 검색 ${icon('right',15)}</a>
+          <a class="ui-link mk-audit-link" href="${route('records',older)}">${lengths[months]} 관측 ${count(h.groups.all.n)}건 검색 ${icon('right',15)}</a>
         </div>
         ${growthStudy(h,months,key)}${checkup(h,key)}${comparison(h,months,u)}
-        ${sensitivity(h,key,report.fee)}${splits(h,key,u)}${misses(h)}${longTerm(report)}${limits(h,report.coverage)}`;
+        ${sensitivity(h,key,report.fee)}${splits(h,key,u)}${misses(h)}${older?'':longTerm(report)}${limits(h,report.coverage)}`;
       el.querySelectorAll('[data-m-horizon]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mHorizon===months));
     }
     el.onclick=e=>{
       const b=e.target.closest('[data-m-horizon]');
-      if (b) {months=b.dataset.mHorizon;render();}
+      if (b) {months=b.dataset.mHorizon;periods[older?'vintage':'main']=months;render();}
     };
     el.onchange=e=>{
       if (e.target.hasAttribute('data-m-cohort')) {key=e.target.value;render();}
@@ -252,17 +259,23 @@ const MarketValidation=(()=>{
     missed:'놓친 5배',exit:'상장 종료 반영',missing:'확인 불가'};
   function expand(raw,report) {
     const cols=raw?.columns;
+    const periods=Object.keys(report.horizons);
     if (raw?.version!==report.version || raw.asof!==report.asof || !Array.isArray(cols) ||
-      !Array.isArray(raw.rows) || raw.rows.length!==report.horizons[6].groups.all.n ||
-      !['day','cik','acc','t','m6','m12','m36'].every(k=>cols.includes(k))) throw Error('검증 기록 불일치');
+      report.vintage!==raw.vintage || !periods.length || !Array.isArray(raw.rows) ||
+      raw.rows.length!==report.horizons[periods[0]].groups.all.n ||
+      !['day','cik','acc','t',...periods.map(n=>'m'+n)].every(k=>cols.includes(k))) throw Error('검증 기록 불일치');
+    const seen=new Set();
     const rows=raw.rows.map(v=>{
       const r=Object.fromEntries(cols.map((c,i)=>[c,v[i]]));
-      if (!valid(r.t)||!source(r.cik,r.acc)||iso(r.day)==='미확인'||v.length!==cols.length) throw Error('검증 행 불일치');
+      const k=r.day+'/'+r.cik;
+      if (!valid(r.t)||!source(r.cik,r.acc)||iso(r.day)==='미확인'||v.length!==cols.length||seen.has(k)) throw Error('검증 행 불일치');
+      seen.add(k);
       return r;
     });
     for (const [n,h] of Object.entries(report.horizons)) {
       const due=rows.filter(r=>r['m'+n]!=null),closed=due.filter(r=>num(r['m'+n][0]));
-      if (due.length!==h.groups.all.n || closed.length!==h.groups.all.known) throw Error('검증 기간 불일치');
+      const dates=new Set(h.series.map(s=>s.day));
+      if (due.length!==h.groups.all.n || closed.length!==h.groups.all.known || due.some(r=>!dates.has(r.day))) throw Error('검증 기간 불일치');
     }
     return rows;
   }
@@ -308,15 +321,18 @@ const MarketValidation=(()=>{
   }
   function records(el,raw,report,{esc,icon,csvBtn}) {
     const rows=expand(raw,report);
+    const older=!!report.vintage;
     const dates=Object.fromEntries(Object.entries(report.horizons).map(([n,h])=>[n,Object.fromEntries(h.series.map(x=>[x.day,x]))]));
     const code=location.hash.split('/')[4];
     const f={months,q:/^\d{1,10}$/.test(code)?code:'',scope:'all',result:'all',industry:'',sort:'date'};
     const sectors=[...new Set(rows.map(x=>x.industry).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
     const select=(k,label,values)=>`<select aria-label="${label}" data-m-filter="${k}">${options(values,f[k],esc)}</select>`;
-    el.innerHTML=`<section class="od-pane mk-block mk-sheet mk-archive"><h2>종목별 판단 기록</h2>
+    el.innerHTML=`<section class="od-pane mk-block mk-sheet mk-archive">
+      <div class="mk-tools mk-count"><h2>종목별 판단 기록</h2>${switcher('records',older,icon)}</div>
+      <p class="mk-vintage">${older?'2020~21년 네 시점 · 3년과 5년':'2022~25년 분기별 판단 · 6개월부터 3년'}</p>
       <p class="mk-caption">판단일에 공개된 공시를 대조합니다. 금융사의 전년비는 순이익, 그 외는 매출입니다. 아직 기간이 차지 않은 판단은 제외합니다.</p>
       <div class="mk-controls">
-        <label class="od-search">${icon('search',17)}<input type="search" data-m-filter="q" aria-label="당시 종목 코드, CIK 또는 SIC" placeholder="당시 종목 · CIK · SIC" value="${f.q}"></label>
+        <label class="od-search">${icon('search',17)}<input type="search" data-m-filter="q" aria-label="당시 종목 코드, CIK 또는 SIC" placeholder="종목 · CIK · SIC" value="${f.q}"></label>
         ${select('months','보유 기간',Object.fromEntries(Object.keys(dates).map(n=>[n,lengths[n]])))}
         ${select('scope','선별 조건',scopes)}${select('result','결과',results)}
         ${sectors.length?select('industry','당시 산업',{'':'모든 산업',...Object.fromEntries(sectors.map(k=>[k,k]))}):''}
@@ -335,7 +351,7 @@ const MarketValidation=(()=>{
             r.growth,r.prior,r.dilution,r.pe,r.ps,n,p.start,p.end,pick(paths,known?v[2]||'close':v),known?v[0]:null,known?v[1]:null,p.benchmarks.SPY.gain,p.benchmarks.QQQ.gain,
             pick(MarketScreen.steps,r.step),r.scale?.unit,r.scale?.need,r.scale?.reached,r.scale?.known,
             n==='36'&&r.scale?.unit?r.observed?.scale:null,n==='36'?r.observed?.acc:null];
-        }),'market-records-'+n+'m'):'';
+        }),(older?'market-vintage-records-':'market-records-')+n+'m'):'';
       const end=Math.min(offset+size,items.length);
       list.innerHTML=`<div class="mk-tools mk-count"><strong role="status">${count(items.length)}건 · ${lengths[n]} 후</strong>${csv}</div>
         ${items.length?items.slice(offset,end).map(x=>record(x,dates,n,esc)).join(''):'<p>이 기간과 조건에 해당하는 관측이 없습니다.</p>'}
@@ -349,6 +365,7 @@ const MarketValidation=(()=>{
       if (!k||!Object.hasOwn(f,k)) return;
       f[k]=e.target.value;
       months=f.months;
+      periods[older?'vintage':'main']=months;
       offset=0;
       paint();
     }
@@ -488,13 +505,16 @@ const MarketValidation=(()=>{
     };
   }
   async function mount(host,m,part,u) {
-    const mode=Object.hasOwn(screens,part)?part:'overview';
-    host.innerHTML=nav(mode,m,u.icon)+'<div data-m-lab><p class="mk-loading" role="status">검증 기록을 대조하고 있습니다.</p></div>';
+    const older=part==='vintage'||part==='vintage-records';
+    const mode=part==='vintage-records'?'records':Object.hasOwn(screens,part)?part:'overview';
+    host.innerHTML=nav(mode,m,u.icon,older)+'<div data-m-lab><p class="mk-loading" role="status">검증 기록을 대조하고 있습니다.</p></div>';
     const el=host.querySelector('[data-m-lab]');
     if (mode==='follow') {follow(el,m,u);return;}
-    const [report,raw]=await Promise.all([u.request('studies/market-validation.json'),mode==='records'?u.request('studies/market-records.json'):null]);
+    const [report,raw]=await Promise.all([u.request(older?'studies/market-vintages.json':'studies/market-validation.json'),
+      mode==='records'?u.request(older?'studies/market-vintage-records.json':'studies/market-records.json'):null]);
     if (!el.isConnected) return;
-    if (report?.version!==1 || !report.horizons?.[36]?.groups?.basket) throw Error('검증 자료 확인 필요');
+    months=periods[older?'vintage':'main'];
+    if (report?.version!==1 || !!report.vintage!==older || !report.horizons?.[months]?.groups?.basket) throw Error('검증 자료 확인 필요');
     if (mode==='records') records(el,raw,report,u);
     else overview(el,report,u);
   }
