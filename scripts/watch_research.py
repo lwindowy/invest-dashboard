@@ -61,7 +61,7 @@ def coverage(note, today):
     )
 
 
-def analyze(item, data, fin, rows, now, pool, extras=None):
+def analyze(item, data, fin, rows, now, pool, extras=None, dart=None):
     t = item["ticker"]
     stock = (data.get("stocks") or {}).get(t) or (extras or {}).get(t) or {}
     if stock.get("ticker") != t or stock.get("market") != item["market"]:
@@ -98,10 +98,14 @@ def analyze(item, data, fin, rows, now, pool, extras=None):
     links = [
         dict(d, labels=[sources.CODES[k] for k in d.get("codes", []) if k in sources.CODES]) for d in docs[:10]
     ]
+    domestic = case.domestic(item, dart, now)
+    if domestic:
+        links = domestic.pop("filings")
     note = dict(
         financial=picture,
         valuation=value,
         filings=links,
+        domestic=domestic,
         scanned=bool(row),
         identity=identity,
         industry=industry,
@@ -141,7 +145,11 @@ def build(
     pool = markets.observations(screen, now.date())
     for t, item in result["items"].items():
         try:
-            note = analyze(item, data, fin, rows, now, pool, extras)
+            old = (previous.get("items") or {}).get(t) or {}
+            dart = (data.get("dart") or {}).get(t)
+            if not dart and old.get("started") == item["started"] and old.get("market") == "kr":
+                dart = ((prev or {}).get("dart") or {}).get(t)
+            note = analyze(item, data, fin, rows, now, pool, extras, dart)
             updated = dict(item)
             watch_history.update(updated, note, now)
             result["items"][t] = updated

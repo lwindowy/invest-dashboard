@@ -311,6 +311,40 @@ def calendar(item, stock, docs, operations, goals, now):
     return sorted(dates, key=lambda x: x.get("date", "9999"))[:7]
 
 
+def domestic(item, record, now):
+    """The isolated DART step publishes after fetch_data. Read its last dated result on the next pass."""
+    if item["market"] != "kr" or not record or not re.fullmatch("[0-9]{8}", str(record.get("corp", ""))):
+        return {}
+    checked = timestamp(record.get("checked"))
+    if not checked or not dt.timedelta(0) <= now - checked <= dt.timedelta(days=14):
+        return {}
+    rows = {}
+    for x in [*(record.get("periodic") or []), *(record.get("material") or [])]:
+        receipt = x.get("receipt")
+        if (
+            not re.fullmatch(r"[0-9]{14}", str(receipt))
+            or not valid_date(x.get("date"), checked.date(), 730)
+            or not x.get("title")
+        ):
+            continue
+        rows[receipt] = dict(
+            acc=receipt,
+            form=x["title"][:130],
+            date=x["date"],
+            labels=[],
+            codes=[],
+            url="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=" + receipt,
+        )
+    if not rows:
+        return {}
+    return dict(
+        corp=record["corp"],
+        checked=record["checked"],
+        stale=bool(record.get("stale")),
+        filings=sorted(rows.values(), key=lambda x: (x["date"], x["acc"]), reverse=True)[:10],
+    )
+
+
 def articles(stock, now):
     seen = set()
     result = []

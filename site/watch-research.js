@@ -113,6 +113,7 @@ function createWatchResearch({esc,fmt,money,signed}) {
       ${stats([['추적 시작',time(x.started)],['24시간 목표',time(x.deadline)],['첫 분석',x.firstReport?time(x.firstReport):'대기 중'],['최근 평가',time(x.evaluated)]])}
       <p>${pending?'아직 확인할 항목은 '+pending+'입니다.':'주요 항목을 확인했습니다.'}</p>
       ${schedule(x,asof)}
+      ${x.market==='kr'?`<p>${r.domestic?.checked?'OpenDART 공시 · '+time(r.domestic.checked)+' 확인'+(r.domestic.stale?' · 이전 수집본':''):'국내 공시를 아직 받지 못했습니다. OpenDART 연결과 기업 고유번호가 확인되면 반영합니다.'}</p>`:''}
       ${x.market==='us'?`<p>공시 목록은 ${kinds[feed.kind] || '수집 대기'}${feed.checked?' · '+time(feed.checked)+' 확인':''}${feed.issue?' · '+(feed.issue==='network'?'연결 실패':'자료 대조 필요'):''}${feed.next?' · '+time(feed.next)+' 이후 다시 확인':''}.</p>`:''}
       <p class="wr-foot">한국 시각 기준입니다. 첫 분석은 최근 분기 자료에서 시작합니다. 전체 자료 확보 시점은 공시·실적 공개와 수집 상태에 따라 달라집니다. ${x.firstComplete?'주요 항목 최초 확인 '+time(x.firstComplete)+'.':''} ${f.fetched?'재무 자료 기준일 '+date(f.fetched)+'.':''}</p>
     </div>`,!x.firstReport,'wr-progress');
