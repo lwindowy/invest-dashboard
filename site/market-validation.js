@@ -298,7 +298,8 @@ const MarketValidation=(()=>{
     render();
     if (direct) requestAnimationFrame(()=>el.querySelector('.mk-flow')?.scrollIntoView({block:'start'}));
   }
-  const scopes={all:'전체',union:'세 목록 합산',basket:'분산 선정',candidate:'저평가 전체',...secondary};
+  const scopes={all:'전체',union:'세 목록 합산',basket:'분산 선정',candidate:'저평가 전체',...secondary,
+    spend:'투자 지출 추가 검사',extra:'투자 지출 확인 후 추가 통과',combined:'세 목록과 추가 통과 합계'};
   const results={all:'모든 결과',double:'2배 이상',five:'5배 이상',ten:'10배 이상',loss:'손실',half:'절반 이상 하락',
     missed:'저평가가 놓친 5배',outside:'세 목록이 놓친 5배',exit:'상장 종료 반영',missing:'확인 불가'};
   function expand(raw,report) {
@@ -306,6 +307,7 @@ const MarketValidation=(()=>{
     const periods=Object.keys(report.horizons);
     if (raw?.version!==report.version || raw.asof!==report.asof || !Array.isArray(cols) ||
       report.vintage!==raw.vintage || report.signals!==raw.signals || report.controls!==raw.controls || !periods.length || !Array.isArray(raw.rows) ||
+      report.spendVersion!==raw.spendVersion || (!!raw.spendData!==!!raw.spendVersion) ||
       (raw.signals && (!cols.includes('pulse')||!Array.isArray(raw.pulse)||!report.demandMap)) ||
       raw.rows.length!==report.horizons[periods[0]].groups.all.n ||
       !['day','cik','acc','t',...periods.map(n=>'m'+n)].every(k=>cols.includes(k))) throw Error('검증 기록 불일치');
@@ -323,11 +325,13 @@ const MarketValidation=(()=>{
       seen.add(k);
       return r;
     });
-    if (raw.controls) MarketComparison.connect(rows,raw.matches);
+    if (raw.controls) MarketComparison.connect(rows,raw.matches,raw.spendData);
     for (const [n,h] of Object.entries(report.horizons)) {
       const due=rows.filter(r=>r['m'+n]!=null),closed=due.filter(r=>num(r['m'+n][0]));
       const dates=new Map(h.series.map(s=>[s.day,s.end]));
       if (due.length!==h.groups.all.n || closed.length!==h.groups.all.known || due.some(r=>!dates.has(r.day))) throw Error('검증 기간 불일치');
+      if (h.spending && (h.spending.changed.n!==due.filter(r=>r.spend).length||
+          h.spending.changed.added!==due.filter(r=>r.spend?.after).length)) throw Error('투자 지출 표본 불일치');
       if (h.demandStudy) for (const r of due) {
         const next=r.pulse?.['report'+n],met=r.pulse?.['operating'+n];
         if (!!next!==(typeof met==='boolean')||next&&(!source(r.cik,next[0])||next[1]<=r.day||next[1]>dates.get(r.day)))

@@ -13,10 +13,12 @@ from statistics import mean, median
 
 from market_basis import keep
 from market_pairs import MAX_RATIO, NEIGHBORS
+from market_scope import ALTERNATIVE, FIELDS, PPE
 from market_summary import write
 from review_prices import finite, positive
 
 CONTROL_HASH = "a5331eeb286656a397b4f336265b5187e08c6d157d1fea265cc0142c13cbe87c"
+SPEND_HASH = "8aedaf4f7df25296a0b83c41bf90b285bd2ab4b0b36a5398ba1ddf78ef082e0c"
 MASKS = {"basket": 1, "candidate": 2, "discountTurn": 4, "room": 8, "union": 15}
 
 
@@ -145,11 +147,63 @@ def evaluate(index, report, n):
     return dict(baseline=first_stats(base, n, spy), lanes=lanes)
 
 
-def build(controls, folder):
+def attach_spending(index, values):
+    if set(index) != set(values):
+        raise ValueError("unmatched day in spending sensitivity")
+    for day, group in values.items():
+        for row in group:
+            item = dict(zip(FIELDS, row, strict=True))
+            r = index[day][item["cik"]]
+            if (
+                "spending" in r
+                or r["acc"] != item["acc"]
+                or bits(r)
+                or item["before"] != 0
+                or item["basis"] not in (PPE, *ALTERNATIVE)
+                or not finite(item["ocf"])
+                or not finite(item["capex"])
+                or item["capex"] < 0
+                or item["after"] not in range(0, 15, 2)
+                or bool(item["after"] & 2) != (item["reason"] == "passed")
+            ):
+                raise ValueError("mismatched cash or selection")
+            r["spending"] = item
+
+
+def sensitivity(index, report, n):
+    spy = {g["day"]: g["benchmarks"]["SPY"]["gain"] for g in report["series"]}
+    active = [r for day, items in index.items() if day in spy for r in items.values()]
+    base = first(active)
+
+    def adjusted(r):
+        return r.get("spending", {}).get("after")
+
+    def calculate(test):
+        cohort = [r for r in active if test(r)]
+        new = [r for r in cohort if adjusted(r)]
+        return dict(n=len(cohort), added=len(new), first=first_stats(first(new), n, spy))
+
+    selected = first(r for r in active if bits(r) or adjusted(r))
+    return dict(
+        same=calculate(lambda r: r.get("spending", {}).get("basis") == PPE),
+        other=calculate(lambda r: "spending" in r and r["spending"]["basis"] != PPE),
+        changed=calculate(lambda r: "spending" in r),
+        combined=first_stats(selected, n, spy),
+        earliest=first_stats([r for r in base if adjusted(r)], n, spy),
+    )
+
+
+def build(controls, folder, spending):
     raw = controls.read_bytes()
     if hashlib.sha256(raw).hexdigest() != CONTROL_HASH:
         raise ValueError("the match list was not frozen on the same basis")
     frozen = json.loads(raw)
+    extra = spending.read_bytes()
+    if hashlib.sha256(extra).hexdigest() != SPEND_HASH:
+        raise ValueError("unexpected supplemental capex sensitivity")
+    data = json.loads(extra)
+    if tuple(data["columns"]) != FIELDS:
+        raise ValueError("column order mismatch")
     for era, aggregate, audit in (
         ("main", "market-validation", "market-records"),
         ("vintage", "market-vintages", "market-vintage-records"),
@@ -159,10 +213,14 @@ def build(controls, folder):
         if report["asof"] != records["asof"] or report.get("vintage") != records.get("vintage"):
             raise ValueError("study dates do not match")
         index = keyed(frozen[era], records)
+        attach_spending(index, data[era])
+        records["spendVersion"] = report["spendVersion"] = SPEND_HASH
+        records["spendData"] = data[era]
         report["controls"] = records["controls"] = CONTROL_HASH
         records["matches"] = {x["day"]: x["rows"] for x in frozen[era]}
         for n, h in report["horizons"].items():
             h["issuerStudy"] = evaluate(index, h, n)
+            h["spending"] = sensitivity(index, h, n)
             s = h["issuerStudy"]["lanes"]["union"]
             print(era, n, s["signal"]["total"], s["matched"]["complete"], s["matched"].get("gap"))
         write(outputs[0], report)
@@ -173,4 +231,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("controls", type=Path)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--spending", type=Path, required=True)
     build(**vars(parser.parse_args()))

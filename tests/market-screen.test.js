@@ -232,11 +232,15 @@ for (const [file,summary] of [['records','validation'],['vintage-records','vinta
   test(file+' first issuer outcomes and size-matched peers use the original dates and all four prices',()=>{
     const raw=study(file), report=study(summary);
     assert.throws(()=>lab.expand({...raw,controls:'other'},report));
+    assert.throws(()=>lab.expand({...raw,spendVersion:'other'},report));
     const rows=lab.expand(raw,report),average=n=>n.reduce((x,y)=>x+y,0)/n.length;
     const broken=structuredClone(raw.matches);
     const first=Object.values(broken).flat().find(x=>x[3].length===3);
     first[3][0][0]=first[0];
     assert.throws(()=>lab.expand({...raw,matches:broken},report));
+    const outlays=structuredClone(raw.spendData);
+    Object.values(outlays).flat()[0][4]=-1;
+    assert.throws(()=>lab.expand({...raw,spendData:outlays},report));
     const approx=(x,y)=>assert.ok(Math.abs(x-y)<.000501,JSON.stringify([x,y]));
     for(const [months,h] of Object.entries(report.horizons)){
       const s=h.issuerStudy,points=Object.fromEntries(h.series.map(x=>[x.day,x.benchmarks.SPY.gain]));
@@ -245,6 +249,27 @@ for (const [file,summary] of [['records','validation'],['vintage-records','vinta
       assert.equal(new Set(base.map(r=>r.cik)).size,s.baseline.total);
       assert.equal(base.length,s.baseline.total);
       assert.equal(find('all','initial','outside').length,s.baseline.five-s.lanes.union.eligible.five);
+      const cash=h.spending;
+      assert.equal(find('spend','').length,cash.changed.n);
+      assert.equal(find('extra','').length,cash.changed.added);
+      assert.equal(find('extra','initial').length,cash.earliest.total);
+      assert.equal(find('extra','initial','five').length,cash.earliest.five);
+      for(const [scope,stats] of [['extra',cash.changed.first],['combined',cash.combined]]){
+        const picked=find(scope,'first');
+        assert.equal(picked.length,stats.total);
+        assert.equal(find(scope,'first','five').length,stats.five);
+        assert.equal(find(scope,'first','half').length,stats.half);
+        const spread=picked.filter(x=>Array.isArray(x['m'+months])).map(x=>x['m'+months][0]-points[x.day]);
+        assert.equal(spread.length,stats.known);
+        approx(average(spread),stats.excess);
+        for(const r of picked.filter(x=>x.spend)) {
+          assert.equal(comparison.member(r,'union'),false);
+          assert.ok(r.spend.capex>=0);
+          const csv=comparison.csv(r,months);
+          assert.equal(csv.length,comparison.headers.length);
+          assert.equal(csv.at(-3),r.spend.ocf-r.spend.capex);
+        }
+      }
       for (const [k,lane] of Object.entries(s.lanes)) {
         const {matched:m,signal:g,eligible:e}=lane;
         const all=find(k,'first'),initial=find(k,'initial'),complete=find(k,'paired');
