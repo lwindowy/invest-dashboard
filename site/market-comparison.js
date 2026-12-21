@@ -9,6 +9,7 @@ const MarketComparison=(()=>{
   const codes={basket:1,candidate:2,discountTurn:4,room:8,union:15};
   const bits=r=>Number(!!r.slot)+2*!!r.rank+4*(r.stage==='relative')+8*(r.step==='pass');
   const member=(r,key)=>key==='all'||(key==='early'&&r.change)||(key==='sustained'&&r.step)||!!(bits(r)&codes[key])||MarketRecovery.member(r,key)||
+    (key==='simple'&&r.growth>=15&&r.prior>=10)||
     (key==='spend'&&!!r.spend)||(key==='extra'&&!!r.spend?.after)||(key==='combined'&&!!(bits(r)||r.spend?.after));
   const equipment='PaymentsToAcquirePropertyPlantAndEquipment';
   const scope=a=>a.basis===equipment?'기존 유형자산 항목':'대체 항목';

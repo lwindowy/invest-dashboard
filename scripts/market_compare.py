@@ -296,13 +296,25 @@ def build(controls, folder, spending, recovery):
             raise ValueError("study dates do not match")
         index = keyed(frozen[era], records)
         attach_spending(index, data[era])
+        # Preserve the original incremental export order on a clean rebuild too.
+        for obj in (report, records):
+            for field in (
+                "controls",
+                "matches",
+                "spendVersion",
+                "spendData",
+                "recoveryVersion",
+                "recoveryFields",
+                "recoveryData",
+            ):
+                obj.pop(field, None)
+        report["controls"] = records["controls"] = CONTROL_HASH
+        records["matches"] = {x["day"]: x["rows"] for x in frozen[era]}
+        records["spendVersion"] = report["spendVersion"] = SPEND_HASH
+        records["spendData"] = data[era]
         records["recoveryVersion"] = report["recoveryVersion"] = RECOVERY_HASH
         records["recoveryFields"] = RECOVERY_FIELDS
         records["recoveryData"] = attach_profiles(index, losses[era])
-        records["spendVersion"] = report["spendVersion"] = SPEND_HASH
-        records["spendData"] = data[era]
-        report["controls"] = records["controls"] = CONTROL_HASH
-        records["matches"] = {x["day"]: x["rows"] for x in frozen[era]}
         for n, h in report["horizons"].items():
             h["issuerStudy"] = evaluate(index, h, n)
             h["spending"] = sensitivity(index, h, n)

@@ -250,3 +250,49 @@
   .mk-panel .mk-report .mk-terms .mk-pick { font-size:13px; }
   .mk-panel .mk-era { font-size:12px; gap:1px; }
 }
+
+/* Quarterly comparison. Only the requested study loads the holdings. */
+.mk-account select {
+  display:block; font:inherit; font-weight:550; font-size:16px; padding:8px 9px;
+  color:var(--ink); background:var(--soft); border:1px solid var(--line); border-radius:10px;
+}
+.mk-port-select,.mk-balance { display:grid; gap:10px; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); }
+.mk-port-select { margin:18px 0 10px; max-width:600px; }
+.mk-port-select select { width:100%; margin-top:4px; }
+.mk-port-select label,.mk-qpick,.mk-balance span { font-size:14px; color:var(--sub); font-weight:560; min-width:0; }
+.mk-balance { margin-top:20px; max-width:620px; }
+.mk-balance b { display:block; line-height:1.25; font-size:clamp(21px,4vw,30px); font-weight:670; letter-spacing:-.025em; }
+.mk-balance div:first-child b { color:var(--accent-ink); }
+.mk-balance span::before {
+  content:""; display:inline-block; border-top:2px dashed var(--sub); width:15px;
+  vertical-align:middle; margin-right:6px;
+}
+.mk-balance div:first-child span::before { border-top:3px solid var(--accent-ink); }
+.mk-account [data-m-summary]>p { font-size:14px; margin-top:7px; }
+.mk-curve { display:block; width:100%; max-width:640px; margin:16px auto 0; overflow:visible; }
+.mk-curve path { stroke:var(--accent-ink); stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; fill:none; }
+.mk-curve path.mk-index { stroke:var(--sub); stroke-width:1.8; stroke-dasharray:5 4; }
+.mk-curve text { font-size:13px; fill:var(--sub); }
+.mk-curve line { stroke:var(--rule); }
+.mk-curve circle { fill:var(--accent-ink); stroke:var(--bg); stroke-width:1.5; }
+.mk-curve rect { fill:var(--accent-ink); opacity:.08; }
+.mk-qpick { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding-top:14px; margin:16px 0 8px; border-top:1px solid var(--rule); }
+.mk-account .mk-refine { margin:10px 0 0; }
+.mk-account .mk-table { max-height:380px; }
+@media(min-width:960px) {
+  .mk-account [data-m-summary] { display:grid; grid-template-columns:minmax(350px,1fr) minmax(320px,1.1fr); gap:6px 25px; }
+  .mk-account [data-m-summary]>* { grid-column:1; }
+  .mk-account [data-m-summary]>[data-m-chart] { grid-column:2; grid-row:1 / span 4; align-self:center; }
+  .mk-account .mk-numbers { margin:8px 0; }
+  .mk-account [data-m-summary]>p:last-child { grid-column:1 / -1; }
+}
+@media(max-width:400px) {
+  .mk-port-select { gap:6px; }
+  .mk-port-select select { padding:8px 3px; }
+  .mk-curve text { font-size:15px; }
+  .mk-nav a { font-size:13px; }
+}
+@media(max-width:355px) {
+  .mk-nav { display:grid; grid-template-columns:1fr 1fr; text-align:center; }
+  .mk-port-select { grid-template-columns:1fr; }
+}

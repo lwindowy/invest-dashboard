@@ -7,6 +7,7 @@ const access=global.MarketAccess=require('../site/market-access.js');
 const company=global.MarketCompany=require('../site/market-company.js');
 const recovery=global.MarketRecovery=require('../site/market-recovery.js');
 const comparison=global.MarketComparison=require('../site/market-comparison.js');
+const portfolio=require('../site/market-portfolio.js');
 const lab=require('../site/market-validation.js');
 const study=name=>JSON.parse(fs.readFileSync(path.join(__dirname,'..','site','studies','market-'+name+'.json')));
 const report=study('validation');
@@ -110,7 +111,7 @@ for (const [name,raw,report] of [['2022–25',study('records'),study('validation
     for (const [months,result] of Object.entries(report.horizons)) {
       const points=Object.fromEntries(result.series.map(x=>[x.day,x]));
       for(const x of result.series) assert.ok(x.day<x.start&&x.start<x.end&&x.end<=report.asof);
-      for(const scope of ['all','basket','candidate','early','discountTurn','sustained','room']) {
+      for(const scope of ['all','basket','candidate','simple','early','discountTurn','sustained','room']) {
         const find=(type)=>lab.filter(audit,{q:'',months,result:type,scope,sort:'date'});
         const all=find('all'), stats=result.groups[scope];
         const outcomes=all.filter(r=>Array.isArray(r['m'+months]));
@@ -371,4 +372,27 @@ test('saved views do not attach a star or a research report to an unrelated issu
   assert.match(list('x.b'),/market\/company\/A\/1/);
   assert.equal(list('Z'),'');
   assert.equal(list('X"'),'');
+});
+
+test('quarterly accounts reconcile receipt counts, entry failures and dates before rendering',()=>{
+  const src=study('portfolio');
+  assert.ok(portfolio.matches(src));
+  assert.equal(portfolio.all(src,'union').flat().length,637);
+  const bad={...src,quarters:src.quarters.slice()};
+  bad.quarters[1]={...src.quarters[1],start:'2022-06-14'};
+  assert.ok(!portfolio.matches(bad));
+  const b=src.quarters[0];
+  bad.quarters=[{...b,rows:b.rows.slice(1)},...src.quarters.slice(1)];
+  assert.ok(!portfolio.matches(bad));
+  b.rows[0][0]='<fake>';
+  assert.ok(!portfolio.matches(src));
+});
+
+test('growth control keeps exact threshold inputs in both the audit and the account',()=>{
+  const records=study('records');
+  const rows=records.rows.map(row=>Object.fromEntries(records.columns.map((k,i)=>[k,row[i]])));
+  const simple=new Set(portfolio.all(study('portfolio'),'simple').flat().map(r=>r[1]+'/'+r[2]));
+  for (const r of rows) assert.equal(!!comparison.member(r,'simple'),simple.has(r.cik+'/'+r.acc));
+  assert.equal(rows.find(r=>r.t==='GPC'&&r.day==='2023-03-10').growth,14.9992);
+  assert.equal(rows.find(r=>r.t==='WMB'&&r.day==='2025-09-10').prior,9.9964);
 });

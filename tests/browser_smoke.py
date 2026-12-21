@@ -749,6 +749,24 @@ class Snapshot:
         loc('[data-m-horizon="6"]').wait_for()
         assert loc('[data-m-horizon="36"]').get_attribute("aria-pressed")=="true"
         self.check()
+        loc('.mk-nav a[href$="/portfolio"]').click()
+        loc('[data-m-account]').select_option('union')
+        assert '$195.10' in loc('.mk-balance').inner_text()
+        loc('[data-m-quarter]').select_option('0')
+        loc('[data-m-assume]').select_option('loss')
+        assert '$184.35' in loc('.mk-balance').inner_text()
+        loc('.mk-account .mk-refine summary').click()
+        assert "ATRS" in loc('.mk-account .mk-refine').inner_text()
+        loc('[data-m-inspect] details').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+        self.check()
+        for kind,n in (('positions',637),('account',16)):
+            with p.expect_download() as download:
+                loc(f'[data-csv="mk-{kind}"]').click()
+            with download.value.path().open(encoding='utf-8-sig') as handle:
+                rows=list(csv.DictReader(handle))
+            assert len(rows)==n
+            if kind=='account':
+                assert round(float(rows[-1]['잔액 USD']),2)==184.35
         loc('.mk-nav a[href$="/follow"]').click()
         loc('[data-m-track]').wait_for()
         for k in ("ledger","turnLedger","growthLedger"):

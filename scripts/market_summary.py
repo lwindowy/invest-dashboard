@@ -425,7 +425,9 @@ def audit(trials, *, headings=HEADINGS):
                 (trial["day"], r["t"]),
                 dict(
                     day=trial["day"],
-                    **{k: small(r.get(k)) for k in HEADINGS[1:15]},
+                    # Export the exact inputs to the simple-growth control.
+                    # Rounding 14.9992 or 9.9964 can change membership on replay.
+                    **{k: r.get(k) if k in ("growth", "prior") else small(r.get(k)) for k in HEADINGS[1:15]},
                     industry=r.get("industry"),
                     entry=entry.get("entry"),
                     filed=r.get("filed"),

@@ -76,7 +76,7 @@ def audit(snapshot, axe, ticker, theme):
     desk = "opportunities/review/market"
     routes.extend([(study,"#mk [data-m-stats] h3"),(study+"/records","[data-m-record]"),
                    (study+"/vintage","#mk [data-m-horizon='60']"), (study+"/vintage-records","[data-m-record]"),
-                   (study+"/follow","[data-m-track]")])
+                   (study+"/portfolio","[data-m-account]"),(study+"/follow","[data-m-track]")])
     if snapshot.data.get("marketResearch",{}).get("digest"):
         routes.append((desk,"[data-m-field=query]"))
     if snapshot.data.get("sectorDemand", {}).get("groups"):
@@ -97,6 +97,11 @@ def audit(snapshot, axe, ticker, theme):
             if route in (study,study+"/vintage"):
                 loc('[data-m-cohort]').select_option("room")
                 check("sustained growth historical outcomes")
+        elif route == study+"/portfolio":
+            loc("[data-m-account]").select_option("union")
+            loc("[data-m-assume]").select_option("loss")
+            loc("#mk details").evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            check("market portfolio and constituents")
         elif route == desk:
             loc('[data-m-mode=early]').click()
             loc('[data-m-losses]').click()

@@ -25,8 +25,8 @@ const MarketValidation=(()=>{
   const action=(key,label,pressed)=>`<button class="mk-pick" data-m-horizon="${key}" type="button" aria-pressed="${pressed}">${label}</button>`;
   const citation=()=>note(`상장폐지 내역은 <a class="ui-link" href="https://www.quotelinks.com/delisted-stocks-report.html" target="_blank" rel="noopener noreferrer">Quotelinks ↗</a>
     <a class="ui-link" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0 ↗</a> 자료에서 발행사와 Form 25를 대조하고 단일 달러 현금 계약을 추려 재계산했습니다. 직접 확인한 계약과 구분합니다.`);
-  const screens={overview:'과거 검증',records:'종목별 기록',follow:'실전 추적'};
-  const route=(mode,older)=>study+({overview:older?'/vintage':'',records:older?'/vintage-records':'/records',follow:'/follow'})[mode];
+  const screens={overview:'과거 검증',portfolio:'분기 운용',records:'종목별 기록',follow:'실전 추적'};
+  const route=(mode,older)=>study+({overview:older?'/vintage':'',portfolio:'/portfolio',records:older?'/vintage-records':'/records',follow:'/follow'})[mode];
   const switcher=(view,older,icon)=>`<a class="ui-link mk-era" data-m-switch href="${route(view,!older)}">${older?'최근 표본':'이전 표본 5년'} ${icon('right',14)}</a>`;
   const nav=(mode,m,icon,older)=>`<div class="mk-tools mk-back">
     <a href="#opportunities/history" class="ui-link">${icon('back',15)} 검증 기록</a>
@@ -303,7 +303,8 @@ const MarketValidation=(()=>{
     if (direct) requestAnimationFrame(()=>el.querySelector('.mk-flow')?.scrollIntoView({block:'start'}));
     if (losses) requestAnimationFrame(()=>el.querySelector('[data-m-recovery-study]')?.closest('details').scrollIntoView({block:'start'}));
   }
-  const scopes={all:'전체',union:'세 목록 합산',basket:'분산 선정',candidate:'저평가 전체',...secondary,...MarketRecovery.groups,
+  const growthRate=(x,cutoff)=>num(x)&&x!==cutoff&&Math.abs(x-cutoff)<.051?'+'+percent(x,4):delta(x);
+  const scopes={all:'전체',union:'세 목록 합산',basket:'분산 선정',candidate:'저평가 전체',simple:'단순 성장',...secondary,...MarketRecovery.groups,
     spend:'투자 지출 추가 검사',extra:'투자 지출 확인 후 추가 통과',combined:'세 목록과 추가 통과 합계'};
   const results={all:'모든 결과',double:'2배 이상',five:'5배 이상',ten:'10배 이상',loss:'손실',half:'절반 이상 하락',
     missed:'저평가가 놓친 5배',outside:'세 목록이 놓친 5배',exit:'상장 종료 반영',missing:'확인 불가',
@@ -393,7 +394,7 @@ const MarketValidation=(()=>{
       <summary><span>${esc(r.t)} <small>${iso(r.day)} · ${tag}</small></span><b>${got?delta(z[0]):outcome}</b></summary>
       <p>${esc(r.industry||'')} SIC ${esc(String(r.sic))} · CIK ${String(r.cik)} · ${filing(r,'당시 공시 '+iso(r.filed))}</p>
       <p>${pick(reasons,r.reason,'추가 확인')} ${r.change?'실적 전환 · '+pick(moves,r.change)+' · '+pick(phases,r.stage):''}</p>
-      ${cells([['전년비',delta(r.growth)],['직전 분기 전년비',delta(r.prior)],['주식 수 전년비',delta(r.dilution)],
+      ${cells([['전년비',growthRate(r.growth,15)],['직전 분기 전년비',growthRate(r.prior,10)],['주식 수 전년비',delta(r.dilution)],
         ['당시 PER',times(r.pe)],['매출 배수',times(r.ps)],['당시 점수',count(r.score)],...stats])}
       <p>${iso(p.start)}~${iso(p.end)} · ${outcome} · SPY ${delta(p.benchmarks.SPY.gain)} · QQQ ${delta(p.benchmarks.QQQ.gain)}${got&&num(z[1])?' · 최대 낙폭 '+percent(z[1]):''}</p>
       ${MarketRecovery.conditions(r)}${MarketComparison.proof(r,n,esc)}${demandProof(r,n,esc,map)}${scaleAtDate(r,n)}${outcomeDetails(r,n)}
@@ -635,6 +636,11 @@ const MarketValidation=(()=>{
     host.innerHTML=nav(mode,m,u.icon,older)+'<div data-m-lab><p class="mk-loading" role="status">검증 기록을 대조하고 있습니다.</p></div>';
     const el=host.querySelector('[data-m-lab]');
     if (mode==='follow') {follow(el,m,u);return;}
+    if (mode==='portfolio') {
+      const archive=await u.request('studies/market-portfolio.json');
+      if (el.isConnected) MarketPortfolio.mount(el,archive,u,paths,citation);
+      return;
+    }
     const [report,raw]=await Promise.all([u.request(older?'studies/market-vintages.json':'studies/market-validation.json'),
       mode==='records'?u.request(older?'studies/market-vintage-records.json':'studies/market-records.json'):null]);
     if (!el.isConnected) return;
