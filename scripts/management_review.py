@@ -38,12 +38,21 @@ def refresh(previous, statements, today):
         extra = previous.get(key, {})
         if recent(extra.get("checked"), today, 180):
             cache[key] = {"checked": extra["checked"]}
-        for end, report in extra.get("quarterReports", {}).items():
-            if (not recent(end, today, 5*366) or not isinstance(report, list) or len(report) != 3
-                    or not finite(report[0]) or report[0] < 0 or not recent(report[1], today, 5*366)
-                    or not recent(end, date.fromisoformat(report[1]), 150) or not ACC.fullmatch(str(report[2]))):
-                continue
-            cache.setdefault(key, {}).setdefault("quarterReports", {})[end] = report
+        if recent(extra.get("yearChecked"), today, 45):
+            cache.setdefault(key, {})["yearChecked"] = extra["yearChecked"]
+        for field in ("yearReports", "quarterReports"):
+            for end, report in extra.get(field, {}).items():
+                if (not recent(end, today, 5*366) or not isinstance(report, list)
+                        or len(report) not in ((3, 4) if field == "quarterReports" else (3,))
+                        or not finite(report[0]) or report[0] < 0 or not recent(report[1], today, 5*366)
+                        or not recent(end, date.fromisoformat(report[1]), 150)
+                        or any(not isinstance(k, str) or not ACC.fullmatch(k) for k in report[2:])):
+                    continue
+                if len(report) == 4:
+                    year = cache.get(key, {}).get("yearReports", {}).get(end)
+                    if not year or year[1:] != report[1:3] or year[0] < report[0] or report[2] == report[3]:
+                        continue
+                cache.setdefault(key, {}).setdefault(field, {})[end] = report
         pending = []
         for kind in ("quarter", "year"):
             pending.extend((kind, e) for e in extra.get(kind, []))
@@ -73,9 +82,11 @@ def compare(actual, goal):
                 error=round(100*(actual/center-1), 3))
 
 
-def reported(row, end, kind, saved, financials, receipt, today):
+def reported(row, end, kind, saved, financials, receipt, today, *, year_filed=False):
     """A result becomes knowable on filing, not at period-end. Never mix currencies."""
-    if end >= str(today) or end > row["end"]:
+    # A 10-K may already be available while the quarterly universe still
+    # points to Q3. Only an explicit, independently matched 10-K can bridge it.
+    if end >= str(today) or (end > row["end"] and not (year_filed and saved)):
         return {}
     result = {}
     if saved:
@@ -149,10 +160,11 @@ def execution(row, company, today, guides=None, receipts=None, *, kind="quarter"
         chain = sorted(by_date.values(), key=lambda x: x["issued"])
         first = dict(chain[0])
         first["state"] = "pending" if end >= str(today) else "unknown"
-        saved = reference.get("reported", {}).get(end)
-        if not saved and kind == "quarter":
-            saved = (extra or {}).get(key, {}).get("quarterReports", {}).get(end)
-        first.update(reported(row, end, kind, saved, statements[end], receipt, today))
+        updates = (extra or {}).get(key, {})
+        saved = reference.get("reported", {}).get(end) or updates.get(kind+"Reports", {}).get(end)
+        annual = updates.get("yearReports", {}).get(end)
+        first.update(reported(row, end, kind, saved, statements[end], receipt, today,
+                              year_filed=bool(annual and saved and annual[1:3] == saved[1:3])))
         if "actual" in first:
             first.update(compare(first["actual"], first))
         revisions = []

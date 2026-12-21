@@ -1,6 +1,7 @@
 """Locate historical earnings outlooks in the issuer's own SEC exhibits.
 Use the shared SEC stop flag. One dated item per daily refresh, no text stored.
 """
+from collections import defaultdict
 from datetime import date
 import re
 
@@ -75,6 +76,69 @@ def refresh(old,today):
     return receipts
 
 
+def pending_years(t, history, out, today):
+    """A fiscal year can close both a quarterly range and an annual one."""
+    # A missing XBRL tag must not monopolise every subsequent exhibit check.
+    if recent(out.get("yearChecked"), today, 45):
+        return set()
+    missing = set()
+    for kind in ("quarter", "year"):
+        base = history.get(kind, {})
+        reports = out.get(kind+"Reports", {})
+        for _, end, *_ in base.get("guides", []) + out.get(kind, []):
+            if end in reports or end in base.get("reported", {}) or not recent(end, today, 240):
+                continue
+            day = date.fromisoformat(end)
+            if guidance.fiscal_end(t, day.year, 4) == day:
+                missing.add(end)
+    return missing
+
+
+def close_year(row, reports, end, facts):
+    """Require the exact companyfacts and submissions accessions. All amounts in USD."""
+    if str(facts.get("cik")).lstrip("0") != str(row["cik"]) or len(reports.get(end, [])) != 1:
+        return {}
+    filed, acc, form = reports[end][0]
+    if form != "10-K" or not ACC.fullmatch(str(acc)) or not recent(end, date.fromisoformat(filed), 150):
+        return {}
+    amounts = facts.get("facts", {}).get("us-gaap", {}).get(row["tag"], {}).get("units", {}).get("USD", [])
+    annual, fourth, nine = set(), set(), set()
+    for item in amounts:
+        finish, start, value = item.get("end"), item.get("start"), item.get("val")
+        if (not finite(value) or value < 0 or not recent(start, date.fromisoformat(end), 375)
+                or len(reports.get(finish, [])) != 1):
+            continue
+        doc = reports[finish][0]
+        if (item.get("filed"), item.get("accn"), item.get("form")) != doc:
+            continue
+        length = (date.fromisoformat(finish)-date.fromisoformat(start)).days+1
+        if finish == end:
+            if 355 <= length <= 375:
+                annual.add((start, value))
+            if 75 <= length <= 105:
+                fourth.add((start, value))
+        elif (doc[2] == "10-Q" and doc[0] < filed and doc[1] != acc and ACC.fullmatch(str(doc[1]))
+              and 260 <= length <= 285 and recent(finish, date.fromisoformat(doc[0]), 150)
+              and 75 <= (date.fromisoformat(end)-date.fromisoformat(finish)).days <= 105
+              and (finish != row["end"] or doc[1] == row["acc"])):
+            nine.add((start, value, doc[1]))
+    if len(annual) != 1:
+        return {}
+    start, sales = annual.pop()
+    results = {"yearReports": [sales, filed, acc]}
+    if len(fourth) > 1 or len(nine) > 1:
+        return results
+    if nine:
+        first, prior, other = nine.pop()
+        if start == first and prior <= sales and (not fourth or next(iter(fourth))[1] == sales-prior):
+            results["quarterReports"] = [sales-prior, filed, acc, other]
+    elif fourth:
+        amount = fourth.pop()[1]
+        if amount <= sales:
+            results["quarterReports"] = [amount, filed, acc]
+    return results
+
+
 def follow(updates, receipts, rows, statements, today):
     """Use the daily exhibit slot only when no historical item needed it.
 
@@ -91,8 +155,11 @@ def follow(updates, receipts, rows, statements, today):
         if not row or row["cik"] != cik or row.get("scopeConflict"):
             continue
         firm = (statements.get("companies") or {}).get(t) or {}
-        if (firm.get("cik") == cik and firm.get("release") and statements.get("fetched") == day
-                and not firm.get("stale") and not statements.get("stale")):
+        if firm and firm.get("cik") != cik:
+            continue
+        watch = (firm.get("release") and statements.get("fetched") == day
+                 and not firm.get("stale") and not statements.get("stale"))
+        if watch and not pending_years(t, HISTORY[str(cik)], updates.get(str(cik), {}), today):
             continue
         checked = updates.get(str(cik), {}).get("checked")
         if not recent(checked, today, 6):
@@ -110,22 +177,35 @@ def follow(updates, receipts, rows, statements, today):
     columns = [filings[k] for k in ("form", "filingDate", "reportDate", "accessionNumber", "items")]
     if not columns[0] or len({len(c) for c in columns}) != 1:
         return
-    row, reports, earnings = rows[t], [], []
+    row, reports, earnings = rows[t], defaultdict(list), []
     for form, filed, end, acc, items in zip(*columns):
-        if not recent(filed, today, 150) or not ACC.fullmatch(acc):
+        if not recent(filed, today, 365) or not ACC.fullmatch(str(acc)):
             continue
-        if form in ("10-Q", "10-Q/A") and end == row["end"] and end <= filed:
-            reports.append((filed, acc, form))
-        if form in ("8-K", "8-K/A"):
+        if form in ("10-Q", "10-Q/A", "10-K", "10-K/A") and recent(end, date.fromisoformat(filed), 365):
+            reports[end].append((filed, acc, form))
+        if form in ("8-K", "8-K/A") and recent(filed, today, 150):
             codes = {x.strip() for x in (items or "").split(",")}
             if "4.02" in codes:
                 return
             if "2.02" in codes and recent(end, date.fromisoformat(filed), 7):
                 earnings.append((filed, acc, form))
     history = HISTORY[str(cik)]
-    if (len(reports) == 1 and reports[0][1:] == (row["acc"], "10-Q") and finite(row.get("sales"))
+    current = reports[row["end"]]
+    if (len(current) == 1 and current[0][1:] == (row["acc"], "10-Q") and finite(row.get("sales"))
+            and recent(row["end"], date.fromisoformat(current[0][0]), 150)
             and row["sales"] >= 0 and row["end"] not in history.get("quarter", {}).get("reported", {})):
-        out.setdefault("quarterReports", {})[row["end"]] = [row["sales"], reports[0][0], row["acc"]]
+        out.setdefault("quarterReports", {})[row["end"]] = [row["sales"], current[0][0], row["acc"]]
+    for end in sorted(pending_years(t, history, out, today), reverse=True):
+        if not row.get("tag") or len(reports[end]) != 1 or reports[end][0][2] != "10-K" or sec.stopped():
+            continue
+        # Use this day's slot for the annual filing instead of an exhibit.
+        out["yearChecked"] = day
+        facts = sec.get(financials.FACTS.format(cik), timeout=5).json()
+        result = close_year(row, reports, end, facts)
+        if all(out.get(field, {}).get(end, value) == value for field, value in result.items()):
+            for field, value in result.items():
+                out.setdefault(field, {})[end] = value
+        return
     if not earnings or sec.stopped():
         return
     issued, acc, form = max(earnings)

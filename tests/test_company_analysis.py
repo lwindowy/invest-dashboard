@@ -111,3 +111,81 @@ class OrchestrationTests(TestCase):
         self.assertEqual(data["industryScan"]["count"],1)
         self.assertEqual(data["industryScan"]["research"],0)
         self.assertEqual(warn.call_count,2)
+
+class YearEndTests(TestCase):
+    # Original Palantir reports as the annual 10-K arrived, before the first 2026 10-Q.
+    day = date(2026, 2, 18)
+    t = "PLTR"
+    cik = 1321655
+    tag = "RevenueFromContractWithCustomerExcludingAssessedTax"
+    q3 = "2025-09-30"
+    year = "2025-12-31"
+    filed = "2026-02-17"
+    annual = "0001321655-26-000011"
+    nine = "0001321655-25-000131"
+
+    def setUp(self):
+        self.row = dict(t=self.t, cik=self.cik, end=self.q3, acc=self.nine, tag=self.tag, sales=1181092000)
+        self.docs = {self.q3:[("2025-11-04", self.nine, "10-Q")], self.year:[(self.filed,self.annual,"10-K")]}
+        self.total = dict(form="10-K", filed=self.filed, start="2025-01-01", end=self.year,
+                          accn=self.annual, val=4475446000)
+        self.prior = dict(form="10-Q", filed="2025-11-04", start="2025-01-01", end=self.q3,
+                          accn=self.nine, val=3068644000)
+
+    def facts(self, *items, cik=None):
+        return dict(cik=cik or self.cik, facts={"us-gaap":{self.tag:{"units":{"USD":list(items)}}}})
+
+    def test_year_end_filing_closes_both_periods_without_changing_first_goal(self):
+        original = management_review.HISTORY[str(self.cik)]
+        copy = {k:{"guides":original[k]["guides"]} for k in ("quarter","year")}
+        response = dict(cik=self.cik,tickers=[self.t],filings={"recent":dict(form=["10-Q","10-K"],
+            filingDate=["2025-11-04",self.filed], reportDate=[self.q3,self.year],
+            accessionNumber=[self.nine,self.annual], items=["",""])})
+        sec_responses = [SimpleNamespace(json=lambda:response),
+                         SimpleNamespace(json=lambda:self.facts(self.total,self.prior))]
+        updates = {}
+        with patch.dict(original, copy), patch("research_receipts.sec.stopped",return_value=False), \
+                patch("research_receipts.sec.get",side_effect=sec_responses) as get:
+            research_receipts.follow(updates, {}, {self.t:self.row}, {}, self.day)
+            self.assertEqual(get.call_count, 2)
+            self.assertIn("companyfacts/CIK0001321655.json", get.call_args.args[0])
+            carried = management_review.refresh(updates, {}, self.day + timedelta(days=1))
+            self.assertEqual(updates, carried)
+            def last(kind, day=self.day):
+                records = management_review.execution(self.row, {}, day, extra=carried, kind=kind)
+                return next(r for r in records if r["end"] == self.year)
+            self.assertEqual(last("year")["actual"], 4475.446)
+            self.assertEqual(last("year")["issued"], "2025-02-03")
+            self.assertEqual(last("quarter")["actual"], 1406.802)
+            self.assertEqual(last("quarter")["nine"], self.nine)
+            for k in ("quarter", "year"):
+                self.assertEqual(last(k)["state"], "above")
+                self.assertEqual(last(k,date(2026,2,16))["state"], "unknown")
+            carried[str(self.cik)]["yearReports"][self.year][2] = self.nine
+            bad = management_review.refresh(carried, {}, self.day)
+            self.assertNotIn(self.year, bad[str(self.cik)]["quarterReports"])
+
+    def test_original_filing_currency_issuer_and_period_required(self):
+        def compare(*items, cik=None, docs=None):
+            return research_receipts.close_year(self.row, docs or self.docs, self.year, self.facts(*items,cik=cik))
+        self.assertEqual(compare(self.total)["yearReports"][0],4475446000)
+        for bad in (dict(self.total,accn=self.nine),dict(self.total,start="2025-02-01"),
+                    dict(self.total,form="10-K/A"),dict(self.total,filed="2026-02-18")):
+            self.assertFalse(compare(bad,self.prior))
+        self.assertFalse(compare(self.total,cik=1))
+        self.assertFalse(compare(self.total,dict(self.total,val=0)))
+        self.assertFalse(compare(self.total,docs={**self.docs,self.year:self.docs[self.year]*2}))
+        for bad in (dict(self.prior,start="2025-01-02"),dict(self.prior,accn=self.annual),
+                    dict(self.prior,val=5e9),dict(self.prior,form="10-Q/A")):
+            self.assertNotIn("quarterReports",compare(self.total,bad))
+        quarter = dict(self.total,start="2025-10-01",val=1406802000)
+        self.assertEqual(compare(self.total,quarter)["quarterReports"],[1406802000,self.filed,self.annual])
+        self.assertNotIn("quarterReports",compare(self.total,self.prior,dict(quarter,val=1406801000)))
+
+    def test_unreadable_year_end_does_not_prevent_subsequent_exhibits(self):
+        history = {"year": {"guides": [["2025-08-04", self.year, 100, 200, ""]]}}
+        extra = {"yearChecked": str(self.day)}
+        def missing(days):
+            return research_receipts.pending_years(self.t, history, extra, self.day + timedelta(days=days))
+        self.assertFalse(missing(30))
+        self.assertEqual(missing(46), {self.year})
