@@ -1092,6 +1092,16 @@ class Snapshot:
                 assert all(len(line) == len(lines[0]) for line in lines)
                 assert sum(line[-1] == "포함" for line in lines[1:]) == sum(
                     section["n"] for company in forecasts for section in company["execution"].values())
+                for category, key in [("cut","cuts"), ("miss","below"), ("missing","missing")]:
+                    relevant = [r for r in forecasts if any(x.get(key) for x in r["execution"].values())]
+                    if relevant:
+                        loc("#mr-filter").select_option(category)
+                        assert loc("#mr-results tbody tr").count() == len(relevant)
+                        with p.expect_download() as file:
+                            loc("[data-csv=management-guidance]").click()
+                        rows = list(csv.reader(io.StringIO(file.value.path().read_text(encoding="utf-8-sig"))))
+                        assert {x[0] for x in rows[1:]} == {r["t"] for r in relevant}
+                loc("#mr-filter").select_option("all")
                 self.check()
                 revised = next((r for r in forecasts if any(x.get("revisions") for x in r.get("outlooks", []))), None)
                 if revised:
@@ -1112,6 +1122,14 @@ class Snapshot:
                     lines = list(csv.reader(io.StringIO(file.value.path().read_text(encoding="utf-8-sig"))))
                     assert all(len(line) == len(lines[0]) for line in lines)
                     assert sum(bool(x[-1]) for x in lines[1:]) == sum(x["n"] for x in g["demand"]["contracts"])
+                    peers = g["demand"].get("contractPeers", {})
+                    if peers.get("pairs"):
+                        with p.expect_download() as file:
+                            loc("[data-csv=contract-pairs]").click()
+                        lines = list(csv.reader(io.StringIO(file.value.path().read_text(encoding="utf-8-sig"))))
+                        assert len(lines) == len(peers["pairs"]) + 1
+                        assert all(len(line) == 17 for line in lines)
+                        assert sum(bool(x[-1]) for x in lines[1:]) == peers["n"]
                 if loc("#ig-demand-history").count():
                     loc("#ig-demand-history>summary").click()
                 self.check()

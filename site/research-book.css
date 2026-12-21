@@ -112,6 +112,8 @@
 #mr-board { margin-top:14px; }
 #ig #mr-board summary { font-size:15px; }
 #ig #mr-board a { display:inline-block; padding:5px 0; }
+#ig #mr-board th small { display:block; color:var(--caution); font-size:12px; }
+#ig #mr-filter { width:100%; max-width:345px; min-height:44px; }
 #ig .mr-section { margin-top:14px; border-top:1px solid var(--line); }
 #ig .mr-section h4 { margin-top:10px; }
 #ig .mr-section .mr-result { margin:8px 0 10px; }

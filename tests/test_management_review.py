@@ -25,6 +25,30 @@ def parsed(t, text, issued=FIRST):
 
 
 class TemplateTests(TestCase):
+    def test_calendar_year_and_fiscal_year_are_distinct(self):
+        release = ("Veeva is providing guidance for its fiscal first quarter ending April 30, 2026 as follows: "
+                   "•Total revenues between $855 and $858 million. "
+                   "Veeva is providing guidance for its fiscal year ending January 31, 2027 as follows: "
+                   "•Total revenues between $3,585 and $3,600 million.")
+        self.assertEqual([g[1][1] for g in parsed("VEEV", release, "2026-03-04")], ["2026-04-30", "2027-01-31"])
+        self.assertEqual(len(parsed("VEEV", release.replace("April 30", "July 31"), "2026-03-04")), 1)
+        self.assertEqual(str(parser.fiscal_end("CRDO", 2025, 1)), "2024-08-03")
+        self.assertEqual(str(parser.fiscal_end("INTC", 2026, 3)), "2026-09-26")
+        self.assertEqual(str(parser.fiscal_end("CSCO", 2027, 1)), "2026-10-24")
+
+    def test_only_exact_currency_scales_and_non_overlapping_periods(self):
+        cisco = ("•Q1 FY 2027 Guidance: ◦Revenue: $18.0 billion to $18.2 billion "
+                 "•FY 2027 Guidance: ◦Revenue: $72.2 billion to $73.4 billion")
+        self.assertEqual([r[1][2:4] for r in parsed("CSCO", cisco)],
+                         [[18000, 18200], [72200, 73400]])
+        meta = "We expect third quarter 2026 total revenue to be in the range of $61-64 billion."
+        self.assertEqual(parsed("META", meta)[0][1][2:4], [61000, 64000])
+        self.assertFalse(parsed("META", meta.replace("total revenue", "advertising revenue")))
+        vrt = "Third Quarter 2026 Guidance(2)(4) Net sales | $3,650M - $3,850M"
+        self.assertEqual(parsed("VRT", vrt)[0][1][2:4], [3650, 3850])
+        self.assertFalse(parsed("VRT", vrt.replace("M -", "B -")))
+        self.assertFalse(parsed("VRT", vrt.replace("Third Quarter", "Previous Full Year")))
+
     def test_adjacent_annual_and_quarter_amounts(self):
         text = ("For Q3 2026, we expect: •Revenue of between $2.649 - $2.653 billion. "
                 "For full year 2026: •We are raising our revenue guidance to between $8,150 and $8,158 million.")

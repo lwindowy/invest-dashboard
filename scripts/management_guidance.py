@@ -14,10 +14,16 @@ ISSUERS = {
     "NET": (1477333, 12), "FTNT": (1262039, 12), "PANW": (1327567, 7), "DDOG": (1561550, 12),
     "OKTA": (1660134, 1), "HUBS": (1404655, 12), "ZS": (1713683, 7), "SNDK": (2023554, 6),
     "ALAB": (1736297, 12), "MDB": (1441816, 1), "NTRA": (1604821, 12), "CRWV": (1769628, 12),
+    "AMZN": (1018724, 12), "META": (1326801, 12), "ANET": (1596532, 12), "ABNB": (1559720, 12),
+    "PINS": (1506293, 12), "RDDT": (1713445, 12), "INTC": (50863, 12), "CSCO": (858877, 7),
+    "TEAM": (1650372, 6), "VRT": (1674101, 12), "VEEV": (1393052, 1), "GDDY": (1609711, 12),
+    "AMGN": (318154, 12), "RBRK": (1943896, 1), "ZM": (1585521, 1), "MPWR": (1280452, 12),
+    "CRDO": (1807794, 4), "ADBE": (796343, 11),
 }
 ORDINALS = ["first", "second", "third", "fourth"]
 Q = r"(?P<quarter>first|second|third|fourth)"
 Y = r"(?P<year>20[0-9]{2})"
+MONTH = r"(?P<closing>[A-Za-z]+ [0-9]{1,2})"
 N = r"[0-9]+(?:\.[0-9]+)?"
 RANGE = re.compile(rf"\$({N})(?: (million|billion))? (?:and|to|[-–—]) \$({N}) (million|billion)\b", re.I)
 POINT = re.compile(rf"\$({N}) billion,? plus or minus (?:({N})%|\$({N}) million)", re.I)
@@ -31,6 +37,23 @@ QUARTER = {
     "ALAB": rf"{Q} Quarter (?:of )?Fiscal {Y} Financial Outlook [^•]{{0,240}}•Revenue within a range of ",
     "MDB": rf"financial guidance for the {Q} quarter fiscal {Y}\. Revenues are expected to be in the range of: (?:\| )?",
     "SNDK": rf"Business Outlook for Fiscal {Q} Quarter of {Y} (?P<head>.{{1,140}}?)Revenue(?: \(\$(?P<scale>[BM])\))? (?:\| )?",
+    "AMZN": rf"{Q} Quarter {Y} Guidance •Net sales are expected to be between ",
+    "META": rf"We expect {Q} quarter {Y} total revenue to be in the range of ",
+    "ANET": rf"For the {Q} quarter of {Y}, we expect: •Revenue (?:between|of) ",
+    "ABNB": rf"(?:For )?Q(?P<q>[1-4]) {Y}(?:,| ¦) we expect to (?:deliver|generate) revenue of ",
+    "PINS": rf"For Q(?P<q>[1-4]) {Y}, we expect revenue to be in the range of ",
+    "RDDT": rf"In the {Q} quarter of {Y}, we estimate: •Revenue in the range of ",
+    "INTC": rf"Q(?P<q>[1-4]) {Y} (?:\| )?GAAP\*? (?:\| )?Non-GAAP\*? Revenue (?:\| )?",
+    "CSCO": rf"•Q(?P<q>[1-4]) FY {Y} Guidance(?: \(1\))?: •Revenue: ",
+    "TEAM": rf"{Q} Quarter Fiscal Year {Y}: •Total revenue is expected to be in the range of ",
+    "VRT": rf"{Q} Quarter {Y} Guidance(?:\(\d\)){{0,2}} Net sales \| ",
+    "VEEV": rf"guidance for its fiscal {Q} quarter ending {MONTH}, {Y} as follows: •Total revenues between ",
+    "GDDY": rf"For the {Q} quarter ending {MONTH}, {Y}, GoDaddy expects total revenue in the range of ",
+    "RBRK": rf"{Q} Quarter Fiscal {Y} Outlook: •Revenue of ",
+    "ZM": rf"{Q} Quarter Fiscal Year {Y}: Total revenue is expected to be between ",
+    "MPWR": rf"{Q} quarter (?:ending {MONTH}, {Y}:|of (?P<fy>20\d\d) ending (?P<close>[A-Za-z]+ \d\d?), we are forecasting:) •Revenue in the range of ",
+    "CRDO": rf"{Q} Quarter of Fiscal (?:Year )?{Y} Financial Outlook •Revenue is expected to be between ",
+    "ADBE": rf"{Q} quarter (?:fiscal year |FY){Y} targets(?:, which assumes current macroeconomic conditions)?[12]?: Total revenue (?:\| )?",
 }
 YEAR = {
     "PLTR": rf"For full year {Y}(?:, we expect: •Revenue of between|: •We are (?:raising|lowering|maintaining) our revenue guidance to between) ",
@@ -39,6 +62,13 @@ YEAR = {
     "MDB": rf"financial guidance for the full year fiscal {Y}\. Revenues are expected to be in the range of: (?:\| )?",
     "NTRA": rf"Natera anticipates {Y} total revenue of ",
     "CRWV": rf"full year {Y} revenue guidance to a range of ",
+    "CSCO": rf"•FY {Y} Guidance(?: \(1\))?: •Revenue: ",
+    "VRT": rf"(?<!Previous )Full Year {Y} Guidance(?:\(\d\)){{0,2}} Net sales \| ",
+    "VEEV": rf"guidance for its fiscal year ending {MONTH}, {Y} as follows: •Total revenues between ",
+    "AMGN": rf"For the full year {Y}, the Company (?:now )?expects: •Total revenues in the range of ",
+    "RBRK": rf"Full (?:Fiscal )?Year {Y} Outlook: •Subscription ARR between [^•]{{1,80}}•Revenue of ",
+    "ZM": rf"Full Fiscal Year {Y}: Total revenue is expected to be between ",
+    "ADBE": rf"(?:Adobe[’']s fiscal year |Adobe[’']s FY){Y} targets(?:, which assumes current macroeconomic conditions)?[12]?: Total revenue (?:\| )?",
 }
 for ticker, subject, line in [
     ("FTNT", "Fortinet currently expects", "Revenue in the range of"),
@@ -56,16 +86,15 @@ for ticker, subject, line in [
 
 
 def fiscal_end(ticker, year, q):
-    if ticker in ("AMD", "NVDA", "SNDK"):
+    if ticker in ("AMD", "INTC", "NVDA", "SNDK", "CSCO", "CRDO", "ADBE"):
         def fy(y):
-            if ticker == "SNDK":
-                end = date(y, 7, 3)
-                return end-timedelta(days=(end.weekday()-4)%7)
-            end = date(y, 12, 31) if ticker == "AMD" else date(y, 1, 31)
-            return end-timedelta(days=(end.weekday()-(5 if ticker == "AMD" else 6))%7)
-        # The extra week in these historical calendars comes in the last
-        # quarter, except SanDisk FY26 (Q1 ending 3 October 2025).
-        if ticker == "SNDK":
+            # Last specified weekday on or before each issuer's fiscal boundary.
+            month, day, weekday = {"SNDK": (7, 3, 4), "CSCO": (7, 31, 5), "CRDO": (5, 3, 5),
+                                   "ADBE": (12, 3, 4), "NVDA": (1, 31, 6)}.get(ticker, (12, 31, 5))
+            end = date(y, month, day)
+            return end-timedelta(days=(end.weekday()-weekday)%7)
+        # SanDisk FY26 and Credo FY25 have their long quarter first.
+        if ticker in ("SNDK", "CRDO"):
             return fy(year)-timedelta(weeks=13*(4-q))
         return fy(year) if q == 4 else fy(year-1)+timedelta(weeks=13*q)
     month = ISSUERS[ticker][1]-3*(4-q)
@@ -89,6 +118,12 @@ def values(ticker, match, rest):
         if m and scale:
             unit = 1000 if scale.upper() == "B" else 1
             return Decimal(m[1])*unit, Decimal(m[2])*unit
+    elif ticker == "VRT":
+        m = re.match(rf"\$({N})M [-–—] \$({N})M\b", rest, re.I)
+        if m:
+            return Decimal(m[1]), Decimal(m[2])
+    elif ticker in ("META", "ANET", "INTC") and (m := re.match(rf"\$({N})[-–—]\$?({N}) billion\b", rest, re.I)):
+        return Decimal(m[1])*1000, Decimal(m[2])*1000
     elif m := RANGE.match(rest):
         if not m[2] or m[2].lower() == m[4].lower():
             unit = 1000 if m[4].lower() == "billion" else 1
@@ -111,8 +146,8 @@ def extract(ticker, cik, filed, url, text):
     if str(issued) != filed:
         return []
     body = " ".join(text.split())
-    body = re.sub(r"(?<=\d),(?=\d{3}\b)", "", body)
-    body = re.sub(r"[•◦●]\s*", "•", body)
+    body = re.sub(r"(?<=\d),(?=\d{3}M?\b)", "", body)
+    body = re.sub(r"[•◦●▪]\s*", "•", body)
     found = {}
     if ticker == "MDB":
         # Earlier exhibits printed two columns under one heading. One
@@ -139,8 +174,21 @@ def extract(ticker, cik, filed, url, text):
             if not (pair := values(ticker, m, body[m.end():m.end()+120])):
                 continue
             low, high = pair
-            q = 4 if kind == "year" else int(m["q"]) if ticker == "PLTR" else ORDINALS.index(m["quarter"].lower())+1
-            end = fiscal_end(ticker, int(m["year"]), q)
+            fields = m.groupdict()
+            q = 4 if kind == "year" else int(m["q"]) if fields.get("q") else ORDINALS.index(m["quarter"].lower())+1
+            year = int(fields.get("year") or fields["fy"])
+            closing = fields.get("closing") or fields.get("close")
+            if closing:
+                # The explicit calendar year in "quarter ending" can differ
+                # from the fiscal year, e.g. April is Q1 of the next Veeva FY.
+                matches = [fiscal_end(ticker, y, q) for y in (year, year+1)]
+                exact = [d for d in matches if d.year == year and
+                         f"{calendar.month_name[d.month]} {d.day}".lower() == closing.lower()]
+                if len(exact) != 1:
+                    continue
+                end = exact[0]
+            else:
+                end = fiscal_end(ticker, year, q)
             if not 1 <= (end-issued).days <= (450 if kind == "year" else 180):
                 continue
             if 0 < low < high < 10**7:

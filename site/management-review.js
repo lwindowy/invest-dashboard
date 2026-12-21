@@ -81,21 +81,43 @@ const ManagementReview = (() => {
           ${table(r,unverified,false)}</details>`:''}
         <small>발표 당시 경영진, 인수·매각과 회계 기준 변경을 별도로 확인하세요. 일부 기간만 포함할 수 있습니다.</small></div>`;
     }
-    function board(g) {
-      const rows=g.rows.filter(r=>r.execution).sort((a,b)=>a.t.localeCompare(b.t));
-      if (!rows.length) return '';
+    const filters=[
+      ['all','전체 기업',()=>true],
+      ['miss','첫 전망 하단 미달',r=>Object.values(r.execution).some(x=>x.below)],
+      ['cut','전망 중간값 하향',r=>Object.values(r.execution).some(x=>x.cuts)],
+      ['annual','연간 목표 대조',r=>r.execution.year?.n],
+      ['missing','실적 확인 대기',r=>Object.values(r.execution).some(x=>x.missing)]
+    ];
+    function forecastRows(g,key='all') {
+      const selected=filters.find(x=>x[0]===key) || filters[0];
+      return g.rows.filter(r=>r.execution && selected[2](r)).sort((a,b)=>a.t.localeCompare(b.t));
+    }
+    function results(rows) {
       const count=k=>rows.reduce((v,r)=>v+(r.execution[k]?.n||0),0);
       const path=t=>'#opportunities/explore/value/'+encodeURIComponent(t)+'/execution';
       const columns=['종목','CIK','단위 기간','결산','발표 공시일','순서','하단 백만 USD','상단 백만 USD','중간값 변화 백만 USD',
         '원문 대조','전망 출처','실적 백만 USD','실적 공시일','실적 접수번호','9개월 접수번호','산출 기준','판정','오차 %','첫 전망 집계'];
-      return `<details id="mr-board"><summary>경영진의 매출 전망 · ${rows.length}곳</summary>
-        <p>실적과 대조한 분기 ${count('quarter')}건 · 연간 ${count('year')}건입니다. 기업을 선택하면 목표 변경과 실적 공시를 함께 볼 수 있습니다.</p>
+      const flags=r=>[Object.values(r.execution).some(x=>x.below)?'미달':'',
+        Object.values(r.execution).some(x=>x.cuts)?'하향':''].filter(Boolean).join(' · ');
+      return `<p role="status">선택한 ${rows.length}곳에서 실적과 대조한 분기 ${count('quarter')}건 · 연간 ${count('year')}건입니다.</p>
         <table class="rb-data"><caption>처음 확인한 전망 하단 이상 / 대조 건수</caption>
           <thead><tr><th scope="col">종목</th><th scope="col">분기</th><th scope="col">연간</th><th scope="col">분기 평균<br>절대 오차</th></tr></thead>
-          <tbody>${rows.map(r=>`<tr><th scope="row"><a class="ui-link" href="${path(r.t)}">${esc(r.t)} →</a></th>
+          <tbody>${rows.map(r=>`<tr><th scope="row"><a class="ui-link" href="${path(r.t)}">${esc(r.t)} →</a>${flags(r)?`<small>${flags(r)}</small>`:''}</th>
             <td>${hit(r.execution.quarter)}</td><td>${hit(r.execution.year)}</td><td>${pct(r.execution.quarter?.mae)}</td></tr>`).join('')}</tbody></table>
         <small>전사 매출의 상·하단을 발표한 일부 기업입니다. 기간과 전망 기준이 다르므로 기업 순위로 해석하지 마세요. — 표시는 대조 자료가 없는 경우입니다.</small>
-        <p>${csvBtn('management-guidance',columns,exportData(rows),'management-guidance')}</p></details>`;
+        <p>${csvBtn('management-guidance',columns,exportData(rows),'management-guidance')}　선택한 기업의 전체 전망 이력</p>`;
+    }
+    function board(g) {
+      const rows=forecastRows(g);
+      if (!rows.length) return '';
+      const options=filters.map(([key,name,include])=>{
+        const n=rows.filter(include).length;
+        return n?`<option value="${key}">${name} · ${n}곳</option>`:'';
+      });
+      return `<details id="mr-board"><summary>경영진의 매출 전망 · ${rows.length}곳</summary>
+        <p>종목을 누르면 목표가 바뀐 과정과 실적 공시를 볼 수 있습니다. 미달과 하향은 관찰 기간에 한 번이라도 있었던 경우입니다.</p>
+        <select id="mr-filter" aria-label="매출 전망 비교 대상">${options.join('')}</select>
+        <div id="mr-results">${results(rows)}</div></details>`;
     }
     function capital(r) {
       const b=r.book,o=b?.owner;
@@ -125,7 +147,7 @@ const ManagementReview = (() => {
         <p>기본 가중평균 주식 수 변화 ${pct(dilution)}. ${note}</p>
         <button type="button" class="ui-link" data-rb-open="6">현금흐름과 희석 확인 →</button></div>`;
     }
-    return {board,capital,outlooks,ownership};
+    return {board,capital,outlooks,ownership,filter:(g,key)=>results(forecastRows(g,key))};
   }
   return {create,exportData};
 })();

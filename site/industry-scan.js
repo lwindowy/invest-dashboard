@@ -546,6 +546,7 @@ const IndustryScan = (() => {
       $('#rb-matches').onclick=()=>{signal='';proof=proof==='relative'?'':'relative';refresh();};
       $('#rb-type').onchange=e=>{signal=e.target.value;refresh();};
       $('#rb-proof').onchange=e=>{proof=e.target.value;refresh();};
+      $('#mr-filter')?.addEventListener('change', e=>{ $('#mr-results').innerHTML=leaders.filter(g,e.target.value); });
       search.oninput=()=>{query=search.value;mode=query.trim()?'all':'both';refresh();};
       selectScope.onchange=()=>{scope=selectScope.value;refresh();};
       $('#ig-sort').onchange=e=>{sort=e.target.value;refresh();};
