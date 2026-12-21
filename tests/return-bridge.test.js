@@ -50,4 +50,3 @@ test('collector and browser agree across modes and ranges',()=>{
     for(const key of Object.keys(z)) near(actual[key],z[key]);
   }
 });
-

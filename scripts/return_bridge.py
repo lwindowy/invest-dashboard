@@ -52,4 +52,3 @@ def project(*, mode, start, growth, dilution, multiple, hurdle=15, price=None, m
     if price is not None:
         result.update(exit=price * units, present=price * units / goal)
     return result if all(isfinite(x) for x in result.values()) else None
-
