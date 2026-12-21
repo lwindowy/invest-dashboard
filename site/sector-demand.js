@@ -11,14 +11,16 @@ const SectorDemand = (() => {
     const external=(url,label)=>url.startsWith('https://www.sec.gov/Archives/edgar/data/')?
       `<a class="ui-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`:esc(label);
     const profile=t=>`#opportunities/explore/value/${encodeURIComponent(t)}`;
-    const money=([,,x,u,label])=>num(x,3)+esc(u)+(label==='초과'?' 초과':'');
+    const roughly=/(^| )약$/;
+    const metric=([,,x,u,label])=>(roughly.test(label)?'약 ':'')+num(x,3)+esc(u)+(label==='초과'?' 초과':'');
+    const basis=label=>label && label!=='초과'?label.replace(roughly,''):'';
     function evidence(item,withLink) {
       const future=item.next;
       return `<div class="sd-company">
         <p class="sd-title"><b>${esc(item.t)}</b> <small>${esc(item.end)} 종료${item.archived?' · 과거 자료':''}</small>
           ${withLink && item.available?`<a class="ui-link" href="${profile(item.t)}">기업 분석 →</a>`:''}</p>
         <dl class="sd-metrics">${item.metrics.map(m=>`<div><dt><span>${esc(m[0])}</span> ${esc(m[1])}</dt><dd>
-          <b>${money(m)}</b>${m[4] && m[4]!=='초과'?`<small>${esc(m[4])}</small>`:''}</dd></div>`).join('')}</dl>
+          <b>${metric(m)}</b>${basis(m[4])?`<small>${esc(basis(m[4]))}</small>`:''}</dd></div>`).join('')}</dl>
         ${future?`<p class="sd-follow"><b>후속 실적</b> ${external(sec(item.cik,future.acc),future.end)} 전사 매출 전년 동기 대비 ${movement(future.growth)}</p>`:''}
         <p>${esc(item.note)}</p><small>${external(item.url,item.issued+' 공시 원문')}</small></div>`;
     }
@@ -35,7 +37,7 @@ const SectorDemand = (() => {
       const b=x.breadth, item=x.items[0], first=item?.metrics[0];
       const cloud=cloudGroups.includes(s.name) && data.cloud;
       const lead=cloud?`${esc(cloud.period)} 분기 · 클라우드 5곳 설비투자 전년 대비 ${movement(cloud.growth)}`:
-        first?`${esc(item.t)} · ${esc(item.end)} · ${esc(first[1])} ${money(first)}`:'개별 회사 지표 갱신 대기';
+        first?`${item.archived?'과거 자료 · ':''}${esc(item.t)} · ${esc(item.end)} · ${esc(first[1])} ${metric(first)}`:'개별 회사 지표 갱신 대기';
       return `<details class="sd-theme"><summary><span class="sd-heading">수요 점검</span>
         <b>${esc(x.question)}</b><span>${lead}</span></summary>
         <div class="sd-body"><p>${esc(x.test)}</p>
