@@ -10,6 +10,26 @@ const raw=study('records');
 const report=study('validation');
 const audit=lab.expand(raw,report);
 
+test('sector counts preserve every issuer, overlap, missing rows and empty sectors',()=>{
+  const a={industry:'전자',status:'candidate',slot:1,early:{stage:'relative'}};
+  const results=mk.coverage([a,{industry:'기계',status:'hold',wait:'shares'},{...a,status:'turn',slot:null,early:{stage:'risk'}}]);
+  assert.deepEqual(results,[
+    {sector:'전자',total:2,comparable:2,picks:1,early:1,basket:1,both:1},
+    {sector:'기계',total:1,comparable:0,picks:0,early:0,basket:0,both:0},
+  ]);
+});
+
+test('annual supplemental price counts stay distinct from the quarterly decisions',()=>{
+  const archive=report.archive, all=archive.periods['5'];
+  assert.equal(Object.keys(archive.yearly).length,7);
+  for (const key of ['all','simple','early']) {
+    for (const col of ['n','known','exits','loss','half','five','ten']) {
+      assert.equal(Object.values(archive.yearly).reduce((n,r)=>n+(r[key][col]||0),0),all[key][col]);
+    }
+  }
+  assert.ok(!report.horizons['60']);
+});
+
 test('quote archive and dashboard have to refer to the same release and issuer',()=>{
   const summary={generated:'date',asof:'2026-01-01',total:1};
   const row={t:'A',cik:55};
@@ -45,6 +65,15 @@ test('no ticker hard-coding, cohorts can overlap, unsupported valuations do not 
   assert.equal(mk.baseCase(candidates[2]),undefined);
   assert.equal(mk.points(undefined),'–');
   assert.doesNotMatch(company.verdict(candidates[2]),/97|undefined|NaN/);
+});
+
+test('listing and detail files cannot silently cross issuer, version or release',()=>{
+  const row={t:'EX',cik:36,acc:'0000010110-25-000242',status:'candidate'};
+  const list={version:1,generated:'a',asof:'b',digest:'content',rows:{EX:row}};
+  const part={...list,bucket:4,rows:{EX:{...row,score:67.4}}};
+  assert.equal(mk.detail(part,list,'EX').score,67.4);
+  for(const x of [{version:0},{generated:'c'},{asof:'a'},{digest:'old'},{bucket:2},{rows:{EX:{...row,cik:37}}},
+      {rows:{EX:{...row,acc:'old'}}},{rows:{}}]) assert.throws(()=>mk.detail({...part,...x},list,'EX'));
 });
 
 test('observation-level audit has no future filings, duplicate issuers or retroactive selections',()=>{

@@ -8,6 +8,7 @@ change the backtested score. All joins require a matching SEC issuer ID.
 from collections import defaultdict
 from datetime import date
 
+import market_analogs
 from market_basis import divide, keep
 from market_turns import classify
 from review_prices import finite, positive, recent
@@ -132,7 +133,10 @@ def attention(row):
 def enrich(rows, scan, today):
     source = {r["t"]: r for r in (scan.get("rows") or [])}
     groups = defaultdict(list)
+    reference = market_analogs.Reference(market_analogs.load(), str(today))
     for t, r in rows.items():
+        if analog := reference.inspect(r, examples=True):
+            r["reference"] = analog
         if turn := classify(r):
             r["early"] = turn
         if info := supplement(r, source.get(t, {}), scan.get("themes", []), today):

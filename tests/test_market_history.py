@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import market_business as business
 import market_checkup as outcomes3
+import market_extension as archive
 import market_outcomes as outcomes
 import market_panel as panel
 import market_selection as selection
@@ -82,6 +83,36 @@ class HistoricalRecords(unittest.TestCase):
 
 
 class PriceUnits(unittest.TestCase):
+    def test_long_history_requires_positive_overlap_and_exact_endpoint(self):
+        prices = {"X": {"2019-06-11": 3, units.ANCHOR: 12}}
+        m = SimpleNamespace(close={"X": [6.0]})
+        self.assertEqual(archive.joined(prices, "X", "2019-06-11", m, 0, 2), 4)
+        for q in (None, 0, 1, 3):
+            self.assertIsNone(archive.joined(prices, "X", "2019-06-11", m, 0, q))
+        self.assertIsNone(archive.joined(prices, "X", "2019-06-12", m, 0, 2))
+        self.assertEqual(
+            archive.extend(4, dict(status="reported", gain=-50)), dict(status="reported", gain=100)
+        )
+        self.assertEqual(archive.extend(4, dict(status="cancel", gain=-100))["gain"], -100)
+        self.assertNotIn("gain", archive.extend(4, dict(status="absent")))
+        self.assertNotIn("gain", archive.extend(None, dict(status="close", gain=10)))
+
+    def test_long_history_identity_cannot_jump_between_companies(self):
+        chain = [
+            dict(filed=d, acc=i)
+            for i, d in enumerate(["2019-01-01", "2019-05-02", "2019-08-02", "2019-11-02", "2020-03-05"])
+        ]
+        codes = {0: "ABC", 1: "ABC", 3: "ABC", 4: "ABC"}
+
+        def check(records, names):
+            return archive.confirm(records, names, "ABC", "2019-06-11", "2020-06-11")
+
+        self.assertTrue(check(chain, codes))
+        self.assertFalse(check(chain, {**codes, 2: "XYZ"}))
+        self.assertFalse(check(chain, {**codes, 0: None}))
+        self.assertFalse(check(chain[:-1], codes))
+        self.assertFalse(check(chain[:2] + chain[-1:], codes))
+
     def test_bulk_restatement_needs_a_stable_simple_ratio(self):
         self.assertEqual(units.estimate([5.0001] * 24 + [1]), 5)
         self.assertEqual(units.estimate([1 / 23] * 25), 1 / 23)
@@ -195,6 +226,7 @@ class OutcomeChecks(unittest.TestCase):
         self.assertAlmostEqual(fixed["gain"], -20)
         self.assertAlmostEqual(fixed["drawdown"], -27.2727)
         self.assertEqual(self.run_case(notice=dict(self.notice, applied=False))["status"], "split")
+        self.assertEqual(self.run_case(notice=dict(self.notice, after=None))["status"], "split")
         self.assertEqual(self.run_case(notice=dict(self.notice, ratio=4))["status"], "split")
         self.assertEqual(
             self.run_case(notice=self.notice, filings=[("2024-03-06", "ABC", "x")])["status"], "identity"

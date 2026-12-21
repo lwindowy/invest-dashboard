@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import market_evidence
+import market_publication
 import market_screen
 import market_sources
 import market_track
@@ -32,6 +33,15 @@ def put(path, content):
 
 def digest(blob):
     return hashlib.sha256(blob).hexdigest()
+
+
+def publish_files(folder, report):
+    blob = encode(report)
+    fingerprint = digest(blob)
+    for name, value in market_publication.files(report, fingerprint):
+        put(folder / name, encode(value))
+    put(folder / FILENAME, blob)
+    return dict(digest=fingerprint, buckets=market_publication.BUCKETS)
 
 
 def read_cache(path, summary):
@@ -107,7 +117,7 @@ def overview(rows):
     )
 
 
-def build(inputs, batch, scan, previous, ledger, now, *, events=None):
+def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None):
     today = now.date()
     day = batch["day"]
     if not recent(day, today, market_sources.MAX_PRICE) or not recent(inputs["day"], today, 7):
@@ -123,6 +133,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None):
         if set(row.get("attention", ())) & {"1.03", "4.02"}:
             row.update(status="hold", reason="notice")
             row.pop("early", None)
+            row.pop("reference", None)
             row.pop("rank", None)
         row.pop("slot", None)
     market_screen.rank([r for r in rows.values() if r["status"] == "candidate"])
@@ -132,12 +143,18 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None):
     generated = now.isoformat(timespec="seconds")
     lag = day < business_date(now) or not recent(inputs["day"], today, 4)
     updates = events or []
+    turns = turns or {}
     if not lag:
+        if previous:
+            base = overview(previous["rows"])
+            if stats["priced"] < 0.8 * base["priced"] or stats["comparable"] < 0.75 * base["comparable"]:
+                raise ValueError("unusual loss of price or statement coverage")
         # Never synthesize moves from a failed join with a different directory.
         updates = market_track.changes(
             dict(rows=(previous or {}).get("rows", {}), events=updates), rows, str(today)
         )
         ledger = market_track.ledger(ledger, now, day, rows, prices)
+        turns = market_track.ledger(turns, now, day, rows, prices, "discountTurn")
     report = dict(
         version=VERSION,
         generated=generated,
@@ -156,13 +173,36 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None):
         accounts=inputs["day"],
         lag=lag,
         ledger=ledger,
+        turnLedger=turns,
         events=updates,
         **stats,
     )
     return report, meta
 
 
+def watch_links(data, rows):
+    """Only link exact issuer pairs. A newly added watch can reuse today's file."""
+    return {
+        t: item["cik"]
+        for t, item in data.get("watchResearch", {}).get("items", {}).items()
+        if item.get("ticker") == t
+        and item.get("market") == "us"
+        and not item.get("conflict")
+        and type(item.get("cik")) is int
+        and item["cik"] > 0
+        and rows.get(t, {}).get("cik") == item["cik"]
+    }
+
+
 def publish(data, previous, scan, folder, prior_path, warn=None, *, accounts=None, prices=None):
+    _collect(data, previous, scan, folder, prior_path, warn, accounts=accounts, prices=prices)
+    meta = data["marketResearch"]
+    if meta.get("digest"):
+        index = json.loads((folder / market_publication.INDEX).read_bytes())
+        meta["watch"] = watch_links(data, index["rows"])
+
+
+def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=None, prices=None):
     """Preserve tracking even if a previous large sidecar cannot be fetched.
 
     The ledger lives in dashboard.json. The sidecar only contains repeatable,
@@ -172,7 +212,6 @@ def publish(data, previous, scan, folder, prior_path, warn=None, *, accounts=Non
     now = datetime.fromisoformat(data["generated_at"])
     if not now.tzinfo:
         raise ValueError("market time requires a time zone")
-    target = folder / FILENAME
     attempted = now.isoformat(timespec="seconds")
     session = business_date(now)
     cached = None
@@ -180,9 +219,7 @@ def publish(data, previous, scan, folder, prior_path, warn=None, *, accounts=Non
         if prior_path:
             cached = read_cache(prior_path, old)
         if (cached or old.get("failed") and not old.get("digest")) and not collect_due(old, now):
-            if cached:
-                put(target, encode(cached))
-            data["marketResearch"] = old
+            data["marketResearch"] = dict(old, **publish_files(folder, cached)) if cached else old
             return
         if cached and elapsed(old.get("sourceCheck"), now) < 23 and recent(cached["accounts"], now.date(), 4):
             inputs = cached_input(cached)
@@ -194,22 +231,69 @@ def publish(data, previous, scan, folder, prior_path, warn=None, *, accounts=Non
         if cached and (batch["day"] < cached["asof"] or inputs["day"] < cached["accounts"]):
             raise ValueError("research data moved backward")
         panel, meta = build(
-            inputs, batch, scan or {}, cached, old.get("ledger", {}), now, events=old.get("events")
+            inputs,
+            batch,
+            scan or {},
+            cached,
+            old.get("ledger", {}),
+            now,
+            events=old.get("events"),
+            turns=old.get("turnLedger"),
         )
-        blob = encode(panel)
-        put(target, blob)
+        if cached and meta["lag"]:
+            # A delayed partial update must not silently become the next
+            # baseline for additions, removals or new filing alerts.
+            data["marketResearch"] = dict(
+                old, lag=True, attempt=attempted, session=session, **publish_files(folder, cached)
+            )
+            return
         data["marketResearch"] = dict(
-            meta, attempt=attempted, session=session, digest=digest(blob), sourceCheck=checked
+            meta, attempt=attempted, session=session, sourceCheck=checked, **publish_files(folder, panel)
         )
     except Exception as exc:
         if warn:
             warn("전 산업 발굴 자료", type(exc).__name__)
         fallback = (
-            old if cached else dict(version=VERSION, ledger=old.get("ledger", {}), events=old.get("events", []))
+            old
+            if cached
+            else dict(
+                version=VERSION,
+                ledger=old.get("ledger", {}),
+                turnLedger=old.get("turnLedger", {}),
+                events=old.get("events", []),
+            )
         )
         if cached:
-            put(target, encode(cached))
+            fallback = dict(fallback, **publish_files(folder, cached))
         data["marketResearch"] = dict(fallback, failed=True, attempt=attempted, session=session)
+
+
+def verify_observations(prior, ledger):
+    for month, past in prior.items():
+        now = ledger.get(month)
+        if not now or any(now.get(k) != past.get(k) for k in ("observed", "created", "reference", "selected")):
+            raise ValueError("전 산업 관찰 대상 변경")
+        for t, pos in past["positions"].items():
+            new = now["positions"][t]
+            if any(new.get(k) != pos[k] for k in ("start", "entry", "stop") if k in pos):
+                raise ValueError("최초 관찰 가격 변경")
+            if any(new.get("marks", {}).get(k) != v for k, v in pos.get("marks", {}).items()):
+                raise ValueError("만기 기록 변경")
+    for month, entry in ledger.items():
+        selected = entry["selected"]
+        names = {r["t"] for r in selected}
+        if (
+            month != entry["observed"][:7]
+            or entry["reference"] > entry["observed"]
+            or len(names) != len(selected)
+            or len({r["cik"] for r in selected}) != len(names)
+            or names.intersection(market_track.BENCHMARKS)
+            or set(entry["positions"]) != names.union(market_track.BENCHMARKS)
+        ):
+            raise ValueError("관찰 대상 식별 오류")
+        for mark in entry["positions"].values():
+            if "start" in mark and not entry["observed"] < mark["start"] <= mark["asof"]:
+                raise ValueError("최초 관찰 시점 오류")
 
 
 def verify(folder, previous, current):
@@ -219,22 +303,17 @@ def verify(folder, previous, current):
         return
     if meta.get("version") != VERSION:
         raise ValueError("전 산업 자료 버전 누락")
-    for month, past in old.get("ledger", {}).items():
-        now = meta.get("ledger", {}).get(month)
-        if not now or any(now.get(k) != past.get(k) for k in ("observed", "created", "reference", "selected")):
-            raise ValueError("전 산업 관찰 대상 변경")
-        for t, pos in past["positions"].items():
-            new = now["positions"][t]
-            if any(new.get(k) != pos[k] for k in ("start", "entry", "stop") if k in pos):
-                raise ValueError("최초 관찰 가격 변경")
-            if any(new.get("marks", {}).get(k) != v for k, v in pos.get("marks", {}).items()):
-                raise ValueError("만기 기록 변경")
+    for key in ("ledger", "turnLedger"):
+        verify_observations(old.get(key, {}), meta.get(key, {}))
     if not meta.get("digest") and meta.get("failed"):
         return
     report = read_cache(folder / FILENAME, meta)
     if not report or any(meta[k] != v for k, v in overview(report["rows"]).items()):
         raise ValueError("전 산업 본문과 요약 불일치")
+    market_publication.verify(folder, report, meta, encode)
     rows = report["rows"]
+    if meta.get("watch", {}) != watch_links(current, rows):
+        raise ValueError("전 산업 관심기업 연결 불일치")
     ids = {r["cik"] for r in rows.values()}
     if len(ids) != len(rows) or any(
         x["t"] != t or not market_sources.SYMBOL.fullmatch(t) for t, x in rows.items()

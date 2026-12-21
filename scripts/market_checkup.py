@@ -61,6 +61,7 @@ def check(row, match):
         end=match["end"],
         status=("profit" if base > 0 else "turn") if actual > 0 else ("loss" if base > 0 else "negative"),
         income=earnings,
+        factor=round(actual / base, 6) if positive(base) else None,
         sales=cagr(match.get("sales"), row.get("sales")) if operating else None,
         margin=diff(match.get("ttmMargin"), row.get("ttmMargin")) if operating else None,
         cashPositive=match["fcf"] > 0 if operating and finite(match.get("fcf")) else None,

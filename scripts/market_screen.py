@@ -45,7 +45,13 @@ def prepare(row, quote, on):
     f = dict(row)
     f["industry"] = industry(f["sic"])
     f.update(priced(row, quote))
-    f.update({k: quote[k] for k in ("price", "market", "forward", "dollars", "vendor") if k in quote})
+    f.update(
+        {
+            k: quote[k]
+            for k in ("price", "market", "forward", "forwardSource", "dollars", "vendor")
+            if k in quote
+        }
+    )
 
     def missing():
         if not recent(f.get("filed"), on, 150) or not recent(f.get("end"), on, 150) or f["filed"] < f["end"]:

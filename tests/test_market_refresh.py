@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import market_refresh as refresh
+import market_sources as sources
 import market_track as track
 from test_market_screen import DAY, group
 
@@ -58,6 +59,23 @@ class ResearchRefresh(unittest.TestCase):
         self.assertNotIn("failed", ok["marketResearch"])
         self.assertEqual(ok["marketResearch"]["asof"], "2026-12-21")
 
+    def test_watch_added_after_daily_analysis_requires_matching_cik(self):
+        items = {s: dict(ticker=s, cik=i + 1, market="us") for i, s in enumerate("ABCD")}
+        items["B"]["cik"] = 1
+        items["C"]["conflict"] = True
+        items["D"]["market"] = "kr"
+        data = dict(generated_at="2026-12-18T18:31:00-05:00", watchResearch=dict(items=items))
+        refresh.publish(
+            data, self.original, {}, self.folder, self.path, accounts=self.accounts, prices=self.prices
+        )
+        refresh.verify(self.folder, self.original, data)
+        self.assertEqual(data["marketResearch"]["watch"], {"A": 1})
+        self.assertEqual(self.meta["watch"], {})
+        self.assertEqual(self.prices.call_count, 1)
+        data["marketResearch"]["watch"]["B"] = 1
+        with self.assertRaisesRegex(ValueError, "관심기업"):
+            refresh.verify(self.folder, self.original, data)
+
     def test_lag_does_not_change_positions_and_day_cannot_go_back(self):
         data = self.run_at(self.original, "2026-12-21T17:50:00-05:00")
         self.assertTrue(data["marketResearch"]["lag"])
@@ -85,6 +103,78 @@ class ResearchRefresh(unittest.TestCase):
         )
         self.assertEqual(cohort["positions"]["A"], {})
 
+    def test_lag_never_moves_the_alert_comparison_forward(self):
+        self.prices.return_value["quotes"]["A"]["price"] = 200
+        delayed = self.run_at(self.original, "2026-12-21T17:50:00-05:00")
+        self.assertTrue(delayed["marketResearch"]["lag"])
+        self.assertEqual(delayed["marketResearch"]["digest"], self.meta["digest"])
+        self.prices.return_value["day"] = "2026-12-21"
+        healthy = self.run_at(delayed, "2026-12-21T22:05:00-05:00")["marketResearch"]
+        self.assertFalse(healthy["lag"])
+        self.assertTrue(any(x["kind"] == "left" and x["t"] == "A" for x in healthy["events"]))
+
+    def test_preserve_on_an_unexpected_partial_loss_of_coverage(self):
+        self.prices.return_value["day"] = "2026-12-21"
+        for t in ("A", "B"):
+            del self.prices.return_value["quotes"][t]
+        partial = self.run_at(self.original, "2026-12-21T17:50:00-05:00")["marketResearch"]
+        self.assertTrue(partial["failed"])
+        self.assertEqual(partial["events"], self.meta["events"])
+        self.assertEqual(partial["digest"], self.meta["digest"])
+
+    def test_release_verifier_rejects_mixed_and_corrupted_detail_buckets(self):
+        for path in (self.folder / "market-list.json", self.folder / "market-detail-01.json"):
+            saved = path.read_bytes()
+            path.write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError, "불완전한"):
+                refresh.verify(self.folder, {}, self.original)
+            path.write_bytes(saved)
+        self.assertNotIn("events", json.loads((self.folder / "market-list.json").read_bytes())["rows"]["A"])
+        self.assertNotIn("model", json.loads((self.folder / "market-list.json").read_bytes())["rows"]["A"])
+
+    def test_notices_keep_material_events_after_the_sixth_filing(self):
+        import datetime as dt
+
+        docs = [dict(date=DAY, codes=["2.02"], url="filing") for _ in range(7)]
+        docs.extend([dict(date="2026-11-22", codes=[x], url="file") for x in ["1.03", "5.02"]])
+        docs.append(dict(date="2024-09-23", codes=["4.01"], url="file"))
+        result = sources.notices_for(docs, dt.date.fromisoformat(DAY))
+        self.assertEqual(len(result), 8)
+        self.assertEqual(result[-2]["codes"], ["1.03"])
+
+    def test_nonreliance_and_bankruptcy_veto_even_high_score(self):
+        for code in ("1.03", "4.02"):
+            self.accounts.return_value["facts"]["A"]["events"] = [dict(date=DAY, codes=[code], url="filing")]
+            meta = self.run_at({}, "2026-12-18T18:01:00-05:00")["marketResearch"]
+            row = json.loads(self.path.read_bytes())["rows"]["A"]
+            self.assertEqual((row["status"], row["reason"]), ("hold", "notice"))
+            for k in ("rank", "slot", "early", "reference"):
+                self.assertNotIn(k, row)
+            for k in ("ledger", "turnLedger"):
+                for entry in meta[k].values():
+                    self.assertNotIn("A", entry["positions"])
+
+    def test_inflections_have_a_separate_membership_and_no_margin_only_income_hurdle(self):
+        import datetime as dt
+
+        now = dt.datetime.fromisoformat("2026-12-18T18:15:00-05:00")
+        sample = json.loads(self.path.read_bytes())["rows"]
+        sample["B"].update(
+            early=dict(stage="relative", code="breakeven"), model=dict(cases=[{}, dict(mode="margin", need=20)])
+        )
+        sample["A"].update(early=dict(stage="premium", code="step"))
+        ledger = track.ledger({}, now, DAY, sample, self.prices.return_value["quotes"], "discountTurn")
+        picks = ledger["2026-12"]["selected"]
+        self.assertEqual([x["t"] for x in picks], ["B"])
+        self.assertNotIn("hurdle", picks[0])
+        self.assertEqual(picks[0]["turn"], "breakeven")
+        with self.assertRaises(ValueError):
+            refresh.verify_observations(ledger, {})
+        invalid = copy.deepcopy(ledger)
+        invalid["2026-12"]["selected"][0]["t"] = "C"
+        with self.assertRaises(ValueError):
+            refresh.verify_observations(ledger, invalid)
+
     def test_block_lost_positions_and_misaligned_summary(self):
         for key in ("ledger", "count", "digest"):
             changed = copy.deepcopy(self.original)
@@ -101,6 +191,48 @@ class ResearchRefresh(unittest.TestCase):
         self.prices.return_value["day"] = "2026-12-26"
         curr = self.run_at(self.original, "2026-12-21T17:20:00-05:00")
         self.assertTrue(curr["marketResearch"]["failed"])
+
+
+class ForwardCheck(unittest.TestCase):
+    def setUp(self):
+        self.names = ["X" + chr(65 + i // 26) + chr(65 + i % 26) for i in range(104)]
+        self.head = "ticker,shortName,lastPrice,marketCap,forwardPE\n"
+        self.quotes = {t: dict(price=50, market=500e6) for t in self.names}
+        self.facts = {t: dict(name="The " + t + " Inc. /DE/", matched=True, shares=10e6) for t in self.names}
+
+    def csv(self, n=104, aligned=104):
+        return self.head + "".join(
+            f"{t},{t} Corp.,{50 if i < aligned else 55},500000000,20.2\n" for i, t in enumerate(self.names[:n])
+        )
+
+    def test_compare_same_vintage_then_each_name_and_price(self):
+        def read(text):
+            return sources.forward_data(text, self.quotes)
+
+        self.assertEqual(read(self.csv(n=99)), {})
+        self.assertEqual(read(self.csv(aligned=77)), {})
+        self.assertEqual(len(read(self.csv(aligned=78))), 78)
+        self.assertEqual(read(self.csv().replace("forwardPE", "PE")), {})
+        self.assertNotIn("XAA", read(self.csv() + "XAA,XAA,50,500000000,12\n"))
+        for invalid in ("nan", "Infinity", "-1", "0", "1000", ""):
+            self.assertNotIn("XAA", read(self.csv().replace(",20.2", "," + invalid, 1)))
+        batch = dict(quotes=self.quotes, estimates=read(self.csv()))
+        self.quotes["XAB"]["market"] = 400e6
+        self.facts["XAC"]["name"] = "Somebody else"
+        self.quotes["XAD"].update(forward=15, forwardSource="daily")
+        self.quotes["XAE"].update(forward=21, forwardSource="daily")
+        self.quotes["XAF"].update(conflict=True)
+        self.quotes["XAG"].pop("market")
+        self.quotes["XAH"].pop("market")
+        self.facts["XAH"]["matched"] = False
+        sources.attach_forward(self.facts, batch)
+        for t in ("XAA", "XAG"):
+            self.assertEqual(self.quotes[t]["forward"], 20.2)
+            self.assertEqual(self.quotes[t]["forwardSource"], "screen")
+        for t in ("XAB", "XAC", "XAD", "XAF", "XAH"):
+            self.assertNotIn("forward", self.quotes[t])
+        self.assertEqual(self.quotes["XAD"]["forwardSource"], "conflict")
+        self.assertEqual(self.quotes["XAE"]["forward"], 21)
 
 
 class PaperLedger(unittest.TestCase):
@@ -136,3 +268,21 @@ class PaperLedger(unittest.TestCase):
         self.assertEqual(track.changes(dict(rows=old, events=a), new, DAY), a)
         self.assertFalse(track.changes({}, new, DAY))
         self.assertFalse(track.changes(dict(rows=old), {"XYZ": dict(new["XYZ"], cik=7)}, DAY))
+
+    def test_new_warning_and_changed_membership_are_both_visible(self):
+        first = dict(cik=12, slot=1, status="candidate", reason="passed", acc="a", attention=["4.01"])
+        next_day = dict(
+            cik=12,
+            status="candidate",
+            reason="passed",
+            acc="b",
+            attention=["4.01", "3.01"],
+            early=dict(stage="relative", code="step"),
+        )
+        change = track.changes(dict(rows={"X": first}), {"X": next_day}, DAY)
+        self.assertEqual([x["kind"] for x in change], ["left", "turn", "report", "caution"])
+        self.assertEqual(change[-1]["added"], ["3.01"])
+        removed = track.changes(dict(rows={"X": dict(next_day, status="risk")}), {}, DAY)
+        self.assertEqual(removed[0]["kind"], "turnLost")
+        self.assertEqual(removed[0]["reason"], "absent")
+        self.assertFalse(track.changes(dict(rows={"X": first}, events=change), {"X": first}, "2027-06-01"))

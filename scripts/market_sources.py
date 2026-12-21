@@ -25,6 +25,7 @@ from review_prices import positive, recent
 UNIVERSE = "https://codeload.github.com/loosygoosie/sec-dataset/zip/refs/heads/main"
 PRICES = "https://raw.githubusercontent.com/thecaliskan/stock-data/master/stock/"
 CAPS = "https://raw.githubusercontent.com/iamping/us-stock-data/main/data/us_rs_list.csv"
+FORWARD = "https://raw.githubusercontent.com/fcesterbics/Data_Stock/main/Stock_Screener_PRO.csv"
 SYMBOL = re.compile("[A-Z]{1,5}")
 NY = ZoneInfo("America/New_York")
 MAX_AGE = 150
@@ -36,7 +37,7 @@ def download(url, limit, deadline):
     """Bounded streams, no redirects, no extraction or execution of third-party code."""
     left = deadline - time.monotonic()
     if left <= 1 or not (
-        url in (UNIVERSE, CAPS) or re.fullmatch(re.escape(PRICES) + r"\d{4}-\d\d-\d\d\.json", url)
+        url in (UNIVERSE, CAPS, FORWARD) or re.fullmatch(re.escape(PRICES) + r"\d{4}-\d\d-\d\d\.json", url)
     ):
         raise ValueError("request outside market data budget")
     file = SpooledTemporaryFile(max_size=8_000_000)
@@ -174,6 +175,17 @@ def recent_scale(raw, points, day):
     return True
 
 
+def notices_for(docs, today):
+    """A routine update must never push an unresolved warning off the screen."""
+    priority = {"1.02", "1.03", "2.06", "3.01", "4.01", "4.02", "5.02"}
+    notices = []
+    for r in docs:
+        if r.get("codes") and recent(r["date"], today, 180):
+            if len(notices) < 6 or priority.intersection(r["codes"]):
+                notices.append({k: r[k] for k in ("date", "codes", "url")})
+    return notices
+
+
 def collect(read, today, revision, *, deadline=None):
     day, directory = parse_manifest(read("manifest.json"), today)
     counts = Counter(t for x in directory.values() for t in x["tickers"] if SYMBOL.fullmatch(t))
@@ -227,11 +239,6 @@ def collect(read, today, revision, *, deadline=None):
             name = info.get("name")
             if not isinstance(name, str) or not 1 <= len(name) <= 240:
                 raise ValueError("company name")
-            notices = [
-                {k: r[k] for k in ("date", "codes", "url")}
-                for r in docs
-                if r.get("codes") and recent(r["date"], today, 180)
-            ]
             result[t] = dict(
                 t=t,
                 cik=cik,
@@ -242,7 +249,7 @@ def collect(read, today, revision, *, deadline=None):
                 url=report["url"],
                 matched=matched,
                 rechecked=rechecked,
-                events=notices[:6],
+                events=notices_for(docs, today),
                 **history(data),
                 **values,
             )
@@ -313,6 +320,79 @@ def cross_check(data, quotes):
     return {t: v for t, v in matches.items() if seen[t] == 1}
 
 
+def company_key(name):
+    if not isinstance(name, str) or not name or len(name) > 250:
+        return ""
+    name = re.sub(r"/[A-Z]{2}/?$", "", name.upper().strip())
+    words = re.findall("[A-Z0-9]+", name)
+    return "".join(
+        w
+        for w in words
+        if w not in {"THE", "CORPORATION", "CORP", "INC", "INCORPORATED", "LTD", "LIMITED", "PLC"}
+    )
+
+
+def forward_data(text, quotes):
+    """Undated file. Check the entire price vintage, then each individual close.
+
+    Never use a fwd multiple as the price or as an implied historical forecast.
+    Source and the existing screener may both originate with Yahoo.
+    """
+    raw = list(csv.DictReader(io.StringIO(text)))
+    keys = ("ticker", "shortName", "lastPrice", "marketCap", "forwardPE")
+    if not 100 <= len(raw) <= 3000 or any(not all(isinstance(v.get(k), str) for k in keys) for v in raw):
+        return {}
+    counts = Counter(r["ticker"] for r in raw)
+    subset = {}
+    observed = aligned = 0
+    for v in raw:
+        t = v["ticker"]
+        if not SYMBOL.fullmatch(t) or counts[t] != 1 or not positive(quotes.get(t, {}).get("price")):
+            continue
+        try:
+            px = float(v["lastPrice"])
+        except ValueError:
+            continue
+        if not positive(px):
+            continue
+        observed += 1
+        if abs(px - quotes[t]["price"]) > 0.0051:
+            continue
+        aligned += 1
+        try:
+            cap, forward = float(v["marketCap"]), float(v["forwardPE"])
+        except ValueError:
+            continue
+        key = company_key(v["shortName"])
+        if key and positive(cap) and positive(forward) and forward < 1000:
+            subset[t] = dict(name=key, cap=cap, forward=round(forward, 4))
+    return subset if observed >= 100 and aligned >= 0.75 * observed else {}
+
+
+def attach_forward(facts, batch):
+    for t, v in batch.get("estimates", {}).items():
+        r = facts.get(t)
+        q = batch["quotes"].get(t)
+        if not r or not q or q.get("conflict") or not positive(q.get("price")):
+            continue
+        key = company_key(r.get("name"))
+        if not key or key != v["name"]:
+            continue
+        cap = q.get("market")
+        if not positive(cap) and r.get("matched") and positive(r.get("shares")):
+            cap = r["shares"] * q["price"]
+        if not positive(cap) or not positive(v.get("cap")) or abs(cap / v["cap"] - 1) > 0.1:
+            continue
+        if not positive(v.get("forward")):
+            continue
+        if positive(q.get("forward")):
+            if abs(q["forward"] / v["forward"] - 1) > 0.1:
+                q.pop("forward", None)
+                q["forwardSource"] = "conflict"
+        else:
+            q.update(forward=v["forward"], forwardSource="screen")
+
+
 def live_prices(now, get=download):
     deadline = time.monotonic() + 35
     market_time = now.astimezone(NY)
@@ -333,7 +413,13 @@ def live_prices(now, get=download):
                 quotes[t]["market"] = cap
         except (ValueError, TypeError, KeyError, OSError, csv.Error, requests.RequestException):
             pass
-        return dict(day=str(day), quotes=quotes)
+        result = dict(day=str(day), quotes=quotes)
+        try:
+            with get(FORWARD, 2_000_000, deadline) as file:
+                result["estimates"] = forward_data(file.read().decode("utf-8-sig"), quotes)
+        except (ValueError, TypeError, KeyError, OSError, csv.Error, requests.RequestException):
+            pass
+        return result
     raise ValueError("no complete US market file")
 
 
@@ -355,10 +441,12 @@ def reference_prices(facts, batch, scan):
             or abs(q["price"] - price) > max(0.01, 0.001 * price)
         ):
             continue
-        if positive(existing.get("fpe")):
+        if positive(existing.get("fpe")) and existing["fpe"] < 1000:
             q["forward"] = existing["fpe"]
+            q["forwardSource"] = "daily"
         if positive(cap := existing.get("market_cap")):
             if positive(q.get("market")) and abs(cap / q["market"] - 1) > 0.1:
                 q["conflict"] = True
             else:
                 q.update(market=cap, vendor=True)
+    attach_forward(facts, batch)

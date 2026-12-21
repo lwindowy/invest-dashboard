@@ -37,7 +37,7 @@ const ReturnBridge=(()=>{
     if (!a || !project(a)) return '';
     const {mode,start,growth,dilution,multiple,margin,hurdle=15,price}=a;
     const base=mode==='margin'?'매출 배수':basis[mode];
-    return `<fieldset class="${watch?'wr-calc ':''}rb-box" data-bridge="${mode}" data-base="${start}" data-price="${price??''}">
+    return `<fieldset class="${watch?'wr-calc ':''}wr-bridge" data-bridge="${mode}" data-base="${start}" data-price="${price??''}">
       <legend>3년 뒤 필요한 성장률</legend>
       <p class="rb-origin">${price?'기준 주가 '+usd(price)+' · ':''}현재 ${base} ${times(start)} · 연 복리 기준</p>
       ${control('growth',subject[mode]+' 연 성장률 (%)',growth,-99,300)}

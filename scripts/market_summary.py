@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import mean, median
 
+import market_analogs
 import market_checkup
 from market_basis import keep
 from market_outcomes import HORIZONS
@@ -178,6 +179,7 @@ def detail(x):
         need=base.get("need"),
         early=x.get("early"),
         observed=x.get("observed"),
+        reference=x.get("reference"),
         flags=r.get("flags"),
         z=z,
         SPY=x["SPY"],
@@ -224,12 +226,44 @@ def buckets(rows, key):
     return result
 
 
+def guard(rows):
+    errors = []
+    for item in rows:
+        actual = item.get("observed", {})
+        ref = item.get("reference", {})
+        if "assumed" not in actual or "terminal" not in ref:
+            continue
+        base = (1 + actual["assumed"] / 100) ** 3
+        observed = actual["factor"]
+        adjusted = min(base, ref["terminal"])
+        errors.append((abs(base - observed), abs(adjusted - observed), abs(1 - observed)))
+    grades = defaultdict(list)
+    for x in rows:
+        grades[x.get("reference", {}).get("grade", "short")].append(x)
+    return keep(
+        count=len(errors),
+        base=avg((a for a, b, c in errors), median),
+        guard=avg((b for a, b, c in errors), median),
+        flat=avg((c for a, b, c in errors), median),
+        better=sum(b < a for a, b, c in errors),
+        worse=sum(b > a for a, b, c in errors),
+        levels={
+            name: dict(prices=slim(subset), filings=market_checkup.evaluate(subset))
+            for name, subset in grades.items()
+        },
+    )
+
+
 def horizon(trials):
     rows = [x for g in trials for x in g["records"]]
     examples_list = examples(rows)
     hits = Counter(x["r"]["reason"] for x in rows if x["z"].get("gain", 0) >= 400)
     return dict(
         groups=side_by_side(rows),
+        guard={
+            k: guard([x for x in rows if within(x, k)])
+            for k in ("basket", "candidate", "all", "early", "discountTurn")
+        },
         checkup={k: market_checkup.evaluate([x for x in rows if within(x, k)]) for k in GROUPS}
         if trials[0]["months"] == 36
         else {},
@@ -261,8 +295,16 @@ def horizon(trials):
 
 
 def summary(trials):
+    library = market_analogs.load()
+    memos = {}
     for g in trials:
         annotate(g)
+        if g["day"] not in memos:
+            reference = market_analogs.Reference(library, g["day"])
+            memos[g["day"]] = {x["r"]["cik"]: reference.inspect(x["r"]) for x in g["records"]}
+        for x in g["records"]:
+            if note := memos[g["day"]][x["r"]["cik"]]:
+                x["reference"] = note
     return dict(
         version=VERSION,
         asof=END,
@@ -298,6 +340,7 @@ HEADINGS = (
     "filed",
     "change",
     "stage",
+    "backing",
     "observed",
     "m6",
     "m12",
@@ -325,6 +368,7 @@ def audit(trials):
                     filed=r.get("filed"),
                     change=turn.get("code"),
                     stage=turn.get("stage"),
+                    backing=entry.get("reference", {}).get("grade"),
                 ),
             )
             if "observed" in entry:

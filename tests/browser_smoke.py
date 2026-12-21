@@ -167,7 +167,13 @@ class Snapshot:
         self.check()
         assert "24시간" in loc("#wr-note").inner_text()
         assert loc("#wr-note .wr-version").count() == len(book["items"][ticker]["history"])
-        assert loc("#wr-note a").evaluate_all("els=>els.every(a=>a.protocol==='https:' && a.rel.includes('noopener'))")
+        inside = loc('#wr-note a[href^="#"]')
+        cik = self.data.get("marketResearch", {}).get("watch", {}).get(ticker)
+        assert inside.count() == int(bool(cik))
+        if cik:
+            assert inside.get_attribute("href") == f"#opportunities/review/market/company/{ticker}/{cik}"
+        assert loc('#wr-note a:not([href^="#"])').evaluate_all(
+            "els=>els.every(a=>a.protocol==='https:' && a.rel.includes('noopener'))")
         calc = loc("#wr-note .wr-calc")
         if calc.count():
             fields = calc.locator("input")
@@ -660,6 +666,125 @@ class Snapshot:
         loc("[data-od-view=explore]").click()
         loc("[data-scan-view=old]").click()
         loc("#opportunities").wait_for()
+        self.check()
+
+    def market_discovery(self):
+        p, loc = self.page, self.page.locator
+        m = self.data.get("marketResearch", {})
+        lab = 'opportunities/history/market'
+        desk = 'opportunities/review/market'
+        self.visit(lab, '#mk [data-m-stats] h3')
+        assert not self.count['market-research'] and not self.count['market-list']
+        for months in (6,12,36):
+            loc(f'[data-m-horizon="{months}"]').click()
+            for group in ('discountTurn','candidate','basket'):
+                loc('[data-m-cohort]').select_option(group)
+                self.check()
+        loc('[data-m-kind]').select_option('loss')
+        loc('.mk-case summary').first.click()
+        assert loc('.mk-case[open] a[href*="sec.gov"]').count()
+        loc('#mk .mk-sheet').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+        self.check()
+        loc('.mk-audit-link').click()
+        loc('[data-m-record]').first.wait_for()
+        loc('[data-m-filter=result]').select_option('missed')
+        loc('[data-m-filter=sort]').select_option('high')
+        assert loc('[data-m-record]').count()
+        loc('[data-m-record] summary').first.click()
+        assert loc('.mk-case[open] a[href*="sec.gov"]').count()
+        with p.expect_download() as download:
+            loc('[data-csv="mk-records"]').click()
+        with download.value.path().open(encoding='utf-8-sig') as handle:
+            rows = list(csv.DictReader(handle))
+        assert len(rows)>0 and all(float(r["수익률 %"])>=400 and not r["저평가 순위"] for r in rows)
+        loc('[data-m-filter=q]').fill(rows[0]["CIK"])
+        self.check()
+        loc('.mk-nav a[href$="/follow"]').click()
+        loc('[data-m-track]').wait_for()
+        for k in ("ledger","turnLedger"):
+            loc(f'[data-m-strategy="{k}"]').click()
+            assert loc(f'[data-m-strategy="{k}"]').get_attribute("aria-pressed")=="true"
+            self.check()
+        if not m.get("digest"):
+            self.visit(desk,'[data-m-retry]')
+            return
+        self.visit(desk,"#mk .mk-controls")
+        loc(".mk-distribution summary").click()
+        self.check()
+        assert loc("[data-m-target=all]").count()==m["sectors"]
+        with p.expect_download() as download:
+            loc('[data-csv="mk-industries"]').click()
+        with download.value.path().open(encoding='utf-8-sig') as handle:
+            sector_rows=list(csv.DictReader(handle))
+        for title, expected in (("저평가",m["count"].get("candidate",0)),("전환",m["relative"]),("전체",m["total"]),("비교",m["comparable"])):
+            assert sum(int(x[title]) for x in sector_rows)==expected
+        sector=loc("[data-m-target=all]").first
+        name=sector.get_attribute("data-m-sector")
+        sector.click()
+        assert loc("[data-m-field=sector]").input_value()==name
+        assert loc('[data-m-mode=all]').get_attribute('aria-pressed')=='true'
+        loc('[data-m-reset]').first.click()
+        if m.get("buckets"):
+            assert self.count['market-list']==1 and not self.count['market-research']
+            assert not any(x.startswith('market-detail-') for x in self.count)
+        loc('[data-m-mode=early]').click()
+        loc('[data-m-more]').click()
+        self.check()
+        loc('[data-m-mode=all]').click()
+        loc('[data-m-page="1"]').click()
+        row = loc('[data-m-ticker]').first
+        t=row.get_attribute("data-m-ticker")
+        loc('[data-m-field=query]').fill(t.lower())
+        loc(f'[data-m-ticker="{t}"]').click()
+        loc('[data-m-save]').wait_for()
+        if m.get("buckets"):
+            assert sum(n for k,n in self.count.items() if k.startswith('market-detail-'))==1
+        before=loc('[data-m-save]').get_attribute('aria-pressed')
+        loc('[data-m-save]').click()
+        assert before!=loc('[data-m-save]').get_attribute('aria-pressed')
+        loc('#mk .mk-sheet').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+        self.check()
+        loc(f'.mk-back a[href="#{desk}"]').click()
+        loc('[data-m-field=query]').wait_for()
+        assert loc('[data-m-field=query]').input_value()==t.lower()
+        self.visit(desk+'/company/'+t+'/0','#mk .mk-block a')
+        assert not loc('[data-m-save]').count()
+        if m.get("buckets"):
+            self.override['market-list']={"version":1,"digest":"wrong"}
+            p.reload()
+            loc('[data-m-retry]').wait_for()
+            del self.override['market-list']
+            loc('[data-m-retry]').click()
+            loc('[data-m-retry]').wait_for(state="detached")
+            loc(f'#mk .mk-block a[href="#{desk}"]').wait_for()
+            assert not loc('[data-m-retry]').count()
+        if m.get("watch"):
+            ticker,cik=next(iter(m["watch"].items()))
+            card=f"{desk}/company/{ticker}/{cik}"
+            self.visit(f"stocks/{ticker}/research","#wr-note[open] .wr-cross a")
+            assert loc(".wr-cross a").first.get_attribute("href")=="#"+card
+            loc(".wr-cross a").first.click()
+            loc(f'#mk a[href="#stocks/{ticker}/research"]').wait_for()
+            loc('#mk .mk-sheet').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            self.check()
+            event=dict(day=m["asof"],t=ticker,cik=cik,kind="caution",added=["4.01","4.02"],reason="notice")
+            alerts=[event,dict(event,kind="left",reason="passed"),dict(event,kind="turn",stage="relative",signal="step")]
+            self.override["dashboard"]={**self.data,"marketResearch":dict(m,events=alerts)}
+            p.reload()
+            self.visit("home/market",'[data-part=alerts] .alert a[href$="market/follow"]')
+            loc('[data-part=alerts] .alert a[href$="market/follow"]').click()
+            loc('[data-m-read]').wait_for()
+            events=loc('[data-m-events]')
+            assert '감사인 변경' in events.inner_text() and '순위나' in events.inner_text()
+            loc('[data-m-read]').click()
+            assert not loc('[data-m-read]').count()
+            p.reload()
+            events.wait_for()
+            assert not loc('[data-m-read]').count()
+            events.locator('a.ui-link').first.click()
+            loc('.mk-issuer').wait_for()
+            assert p.url.endswith(card)
+            del self.override["dashboard"]
         self.check()
 
     def peers(self):
@@ -1328,6 +1453,9 @@ def main():
     with sync_playwright() as engine:
         browser = engine.chromium.launch(executable_path=args.chromium)
         for width in args.widths:
+            market = Snapshot(browser,args.data,width)
+            market.market_discovery()
+            market.page.context.close()
             home = Snapshot(browser, args.data, width)
             home.overview()
             home.saved()

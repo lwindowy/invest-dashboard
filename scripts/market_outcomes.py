@@ -110,6 +110,7 @@ def adjustment(market, symbol, notice):
     q = notice.get("ratio")
     if (
         not positive(q)
+        or not notice.get("after")
         or q == 1
         or notice.get("applied") is not True
         or not (notice.get("cover") or notice.get("xbrl") or notice.get("evidence", 0) >= 2)
@@ -139,12 +140,12 @@ def preadjusted(market, symbol, notices, units):
     scale = units.get(symbol)
     if not positive(scale) or scale == 1:
         return None
-    possible = [s for s in notices if s.get("after", "") < BULK_END and s.get("date", "") > ANCHOR]
+    possible = [s for s in notices if (s.get("after") or "") < BULK_END and s.get("date", "") > ANCHOR]
     if len(possible) != 1:
         return None
     n = possible[0]
     q = n.get("ratio")
-    if not positive(q) or not n.get("applied") or abs(q / scale - 1) > 0.0002:
+    if not n.get("after") or not positive(q) or not n.get("applied") or abs(q / scale - 1) > 0.0002:
         return None
     if not (n.get("cover") or n.get("xbrl") or n.get("evidence", 0) >= 2):
         return None
@@ -200,7 +201,7 @@ class Outcomes:
             self.adjustments[key] = [(s, adjustment(self.market, t, s)) for s in notices if s is not included]
         scales = {}
         for note, action in self.adjustments[key]:
-            if note["date"] <= self.market.days[first] or note.get("after", "") >= self.market.days[last]:
+            if note["date"] <= self.market.days[first] or (note.get("after") or "") >= self.market.days[last]:
                 continue
             if not action:
                 return None

@@ -459,11 +459,15 @@ function createWatchResearch({esc,fmt,money,signed}) {
     const r=x.report || {}, f=r.financial || {};
     const count=Object.values(r.coverage || {});
     const progressText=count.length?' · '+count.filter(Boolean).length+'/'+count.length+' 항목 확인':'';
+    const listing=data.marketResearch;
+    const compare=listing?.digest && x.market==='us' && !x.conflict && /^[A-Z]{1,5}$/.test(x.ticker) &&
+        Number.isSafeInteger(x.cik) && x.cik>0 && listing.watch?.[x.ticker]===x.cik?
+      `<p class="wr-cross"><a class="ui-link" href="#opportunities/review/market/company/${x.ticker}/${x.cik}">전 산업 비교와 선별 근거 ${icon('right',14)}</a></p>`:'';
     return `<details id="wr-note" class="card"${open?' open':''}>
       <summary><strong>기업 심층 분석</strong>${status(x,data.generated_at)}${icon('down',18)}
       <small>${f.end?date(f.end)+' 결산':'첫 분석 목표 '+time(x.deadline)}${progressText}</small></summary>
       <div class="wr-body">
-        ${alerts(x,f)}${overview(x,r)}${summary(f)}${receipt(f)}
+        ${alerts(x,f)}${overview(x,r)}${compare}${summary(f)}${receipt(f)}
         ${history(x,r)}${industry(r)}${financial(f)}${r.state && r.state!=='hold'?team(r)+market(r):''}${follow(r)}${progress(x,r,data.generated_at)}${filings(r)}
       </div></details>`;
   }

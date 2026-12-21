@@ -72,6 +72,12 @@ def audit(snapshot, axe, ticker, theme):
     ]
     if (snapshot.folder / "industry-scan.json").is_file():
         routes.append(("opportunities/explore/value", "#ig-scope"))
+    study = "opportunities/history/market"
+    desk = "opportunities/review/market"
+    routes.extend([(study,"#mk [data-m-stats] h3"),(study+"/records","[data-m-record]"),
+                   (study+"/follow","[data-m-track]")])
+    if snapshot.data.get("marketResearch",{}).get("digest"):
+        routes.append((desk,"[data-m-field=query]"))
     if snapshot.data.get("sectorDemand", {}).get("groups"):
         routes.append(("opportunities/explore/sectors", "#sector-content"))
     kr = snapshot.data["watchlist"]["kr"]
@@ -83,7 +89,18 @@ def audit(snapshot, axe, ticker, theme):
     for route, ready in routes:
         snapshot.visit(route, ready)
         check(route)
-        if route == "stocks":
+        if route == study or route == study + "/records":
+            loc(".mk-case summary").first.click()
+            loc("#mk .mk-sheet").evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            check("market research expanded "+route)
+        elif route == desk:
+            if not loc('[data-m-ticker]').count():
+                loc('[data-m-mode=all]').click()
+            loc('[data-m-ticker]').first.click()
+            loc('[data-m-save]').wait_for()
+            loc("#mk .mk-sheet").evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            check("market candidate detail")
+        elif route == "stocks":
             if loc("#wr-queue summary").count():
                 loc("#wr-queue summary").click()
                 check("watch research queue")

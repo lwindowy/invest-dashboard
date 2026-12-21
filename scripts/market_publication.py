@@ -1,0 +1,84 @@
+"""Small listing plus independently downloadable issuer details.
+
+The combined, hashed cache is kept for the collector. The browser pays only
+for the list and relevant buckets, never paginates by fetching remote stocks.
+"""
+
+from collections import defaultdict
+
+BUCKETS = 32
+INDEX = "market-list.json"
+FIELDS = (
+    "t",
+    "cik",
+    "name",
+    "industry",
+    "sic",
+    "family",
+    "reason",
+    "status",
+    "slot",
+    "rank",
+    "acc",
+    "wait",
+    "score",
+    "coverage",
+    "growth",
+    "pe",
+    "ps",
+    "pb",
+    "opMargin",
+    "roe",
+    "cashYield",
+    "attention",
+    "tags",
+    "early",
+)
+
+
+def concise(r):
+    item = {k: r[k] for k in FIELDS if k in r}
+    for name, keys in (
+        ("peer", ("pe",)),
+        ("gaps", ("pe",)),
+        ("evidence", ("themes",)),
+        ("reference", ("grade", "reached", "known")),
+    ):
+        v = r.get(name, {})
+        if fragment := {k: v[k] for k in keys if k in v}:
+            item[name] = fragment
+    if cases := r.get("model", {}).get("cases"):
+        item["case"] = {k: cases[1][k] for k in ("mode", "need", "growth", "gap") if k in cases[1]}
+    return item
+
+
+def files(report, fingerprint):
+    parts = defaultdict(dict)
+    index = {}
+    for t, r in report["rows"].items():
+        parts[r["cik"] % BUCKETS][t] = r
+        index[t] = concise(r)
+    common = dict(
+        version=report["version"], asof=report["asof"], generated=report["generated"], digest=fingerprint
+    )
+    for i in sorted(parts):
+        yield f"market-detail-{i:02}.json", dict(common, bucket=i, rows=parts[i])
+    yield (
+        INDEX,
+        dict(
+            common,
+            accounts=report["accounts"],
+            excluded=report["excluded"],
+            demand=report["demand"],
+            rows=index,
+        ),
+    )
+
+
+def verify(folder, report, meta, encode):
+    if meta.get("buckets") != BUCKETS:
+        raise ValueError("unknown market detail version")
+    for name, value in files(report, meta["digest"]):
+        path = folder / name
+        if not path.is_file() or path.read_bytes() != encode(value):
+            raise ValueError(f"불완전한 전 산업 배포 파일 {name}")

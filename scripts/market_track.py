@@ -24,19 +24,24 @@ def due(start, months):
     return date(d.year + years, month + 1, min(d.day, last))
 
 
-def snapshot(row):
+def snapshot(row, mode="basket"):
     case = (row.get("model", {}).get("cases") or [{}, {}])[1]
+    profit = case.get("mode") == "profit"
+    reference = row.get("reference", {})
     return keep(
         t=row["t"],
         cik=row["cik"],
         acc=row["acc"],
         sic=row["sic"],
-        slot=row["slot"],
-        score=row["score"],
+        slot=row.get("slot") if mode == "basket" else None,
+        turn=row.get("early", {}).get("code"),
+        score=row.get("score"),
         growth=row["growth"],
-        hurdle=case.get("need"),
-        gap=case.get("gap"),
-        signals=row["tags"],
+        hurdle=case.get("need") if profit else None,
+        gap=case.get("gap") if profit else None,
+        forecast=case.get("growth") if profit else None,
+        reference={k: reference[k] for k in ("known", "n", "grade", "reached", "median") if k in reference},
+        signals=row.get("tags", []),
         quote=row.get("price"),
     )
 
@@ -85,20 +90,27 @@ def advance(position, day, quote, identity, new_entry):
                 )
 
 
-def first_month(now, day, rows):
-    chosen = sorted([r for r in rows.values() if r.get("slot")], key=lambda r: r["slot"])
+def first_month(now, day, rows, mode="basket"):
+    if mode == "basket":
+        chosen = sorted([r for r in rows.values() if r.get("slot")], key=lambda r: r["slot"])
+    elif mode == "discountTurn":
+        chosen = sorted(
+            [r for r in rows.values() if r.get("early", {}).get("stage") == "relative"], key=lambda r: r["cik"]
+        )
+    else:
+        raise ValueError("unknown tracking rule")
     if not chosen:
         return None
     return dict(
         created=now.isoformat(timespec="seconds"),
         observed=str(now.astimezone(NY).date()),
         reference=day,
-        selected=[snapshot(x) for x in chosen],
+        selected=[snapshot(x, mode) for x in chosen],
         positions={t: {} for t in (*BENCHMARKS, *(x["t"] for x in chosen))},
     )
 
 
-def ledger(previous, now, day, rows, quotes):
+def ledger(previous, now, day, rows, quotes, mode="basket"):
     current = str(now.astimezone(NY).date())
     if day > current or not all(positive(quotes.get(t, {}).get("price")) for t in BENCHMARKS):
         raise ValueError("paper marks missing")
@@ -120,12 +132,12 @@ def ledger(previous, now, day, rows, quotes):
             identity = False
             if r and r.get("cik") != selected["cik"]:
                 identity = "changed"
-            elif r and r.get("reason") not in ("identity", "scale", "filing", "price", "shares", "notice"):
+            elif r and r.get("reason") not in ("identity", "scale", "filing", "price", "shares"):
                 identity = True
             advance(cohort["positions"][t], day, quotes.get(t, {}), identity, first)
         cohort["marked"] = day
     month = current[:7]
-    if month not in runs and (record := first_month(now, day, rows)):
+    if month not in runs and (record := first_month(now, day, rows, mode)):
         runs[month] = record
     return runs
 
@@ -143,29 +155,35 @@ def changes(previous, rows, day):
             continue
         if not old:
             old = dict(reason="absent")
+        turn_before = (old.get("early") or {}).get("stage") == "relative"
         if not row:
-            if not old.get("slot") and old.get("status") != "candidate":
+            if not old.get("slot") and old.get("status") != "candidate" and not turn_before:
                 continue
             row = dict(cik=old["cik"], reason="absent")
         before = bool(old.get("slot"))
         after = bool(row.get("slot"))
-        event = None
+        turn_after = (row.get("early") or {}).get("stage") == "relative"
+        changeset = []
         if before != after:
-            event = "entered" if after else "left"
-        elif after and row.get("acc") != old.get("acc"):
-            event = "report"
+            changeset.append("entered" if after else "left")
         elif row.get("status") == "candidate" and old.get("status") != "candidate":
-            event = "candidate"
+            changeset.append("candidate")
         elif old.get("status") == "candidate" and row.get("status") != "candidate":
-            event = "lost"
-        elif (row.get("early") or {}).get("stage") == "relative" and (old.get("early") or {}).get(
-            "stage"
-        ) != "relative":
-            event = "turn"
-        elif row.get("attention") and not old.get("attention"):
-            event = "caution"
-        if event:
+            changeset.append("lost")
+        if turn_before != turn_after:
+            changeset.append("turn" if turn_after else "turnLost")
+        if (after or turn_after) and row.get("acc") != old.get("acc") and old.get("acc"):
+            changeset.append("report")
+        warnings = sorted(set(row.get("attention", ())) - set(old.get("attention", ())))
+        if warnings:
+            changeset.append("caution")
+        for event in changeset:
             record = dict(day=day, t=t, cik=row["cik"], kind=event, reason=row["reason"], prior=old["reason"])
+            if event == "caution":
+                record["added"] = warnings
+            if event in ("turn", "turnLost") and row.get("early"):
+                record["stage"] = row["early"]["stage"]
+                record["signal"] = row["early"]["code"]
             if record not in events:
                 events.append(record)
     # Keep the most recent 90 days. Position snapshots are retained separately.

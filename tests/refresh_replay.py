@@ -127,6 +127,16 @@ def replay(source, temp, when=None, *, prepare=None, public=None):
             raise
 
     after = read(data / "dashboard.json")
+    prior_market = before.get("marketResearch", {})
+    market = after["marketResearch"]
+    for key in ("ledger", "turnLedger", "events"):
+        assert prior_market.get(key, [] if key == "events" else {}) == market[key], key
+    if prior_market.get("digest") and (source / "market-research.json").exists():
+        assert market.get("digest") == prior_market["digest"], "대체 자료 중단 뒤 분석 본문 손실"
+        assert (data / "market-research.json").read_bytes() == (source / "market-research.json").read_bytes()
+        assert read(data / "market-list.json")["digest"] == prior_market["digest"]
+        assert len(list(data.glob("market-detail-*.json"))) <= market["buckets"]
+        fetch.market_refresh.verify(data, before, after)
     scan = read(data / "industry-scan.json")
     assert scan["generated_at"] == after["generated_at"] and scan["stats"]["count"] == len(scan["rows"])
     if not scan["fresh"]:
