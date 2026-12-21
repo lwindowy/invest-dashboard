@@ -8,6 +8,7 @@ import datetime as dt
 import io
 import json
 import os
+import re
 from pathlib import Path
 import runpy
 import shutil
@@ -64,6 +65,7 @@ def replay(source, temp, when=None):
     universe = read(source / "hidden.json")
     fred_calls = []
     index_calls = []
+    issuer_calls = []
 
     class Clock(dt.datetime):
         @classmethod
@@ -71,8 +73,10 @@ def replay(source, temp, when=None):
             return when.astimezone(tz) if tz else when.astimezone(dt.timezone.utc).replace(tzinfo=None)
 
     def refused(url, **kwargs):
-        if url.startswith(fetch.filing_backup.BASE):
+        if url == fetch.filing_backup.BASE + "events_recent.json":
             index_calls.append(url)
+        elif url.startswith(fetch.filing_backup.BASE):
+            issuer_calls.append(url[len(fetch.filing_backup.BASE):])
         if not url.startswith(fetch.FRED_CSV):
             offline()
         fred_calls.append(url)
@@ -119,6 +123,13 @@ def replay(source, temp, when=None):
     backup = after["filingBackup"]
     assert health["sec"]["backup"] == fetch.filing_backup.summary(backup)
     assert len(index_calls) <= 1
+    reports = after["watchResearch"]
+    assert set(reports["items"]) == {s["ticker"] for rows in after["watchlist"].values() for s in rows}
+    assert all(re.fullmatch(r"(tickers|(?:events|companies)/[1-9][0-9]{0,9})\.json", path) for path in issuer_calls)
+    assert reports["requests"]["public"] <= fetch.watch_research.sources.PUBLIC_LIMIT
+    assert reports["requests"]["public"] <= len(issuer_calls)
+    assert len(issuer_calls) <= reports["requests"]["public"] + fetch.filing_backup.MAX_REQUESTS
+    assert all(item.get("report") and not item.get("interrupted") for item in reports["items"].values())
     previous_index = before.get("filingBackup", {}).get("index", {})
     if previous_index.get("attempt") == after["reviewDay"]:
         assert not index_calls, "같은 날 보조 공시 목록 재요청"

@@ -17,7 +17,7 @@
     state.tab = h[0] || 'home';
     try { state.stock = h[1] ? decodeURIComponent(h[1]) : null; }
     catch { state.stock = null; }
-    try { state.detail = state.tab==='opportunities' && h[2] ? decodeURIComponent(h[2]) : null; }
+    try { state.detail = (state.tab==='opportunities' || state.tab==='stocks' && h[2]==='research') && h[2] ? decodeURIComponent(h[2]) : null; }
     catch { state.detail = null; }
     // Keep published hashes (including #home/market) and the original lazy loaders.
     if (state.tab==='market') {
@@ -824,7 +824,7 @@
     const pair=(left,right)=>'<div class="grid2">'+left+right+'</div>';
     const news=s.news?'<div id="stock-news">'+stockNews(s.news)+'</div>':'';
     return stockView.panels([
-      ['기업 개요',head+'<div id="qwarn"></div>'+profileBox(s)+thesisBox(s)+monthBox(s)],
+      ['기업 개요',head+'<div id="qwarn"></div>'+watchResearch.card(DATA,s,state.detail==='research')+profileBox(s)+thesisBox(s)+monthBox(s)],
       ['주가·기술',pair(priceBox,tech)+check],
       ['비교 차트',charts+multiBox],
       ['기업 가치',pair(base,val)+valHistBox+calcBox+qualityBox],
@@ -1619,10 +1619,19 @@
     return 'https://github.com/' + DATA.site.repo + '/issues/new?title=' + encodeURIComponent('종목 ' + action + ': ' + ticker) +
       '&body=' + encodeURIComponent((name ? '이름: ' + name + '\n\n' : '') + '공개 요청입니다. 저장소 소유자가 제출하고 데이터 갱신과 배포가 성공하면 반영됩니다.');
   }
-  const stockView=createStockView({$,esc,fmt,price,money,signed,dir,sparkline,md,stamp,q,issueUrl,ordered,prefs,state});
+  const watchResearch=createWatchResearch({esc,fmt,money,signed});
+  const stockView=createStockView({$,esc,fmt,price,money,signed,dir,sparkline,md,stamp,q,issueUrl,ordered,prefs,state,research:watchResearch});
+  function watchRow(ticker) {
+    return ticker && Object.values(DATA.watchlist).flat().find(s=>s.ticker===ticker);
+  }
   SECTIONS.stocks = function () {
     if (state.stock) {
       var s = Object.hasOwn(DATA.stocks, state.stock) && DATA.stocks[state.stock];
+      if (!s) {
+        const row=watchRow(state.stock);
+        const report=row && watchResearch.card(DATA,row,true);
+        if (report) return '<section class="card"><h2>'+esc(row.name)+' · '+esc(row.ticker)+'</h2><p class="src">가격을 받지 못했습니다. 공시와 재무는 따로 확인합니다.</p></section>'+report;
+      }
       return s ? stockDetail(s) : '<section class="card"><a class="back" href="#stocks">← 종목 목록</a><h2>' + esc(state.stock) + ' 데이터가 없습니다</h2><p class="empty">관심 종목에 없거나 수집에 실패했습니다.</p></section>';
     }
     return stockView.list();
@@ -4593,7 +4602,7 @@
     $('page-top').hidden=tab.id==='opportunities';
     if (marketPages.includes(tab.id) || (tab.id==='home' && state.stock==='market')) Overview.marketHeader(tab.id);
     else if (tab.id==='home') Overview.header(weekRange());
-    else if (tab.id==='stocks') stockView.heading(state.stock && Object.hasOwn(DATA.stocks,state.stock) && DATA.stocks[state.stock]);
+    else if (tab.id==='stocks') stockView.heading(watchRow(state.stock) || (state.stock && Object.hasOwn(DATA.stocks,state.stock) && DATA.stocks[state.stock]));
     else DashboardUI.heading(tab.id==='opportunities'?'':tab.label);
     const path=[state.tab,state.stock,state.detail].join('/');
     if (renderView.last !== path) { renderView.last=path; window.scrollTo(0,0); }
@@ -4655,7 +4664,10 @@
       if (nav) document.querySelector(nav.matches('.od-scope')?'.od-scope [aria-current]':'.od-views [aria-current]')?.focus({preventScroll:true});
     }
     if (tab.id==='stocks') {
-      if (state.stock) stockView.navigate();
+      if (state.stock) {
+        if ($('view').querySelector('[data-stock-part]')) stockView.navigate();
+        if (state.detail==='research') $('wr-note')?.scrollIntoView({block:'start'});
+      }
       else stockView.mount(DATA);
     }
     InvestorFlows.mount(kstToday,{fmt,signed,dir});

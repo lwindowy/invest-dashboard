@@ -47,6 +47,7 @@ import industry_scan
 import filing_backup
 import sector_demand
 import management_review
+import watch_research
 import research_profiles
 import kr_peers
 from refresh_check import load_dashboard, reuse_charts
@@ -1579,6 +1580,7 @@ def company_analysis(data, prev, universe, smap, scr, fin, review_day, quotes, f
         data["sectorDemand"] = sector_demand.build(data, scan_result, fin, review_day)
     except Exception as exc:
         warn("산업별 수요 근거", type(exc).__name__)
+    return scan_result
 
 
 def source_health(ctx, data, fin, universe, fred_ids):
@@ -1870,7 +1872,11 @@ def main():
                                                    review_day, ctx["quotes"])
     except Exception as exc:
         warn("검토 기업 가격", type(exc).__name__)
-    company_analysis(data, prev, universe, smap, scr, fin, review_day, ctx["quotes"], out.parent)
+    scan = company_analysis(data, prev, universe, smap, scr, fin, review_day, ctx["quotes"], out.parent)
+    try:
+        data["watchResearch"] = watch_research.build(config, prev, data, fin, scan or {}, warn=warn)
+    except Exception as exc:
+        warn("관심 기업 분석", type(exc).__name__)
     data["sourceHealth"] = source_health(ctx, data, fin, universe, fred_ids)
     try:
         n_ai = ai_export.write(data, fin, out.parent / "ai")

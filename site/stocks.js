@@ -1,7 +1,7 @@
 // Display filters and sorting are temporary. Only the existing edit actions
 // change the saved watchlist order, visibility or favorites.
 'use strict';
-function createStockView({$,esc,fmt,price,money,signed,dir,sparkline,md,stamp,q,issueUrl,ordered,prefs,state}) {
+function createStockView({$,esc,fmt,price,money,signed,dir,sparkline,md,stamp,q,issueUrl,ordered,prefs,state,research}) {
   const {icon}=DashboardUI;
   const markets=[['us','미국'],['kr','한국']];
   let scope='all', query='', metrics=false, sort='', order=-1;
@@ -41,7 +41,9 @@ function createStockView({$,esc,fmt,price,money,signed,dir,sparkline,md,stamp,q,
           <button type="submit" class="btn primary">추가 요청 열기 ${icon('external',15)}</button>
         </form>
         <p class="src">미국 종목은 티커, 한국 종목은 숫자 6자리를 적습니다. GitHub의 공개 요청 화면이 열립니다. 이름에도 개인 정보는 쓰지 마세요. GitHub에 로그인한 저장소 소유자가 제출하면 갱신과 배포를 거쳐 반영됩니다. 삭제는 목록 편집에서 요청합니다.</p>
+        <p class="src">등록 후 24시간 안에 첫 분석을 제공하는 것이 목표입니다. 종목별로 확인한 근거와 보완할 부분을 표시합니다.</p>
       </section>
+      <div id="wr-queue"></div>
       <div class="card watch-card">
         <div class="watch-filter">
           <div role="group" aria-label="관심 종목 범위" id="watch-scopes"></div>
@@ -117,12 +119,14 @@ function createStockView({$,esc,fmt,price,money,signed,dir,sparkline,md,stamp,q,
     $('watch').classList.toggle('show-metrics',metrics);
     const term=normalize(query);
     let hits=0;
+    const visible=[];
     const sections=markets.map(([k,name])=>{
       if (filter && !['all','fav',k].includes(scope)) return '';
       const source=ordered(k,state.edit);
       const rows=filter?sortRows(data,source.filter(s=>(scope!=='fav' || favorite(s)) &&
         (!term || [s.name,s.ticker,data.stocks[s.ticker]?.fund?.long_name].some(t=>normalize(t).includes(term))))):source;
       hits+=rows.length;
+      if (filter) visible.push(...rows);
       if (!rows.length && filter && (term || scope==='fav')) return '';
       const dates=[...new Set(rows.map(s=>s.asof).filter(Boolean))].sort();
       const asof=dates.length===1?md(dates[0])+' 기준':dates.length?'종목별 기준일 확인':'';
@@ -133,6 +137,9 @@ function createStockView({$,esc,fmt,price,money,signed,dir,sparkline,md,stamp,q,
         ${head()}${rows.map(s=>row(data,s,dates.length!==1)).join('')}</div>`;
       return `<section class="watch-group" aria-label="${name} 종목">${heading}${rows.length?table:`<p class="empty">${hint}</p>`}</section>`;
     }).join('');
+    const queue=$('wr-queue');
+    const opened=queue.querySelector('details')?.open;
+    queue.innerHTML=research.queue(data,visible,opened);
     $('watch-note').textContent=state.edit?'숨긴 종목을 포함한 전체 목록입니다. 즐겨찾기는 위에 고정되며 같은 그룹 안에서 순서를 바꿀 수 있습니다.':
       term?'검색 결과 '+hits+'개':'';
     const empty=scope==='fav' && !favs?'목록 편집에서 자주 볼 종목에 별표를 표시하세요.':'조건에 맞는 종목이 없습니다.';
