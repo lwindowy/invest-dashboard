@@ -7,6 +7,7 @@ from pathlib import Path
 
 import watch_case as case
 import watch_evidence
+import watch_history
 import watch_markets as markets
 import watch_numbers as numbers
 import watch_sectors
@@ -60,9 +61,9 @@ def coverage(note, today):
     )
 
 
-def analyze(item, data, fin, rows, now, pool):
+def analyze(item, data, fin, rows, now, pool, extras=None):
     t = item["ticker"]
-    stock = (data.get("stocks") or {}).get(t) or {}
+    stock = (data.get("stocks") or {}).get(t) or (extras or {}).get(t) or {}
     if stock.get("ticker") != t or stock.get("market") != item["market"]:
         stock = {}
     today = now.date()
@@ -130,16 +131,9 @@ def analyze(item, data, fin, rows, now, pool):
     return note
 
 
-def publish(item, note, now):
-    if note["state"] in ("partial", "ready") and not note["financial"].get("aged"):
-        item.setdefault("firstReport", sources.iso(now))
-    if note["state"] == "ready":
-        item.setdefault("firstComplete", sources.iso(now))
-    item.update(report=note, evaluated=sources.iso(now))
-    item.pop("interrupted", None)
-
-
-def build(config, prev, data, fin, scan, *, read=sources.public_file, direct=True, warn=None, screen=None):
+def build(
+    config, prev, data, fin, scan, *, read=sources.public_file, direct=True, warn=None, screen=None, extras=None
+):
     now = sources.timestamp(data["generated_at"]).astimezone(KST)
     rows = {r["t"]: r for r in scan.get("rows", [])} if scan.get("generated_at") == data["generated_at"] else {}
     previous = (prev or {}).get("watchResearch") or {}
@@ -147,8 +141,10 @@ def build(config, prev, data, fin, scan, *, read=sources.public_file, direct=Tru
     pool = markets.observations(screen, now.date())
     for t, item in result["items"].items():
         try:
-            note = analyze(item, data, fin, rows, now, pool)
-            publish(item, note, now)
+            note = analyze(item, data, fin, rows, now, pool, extras)
+            updated = dict(item)
+            watch_history.update(updated, note, now)
+            result["items"][t] = updated
         except Exception as exc:
             # A new issuer cannot inherit another company's analysis. A local
             # parser failure should not destroy the last successful version.
@@ -165,9 +161,6 @@ def replay(folder, online=False):
         path = folder / (name + ".json")
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
-    def offline(*_):
-        raise TimeoutError()
-
     data = load("dashboard")
     config = {"watchlist": data["watchlist"]}
     data["watchResearch"] = build(
@@ -177,7 +170,7 @@ def replay(folder, online=False):
         load("financials"),
         load("industry-scan"),
         screen=load("screener"),
-        read=sources.public_file if online else offline,
+        read=sources.public_file if online else None,
         direct=False,
         warn=print,
     )

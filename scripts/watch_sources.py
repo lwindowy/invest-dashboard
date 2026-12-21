@@ -336,6 +336,8 @@ def seed(entry, market, data, fin, rows, previous, now):
         or old.get("ticker") != t
         or not prior
         or prior > now
+        or (timestamp(old.get("evaluated")) or prior) > now
+        or (timestamp((old.get("feed") or {}).get("attempted")) or prior) > now
         or registered
         and registered != prior
     ):
@@ -370,7 +372,7 @@ class Budget:
         return time.monotonic() < self.until
 
     def fetch(self, path):
-        if self.calls >= PUBLIC_LIMIT or self.errors >= 3 or not self.available():
+        if self.read is None or self.calls >= PUBLIC_LIMIT or self.errors >= 3 or not self.available():
             raise InterruptedError()
         self.calls += 1
         try:
@@ -517,6 +519,8 @@ def collect(config, previous, data, fin, rows, now, read=public_file, direct=Tru
             work.append((priority, due or timestamp(item["started"]), t))
     budget = Budget(read, direct)
     for _, _, t in sorted(work):
+        if not direct and read is None:
+            break
         if (
             not budget.available()
             or (budget.calls >= PUBLIC_LIMIT or budget.errors >= 3)

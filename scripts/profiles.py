@@ -119,14 +119,23 @@ def merge(old, new):
     return o, problems
 
 
-def build_queue(data, prof, today):
+def build_queue(data, prof, today, extras=None):
     """소개를 새로 써야 할 종목과 참고할 자료 주소."""
     items = (prof or {}).get("items") or {}
     out = []
-    for t, s in data["stocks"].items():
+    research = (data.get("watchResearch") or {}).get("items") or {}
+    for t, s in {**(extras or {}), **data["stocks"]}.items():
         p = items.get(t)
+        item = research.get(t) or {}
+        if item.get("conflict"):
+            continue
         filings = (((data.get("sec") or {}).get("companies") or {}).get(t) or {}).get("filings") or []
-        reports = [f for f in filings if f.get("form") in REPORTS]
+        # Verified fallback receipts also trigger a review if the regular SEC
+        # directory is unavailable. Preserve the profile worker's input schema.
+        public = (item.get("feed") or {}).get("docs") or []
+        reports = {f.get("acc") or f.get("url"):f for f in [*filings,*public]
+                   if f.get("form") in REPORTS and (f.get("date") or "") <= str(today)}
+        reports = sorted(reports.values(), key=lambda f:f.get("date",""), reverse=True)
         why = mode = None
         if not p:
             why, mode = "소개 없음", "new"
@@ -137,6 +146,12 @@ def build_queue(data, prof, today):
             out.append({"ticker": t, "name": s.get("name"), "long_name": fund.get("long_name"), "why": why, "mode": mode,
                         "website": fund.get("website"), "reports": [{k: f.get(k) for k in ("form", "date", "url")} for f in reports[:3]],
                         "ai_file": f"data/ai/{t}.json"})
+    # The external worker handles two entries per invocation. Avoid letting
+    # a long list of existing quarterly reviews delay new companies.
+    def priority(row):
+        item = research.get(row["ticker"]) or {}
+        return (row["mode"]!="new", item.get("deadline","9999"))
+    out.sort(key=priority)
     return {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"), "count": len(out), "items": out,
             "instructions": "config/ai_tasks/profile_update.md"}
 

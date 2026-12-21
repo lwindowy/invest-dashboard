@@ -37,18 +37,64 @@ function createWatchResearch({esc,fmt,money,signed}) {
     if (!item.firstReport && Date.parse(asof)>=Date.parse(item.deadline)) return label('첫 분석 지연','wr-warn');
     return label(r.state==='partial'?'일부 자료 대기':'분석 준비 중');
   }
+  const reasons={first:'추적 시작',quarter:'실적 변경',report:'발표문 대조',profile:'기업 소개',filing:'공시 추가',
+    people:'경영진 변경',calendar:'일정 변경',guidance:'목표·이행',price:'가격 변화',coverage:'자료 보완',
+    hold:'검증 보류',delay:'첫 분석 지연',restore:'재개',complete:'자료 확인',weekly:'주간 점검',monthly:'월간 점검'};
+  function freshChange(item,asof) {
+    const h=item.history?.[0], kind=h?.changes?.[0]?.kind;
+    const age=Date.parse(asof)-Date.parse(h?.at);
+    return item.revision>1 && age>=0 && age<7*864e5 && !['first','weekly','monthly'].includes(kind)?reasons[kind]:'';
+  }
+  function schedule(item,asof) {
+    const late=v=>Date.parse(v || asof)>Date.parse(item.deadline);
+    const when=v=>v?time(v)+(late(v)?' · 목표 초과':' · 목표 이내'):late()?'24시간 경과 · 확인 중':'자료 확인 중';
+    return lines([['첫 분기 분석',when(item.firstReport)],['주요 항목 모두 확인',when(item.firstComplete)],
+      ['다음 주간 점검',time(item.nextWeekly)],['다음 30일 점검',time(item.nextMonthly)]]);
+  }
+  function history(x,r) {
+    const records=x.history;
+    if (!records?.length) return '';
+    const entries=records.map(h=>{
+      const caption=h.number+'차 · '+date(h.at)+' '+time(h.at).slice(-5);
+      const show=(h.changes || []).map(c=>{
+        const bits=c.text.split(' · ');
+        const lines=c.kind==='quarter'?bits:[c.text];
+        return `<li>${lines.map(esc).join('<br>')} ${c.url?link(c.url,'원문'):''}</li>`;
+      }).join('');
+      const kind=reasons[h.changes?.[0]?.kind] || '분석';
+      const title=caption+' · '+kind;
+      const body=`<ul class="wr-facts">${show}</ul>`+lines([['당시 요약',esc(h.summary)],
+        ['위험',esc(h.challenges)],['재검토 기준',esc(h.tests)]]);
+      return `<details class="wr-version"${h===records[0]?' open':''}><summary>${esc(title)}${icon('down',16)}</summary>
+        <p class="wr-foot">${h.known}/${h.total} 항목 확인 ${h.quarter?.end?' · '+date(h.quarter.end)+' 결산':''}
+        ${h.value?.asof?' · '+date(h.value.asof)+' 주가 '+fmt(h.value.price,h.value.currency==='USD'?2:0)+(h.value.currency==='KRW'?'원':'달러'):''}</p>${body}</details>`;
+    }).join('');
+    return group('이전 분석과 달라진 점 · '+x.revision+'회 기록',entries+
+      '<p class="wr-foot">한국 시각 기준으로 첫 기록과 최근 15개 기록을 보존합니다. 주요 공시·실적·전망이 바뀌거나 이전 가격 기준에서 15% 이상 움직이면 따로 기록합니다. 매주와 30일마다 재점검합니다. 당시 확인한 수치는 나중에 정정될 수 있습니다.</p>',false,'wr-history');
+  }
+  function overview(x,r) {
+    const signals=r.signals || [], h=x.history?.[0], diff=h?.changes?.[0];
+    const checks=signals.map(s=>`<div><span>${esc(s.label)}</span>
+      <b>${s.unit.startsWith('%')?signed(s.value,1,s.unit):amount(s.value,{currency:s.unit})}</b></div>`).join('');
+    const reason=diff && x.revision>1?`<div class="wr-delta"><b>${esc(reasons[diff.kind])} · ${time(h.at)}</b>
+      <p>${esc(diff.text.split(' · ').slice(0,2).join(' · '))}</p></div>`:'';
+    const card=checks?`<div class="wr-pulse"><strong>전년 동기와 비교</strong>${checks}</div>`:'';
+    if (!reason && !card) return thesis(r);
+    return `<div class="wr-overview">${thesis(r)}<div class="wr-side">${reason}${card}</div></div>`;
+  }
   function queue(data,visible,opened) {
     const rows=visible.map(stock=>[stock,find(data,stock)]).filter(([,x])=>x);
     if (!rows.length) return '';
     const asof=data.generated_at;
     const n=rows.filter(([,x])=>x.report?.state==='ready' && !x.interrupted).length;
     const pending=rows.filter(([,x])=>!x.firstReport).length;
-    const rank=x=>x.interrupted || x.report?.state==='hold'?0:!x.firstReport?1:x.report?.state==='partial'?2:3;
+    const changed=rows.filter(([,x])=>freshChange(x,asof)).length;
+    const rank=x=>x.interrupted || x.report?.state==='hold'?0:!x.firstReport?1:freshChange(x,asof)?2:x.report?.state==='partial'?3:4;
     rows.sort(([,a],[,b])=>rank(a)-rank(b));
     return `<details class="card wr-queue"${opened?' open':''}>
-      <summary><strong>기업 심층 분석</strong><span>${n}개 주요 자료 확인${pending?' · '+pending+'개 준비 중':''}${rows.length-pending-n?' · '+(rows.length-pending-n)+'개 보완 중':''}</span>${icon('down',17)}</summary>
+      <summary><strong>기업 심층 분석</strong><span>${n}개 주요 자료 확인${pending?' · '+pending+'개 준비 중':''}${rows.length-pending-n?' · '+(rows.length-pending-n)+'개 보완 중':''}${changed?' · 일주일 내 '+changed+'개 변경':''}</span>${icon('down',17)}</summary>
       <div class="wr-list">${rows.map(([s,x])=>`<a href="#stocks/${encodeURIComponent(s.ticker)}/research">
-        <b>${esc(s.name)}</b>${status(x,asof)}<small>${x.firstReport?(x.report?.financial?.end?date(x.report.financial.end)+' 결산':'최근 분석 '+time(x.evaluated)):'목표 '+time(x.deadline)}</small></a>`).join('')}</div>
+        <b>${esc(s.name)}</b>${status(x,asof)}<small>${freshChange(x,asof)?freshChange(x,asof)+' · '+time(x.changed):x.firstReport?(x.report?.financial?.end?date(x.report.financial.end)+' 결산':'최근 분석 '+time(x.evaluated)):'목표 '+time(x.deadline)}</small></a>`).join('')}</div>
       <p class="wr-foot">종목을 누르면 분석과 근거가 열립니다. 목록에 보이는 기업만 표시합니다. 시각은 한국 기준입니다.</p>
     </details>`;
   }
@@ -59,13 +105,14 @@ function createWatchResearch({esc,fmt,money,signed}) {
   function stats(pairs) {
     return `<dl class="wr-stats">${pairs.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
   }
-  function progress(x,r) {
+  function progress(x,r,asof) {
     const f=r.financial || {}, feed=x.feed || {};
     const pairs=Object.entries(r.coverage || {});
     const pending=pairs.filter(([,got])=>!got).map(([k])=>names[k]).join(' · ');
     return group('분석 진행 상황과 자료 기준',`<div class="wr-timing">
       ${stats([['추적 시작',time(x.started)],['24시간 목표',time(x.deadline)],['첫 분석',x.firstReport?time(x.firstReport):'대기 중'],['최근 평가',time(x.evaluated)]])}
       <p>${pending?'아직 확인할 항목은 '+pending+'입니다.':'주요 항목을 확인했습니다.'}</p>
+      ${schedule(x,asof)}
       ${x.market==='us'?`<p>공시 목록은 ${kinds[feed.kind] || '수집 대기'}${feed.checked?' · '+time(feed.checked)+' 확인':''}${feed.issue?' · '+(feed.issue==='network'?'연결 실패':'자료 대조 필요'):''}${feed.next?' · '+time(feed.next)+' 이후 다시 확인':''}.</p>`:''}
       <p class="wr-foot">한국 시각 기준입니다. 첫 분석은 최근 분기 자료에서 시작합니다. 전체 자료 확보 시점은 공시·실적 공개와 수집 상태에 따라 달라집니다. ${x.firstComplete?'주요 항목 최초 확인 '+time(x.firstComplete)+'.':''} ${f.fetched?'재무 자료 기준일 '+date(f.fetched)+'.':''}</p>
     </div>`,!x.firstReport,'wr-progress');
@@ -141,7 +188,7 @@ function createWatchResearch({esc,fmt,money,signed}) {
     if (!v?.market_cap) return group('가치 비교와 3년 시나리오','<p>시가총액·재무 통화와 자료 기준일을 대조한 뒤 표시합니다.</p>');
     let body=stats([['시가총액',amount(v.market_cap,v)],['선행 PER',v.forward_per>0?multiple(v.forward_per):'산출 불가'],
       ['매출 배수',multiple(v.salesMultiple ?? v.psr)],['잉여현금 수익률',rate(v.cashYield)]]);
-    body+=`<p class="wr-foot">${v.source==='screen'?'미국 대형주 스크리너 · ':''}Yahoo Finance · ${date(v.fetched)} 수집${v.asof?' · '+date(v.asof)+' 시세':''}${v.retained?' · 이전 수집본':''}. 매출 배수는 ${number(v.salesMultiple)?'시가총액 ÷ 최근 네 분기 매출':'Yahoo 제공값'}, 현금 수익률은 최근 네 분기 잉여현금 ÷ 시가총액입니다.</p>`;
+    body+=`<p class="wr-foot">${v.source==='screen'?'미국 종목 스크리너 · ':''}Yahoo Finance · ${date(v.fetched)} 수집${v.asof?' · '+date(v.asof)+' 시세':''}${v.retained?' · 이전 수집본':''}. 매출 배수는 ${number(v.salesMultiple)?'시가총액 ÷ 최근 네 분기 매출':'Yahoo 제공값'}, 현금 수익률은 최근 네 분기 잉여현금 ÷ 시가총액입니다.</p>`;
     if (v.forward_per>100) body+='<p class="wr-alert">선행 PER이 100배를 넘습니다. 예상 이익이 조금만 달라져도 비교 결과가 크게 바뀔 수 있습니다.</p>';
     const labels={forward_per:'선행 PER',psr:'매출 배수',screenYield:'현금 수익률'};
     if (v.comparisons?.length) {
@@ -150,7 +197,7 @@ function createWatchResearch({esc,fmt,money,signed}) {
         return [labels[c.metric],format(c.me),format(c.median),cash?signed(c.gap,1,'%p'):pct(c.gap),c.n+'개'];
       }));
       body+=`<p class="wr-foot">같은 날 가격이 있는 3곳 이상을 비교합니다. 이 표는 Yahoo 기준으로 통일해 위의 공시 기준 수치와 차이가 날 수 있습니다. 사업 구성과 회계 기준도 함께 살펴보세요.</p>`;
-      body+=group('비교 대상과 기준일',v.comparisons.map(c=>`<p class="wr-foot">${labels[c.metric]} · ${date(c.last)} · ${c.basis==='screen'?'미국 대형주 업종 ':'사업·업종 분류 '}${esc(c.group)}<br>${esc(c.peers.join(', '))}</p>`).join(''));
+      body+=group('비교 대상과 기준일',v.comparisons.map(c=>`<p class="wr-foot">${labels[c.metric]} · ${date(c.last)} · ${c.basis==='screen'?'나스닥 100·관심 종목 업종 ':'사업·업종 분류 '}${esc(c.group)}<br>${esc(c.peers.join(', '))}</p>`).join(''));
     } else body+='<p class="wr-foot">같은 날 비교할 수 있는 기업이 3곳 미만이거나 가격 기준이 불분명합니다.</p>';
     return group('가치 비교와 3년 시나리오',body+scenario(r.cases),false,'wr-value');
   }
@@ -319,8 +366,8 @@ function createWatchResearch({esc,fmt,money,signed}) {
       <summary><strong>기업 심층 분석</strong>${status(x,data.generated_at)}${icon('down',18)}
       <small>${f.end?date(f.end)+' 결산':'첫 분석 목표 '+time(x.deadline)}${progressText}</small></summary>
       <div class="wr-body">
-        ${alerts(x,f)}${thesis(r)}${summary(f)}${receipt(f)}
-        ${industry(r)}${financial(f)}${team(r)}${market(r)}${follow(r)}${progress(x,r)}${filings(r)}
+        ${alerts(x,f)}${overview(x,r)}${summary(f)}${receipt(f)}
+        ${history(x,r)}${industry(r)}${financial(f)}${team(r)}${market(r)}${follow(r)}${progress(x,r,data.generated_at)}${filings(r)}
       </div></details>`;
   }
   return {queue,card,mount};

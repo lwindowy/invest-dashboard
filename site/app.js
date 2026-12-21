@@ -4917,7 +4917,7 @@
   });
 
   function viewingDetails() {
-    return state.edit || !!document.querySelector('#watch-form:not([hidden]), #journal details[open], #scr details[open], #include-local:checked, #cal-kinds:not([hidden]), [data-cal-day][aria-pressed=true], #catalysts details[open], [data-board] details[open], .tv-on, dialog[open], .week-grid details[open], #review-desk[data-reading], #od-root details[open], .od-stock-link[aria-expanded=true]') ||
+    return state.edit || !!document.querySelector('#watch-form:not([hidden]), #wr-queue details[open], #wr-note[open], #journal details[open], #scr details[open], #include-local:checked, #cal-kinds:not([hidden]), [data-cal-day][aria-pressed=true], #catalysts details[open], [data-board] details[open], .tv-on, dialog[open], .week-grid details[open], #review-desk[data-reading], #od-root details[open], .od-stock-link[aria-expanded=true]') ||
       document.activeElement?.matches('input, textarea, select') ||
       [...document.querySelectorAll('input[type="file"]')].some(input => input.files?.length) ||
       [...document.querySelectorAll('[data-add] input, #watch-query, #kr-date, #journal-query, #scr-query, #od-root input[type=search]')].some(input => input.value);

@@ -239,6 +239,8 @@ def financials(item, stock, company, fetched, today):
     ):
         qs = dated_rows(fund.get("quarters") or [], today, "quarter", yahoo=True)
     if not qs and not ys:
+        if cautions(docs, "", today):
+            return dict(blocked="correction")
         return {}
     if not qs:
         kind, seen = "sec", fetched

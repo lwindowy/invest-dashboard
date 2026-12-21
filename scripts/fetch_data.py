@@ -1893,17 +1893,28 @@ def main():
     except Exception as exc:
         warn("검토 기업 가격", type(exc).__name__)
     scan = company_analysis(data, prev, universe, smap, scr, fin, review_day, ctx["quotes"], out.parent)
+    missing = {x["ticker"]:dict(x) for market in watch.values() for x in market
+               if x.get("error") and x["ticker"] not in stocks}
+    valid_profiles = {}
     try:
-        data["watchResearch"] = watch_research.build(config, prev, data, fin, scan or {}, screen=scr, warn=warn)
+        valid_profiles, _ = profiles.validate(prof_result, set(stocks) | set(missing))
+        for ticker, entry in missing.items():
+            if p := valid_profiles["items"].get(ticker):
+                entry["profile"] = p
+    except Exception as exc:
+        warn("기업 소개 대기 목록", type(exc).__name__)
+    try:
+        data["watchResearch"] = watch_research.build(config, prev, data, fin, scan or {}, screen=scr,
+                                                     extras=missing, warn=warn)
     except Exception as exc:
         warn("관심 기업 분석", type(exc).__name__)
     data["sourceHealth"] = source_health(ctx, data, fin, universe, fred_ids)
     try:
-        n_ai = ai_export.write(data, fin, out.parent / "ai")
+        n_ai = ai_export.write(data, fin, out.parent / "ai", extras=missing)
     except Exception as exc:
         warn("AI용 요약 파일", exc)
         n_ai = 0
-    (out.parent / "profile_queue.json").write_text(json.dumps(profiles.build_queue(data, prof_result, today), ensure_ascii=False, indent=1), encoding="utf-8")
+    (out.parent / "profile_queue.json").write_text(json.dumps(profiles.build_queue(data, valid_profiles, today, missing), ensure_ascii=False, indent=1), encoding="utf-8")
     (out.parent / "news_queue.json").write_text(json.dumps(news_ai.build_queue(data, news_result, dt.datetime.now(KST)), ensure_ascii=False, indent=1), encoding="utf-8")
     (out.parent / "brief.json").write_text(json.dumps(build_brief(data), ensure_ascii=False, indent=1, allow_nan=False), encoding="utf-8")
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")

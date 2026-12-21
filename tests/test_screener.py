@@ -89,7 +89,10 @@ class WatchlistTests(unittest.TestCase):
 
     def test_add_localized_name_duplicate_and_remove_without_external_requests(self):
         kr, files = self.simulate("종목 추가: 005930","이름: 삼성전자\n\n기타",found=("005930.KS","Samsung Electronics"))
-        self.assertEqual(kr["kr"], [{"ticker":"005930.KS","name":"삼성전자","news_q":"Samsung Electronics"}])
+        registered = dt.datetime.fromisoformat(kr["kr"][0]["addedAt"])
+        self.assertEqual(registered.utcoffset(),dt.timedelta(0))
+        self.assertEqual(kr["kr"], [{"ticker":"005930.KS","name":"삼성전자","news_q":"Samsung Electronics",
+                                     "addedAt":registered.isoformat(timespec="seconds")}])
         self.assertEqual(files["added.txt"].strip(),"005930.KS")
         for title in ("종목 추가: 005930", "종목 추가: 005930.ks", "다른 요청"):
             self.assertEqual(self.simulate(title,existing=kr), (kr,{}))
