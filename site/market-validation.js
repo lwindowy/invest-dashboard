@@ -524,31 +524,40 @@ const MarketValidation=(()=>{
     const fmt=p=>p?.stop?pick(stops,p.stop,'확인 필요'):p?.pending?'시세 확인 중':num(p?.gain)?delta(p.gain):'시작 전';
     const attribution=selected.map(x=>{
       const p=positions[x.t]||{};
-      return [currentLink(x,m,esc),fmt(p),num(p.entry)?price(p.entry):'–',percent(p.drawdown),count(x.score),delta(x.growth),
+      return [currentLink(x,m,esc),fmt(p),num(p.entry)?price(p.entry):'–',percent(p.drawdown),pairs(p.observations,p.gaps),count(x.score),delta(x.growth),
         ...(growth?[price(x.scale?.need),price(x.scale?.median),pairs(x.scale?.reached,x.scale?.known)]:
           [percent(x.hurdle),points(x.gap),num(x.reference?.reached)?pairs(x.reference.reached,x.reference.known):'–']),filing(x,'근거')];
     });
-    const csv=csvBtn('mk-forward',['판단일','기준 종가일','종목','CIK','당시 종가','순위','점수','요구 성장 %','여유 %p','공시','추적 시작','진입가','확인일','수익률 %','중단·보류','6개월 %','1년 %','3년 %','5년 %','비교 기준','100달러당 필요 이익','당시 가정 PER','당시 가정 희석 %','과거 달성','과거 확인'],
+    const gapped=selected.filter(x=>positions[x.t]?.gaps>0).length;
+    const csv=csvBtn('mk-forward',['판단일','기준 종가일','종목','CIK','당시 종가','순위','점수','요구 성장 %','여유 %p','공시','추적 시작','진입가','확인일','수익률 %','중단·보류','6개월 %','1년 %','3년 %','5년 %','비교 기준','100달러당 필요 이익','당시 가정 PER','당시 가정 희석 %','과거 달성','과거 확인',
+      '지정 시작일','종가 확인 일수','중간 공백 일수',...Object.values(lengths).map(h=>h+' 평가일 또는 미확인')],
       [...selected,{t:'SPY'},{t:'QQQ'}].map(x=>{
         const p=positions[x.t]||{};
         return [observed,reference,x.t,x.cik,x.quote,x.slot,x.score,x.hurdle,x.gap,x.acc,p.start,p.entry,p.asof,
           p.pending||p.stop?null:p.gain,p.stop||p.pending,...Object.keys(lengths).map(h=>p.marks?.[h]?.gain),
-          x.scale?.unit,x.scale?.need,x.scale?.multiple,x.scale?.dilution,x.scale?.reached,x.scale?.known];
+          x.scale?.unit,x.scale?.need,x.scale?.multiple,x.scale?.dilution,x.scale?.reached,x.scale?.known,
+          cohort.expected,p.observations,p.gaps,...Object.keys(lengths).map(h=>p.marks?.[h]?.day||(p.marks?.[h]?.stop?'해당일 미확인':''))];
       }),'market-'+(growth?'growth':experimental?'turn':'follow')+'-'+observed);
     return `<div class="mk-signal">
       <p class="mk-kicker">${iso(observed)} 선정 · ${iso(reference)} 기준 종가</p>
       <h3>${count(s.total)}곳 ${positions.SPY?.start?iso(positions.SPY.start)+'부터 추적':positions.SPY?.stop?'진입가 미확인':'선정 후 첫 종가 대기'}</h3>
       <p>${positions.SPY?.start?'최근 평가일 '+iso(cohort.marked)+' · 가격을 확인한 '+count(s.known)+'곳의 평균 '+delta(s.average):
-        positions.SPY?.stop?'진입 가격을 확인하지 못해 수익률을 계산하지 않습니다.':'선정한 미국 날짜가 지난 뒤 새로 확인한 종가부터 계산합니다. 지금은 수익률을 매기지 않습니다.'}</p>
+        positions.SPY?.stop?iso(cohort.expected)+' 지정일 가격을 확인하지 못해 수익률을 계산하지 않습니다.':
+          '선정한 미국 날짜 다음 거래일'+(cohort.expected?'('+iso(cohort.expected)+')':'')+' 종가부터 계산합니다. 지금은 수익률을 매기지 않습니다.'}</p>
+      ${gapped?`<p class="mk-warning">${count(gapped)}곳은 종가 공백이 있어 실제 낙폭이 더 컸을 수 있습니다.</p>`:''}
     </div>
-    ${positions.SPY?.start?table('기간별 실제 추적',['기간','확인 / 전체','평균','SPY 대비','QQQ 대비','미확인 전액 손실'],
-      results.map(r=>[r.h==='now'?'현재':lengths[r.h],pairs(r.known,r.total),delta(r.average),points(r.sp),points(r.q),num(r.spy)?delta(r.floor):'–'])):''}
+    ${positions.SPY?.start?table('기간별 실제 추적',['기간','확인 / 전체','평균','SPY 대비','QQQ 대비','미확인 전액 손실','평가일'],
+      results.map(r=>{
+        const mark=positions.SPY.marks?.[r.h];
+        const stamp=r.h==='now'?iso(cohort.marked):mark?.day?iso(mark.day):mark?.stop?'확인 불가':'미도래';
+        return [r.h==='now'?'현재':lengths[r.h],stamp==='미도래'?stamp:pairs(r.known,r.total),delta(r.average),points(r.sp),points(r.q),num(r.spy)?delta(r.floor):'–',stamp];
+      })):''}
     <div class="mk-tools mk-count"><h3>처음 선정한 기업</h3>${csv}</div>
-    ${table('처음 선정한 기업',['종목','현재 변화','진입가','최대 낙폭','점수','전년비',...(growth?['필요 이익','과거 중앙값']:['필요 성장','성장 여유']),'과거 달성 / 확인','당시 공시'],attribution)}
+    ${table('처음 선정한 기업',['종목','현재 변화','진입가','최대 낙폭','확인 / 공백 일수','점수','전년비',...(growth?['필요 이익','과거 중앙값']:['필요 성장','성장 여유']),'과거 달성 / 확인','당시 공시'],attribution)}
     ${note((growth?'당시 연속 성장과 가격 조건을 통과한 기업입니다. 필요 이익은 매출 또는 금융 자기자본 100달러당 3년 뒤 순이익입니다.':
         experimental?'당시 실적 전환과 가격·현금 조건에 든 전체 기업입니다.':'당시 저평가 순서대로 최대 20곳, 같은 산업군당 최대 2곳입니다.')+
         (experimental?' 과거 성과를 보고 만든 별도 기준입니다.':'')+' 종목을 누르면 지금의 분석을 엽니다. 과거 달성은 당시 이익 조건을 충족한 다른 회사 수입니다. 명단과 처음 근거는 바뀌지 않습니다.')}
-    ${note('배당·비용·세금·환율을 제외한 달러 가격입니다. 관측한 날짜로만 낙폭을 계산합니다. 종목 연결이나 분할이 불명확하면 새 평가를 중단하고 자료가 없는 결과도 분모에 남깁니다.')}`;
+    ${note('배당·비용·세금·환율을 제외한 달러 가격입니다. 만기가 휴장일이면 다음 거래일 종가를 씁니다. 수집 누락은 해당 날짜만 다시 확인하고 다른 날의 가격을 대신 쓰지 않습니다. 낙폭은 마지막 확인일까지 관측한 종가 기준입니다. 종목 연결이나 분할이 불명확하면 평가를 멈추고 확인 불가 건도 분모에 남깁니다.')}`;
   }
   function follow(el,m,u) {
     const keys=['ledger','turnLedger','growthLedger'];

@@ -8,8 +8,10 @@ Missing or ambiguous exits stay visible. No notifications leave this site.
 from calendar import monthrange
 from copy import deepcopy
 from datetime import date, timedelta
+from functools import lru_cache
 
-from market_basis import change, keep
+import market_sessions
+from market_basis import keep
 from market_sources import NY
 from review_prices import positive
 
@@ -47,6 +49,27 @@ def snapshot(row, mode="basket"):
     )
 
 
+@lru_cache(maxsize=2048)
+def horizon(start, n):
+    return str(market_sessions.session(due(start, n)))
+
+
+def mark(pos, day, available):
+    for n in STEPS:
+        expected = horizon(pos["start"], n)
+        if expected > day or str(n) in pos.get("marks", {}):
+            continue
+        pos.setdefault("marks", {})[str(n)] = (
+            dict(day=day, gain=pos["gain"], drawdown=pos["drawdown"])
+            if day == expected and available
+            else dict(stop="late")
+        )
+
+
+def price_return(price, entry):
+    return round(100 * (price / entry - 1), 3)
+
+
 def advance(position, day, quote, identity, new_entry):
     if position.get("stop") or "60" in position.get("marks", {}):
         return
@@ -62,33 +85,29 @@ def advance(position, day, quote, identity, new_entry):
             pos["stop"] = "entry"
         else:
             pos["pending"] = day
+            if pos.get("start"):
+                mark(pos, day, False)
         return
     pos.pop("pending", None)
     if new_entry:
-        pos.update(start=day, entry=price, high=price, last=price, drawdown=0)
+        pos.update(start=day, entry=price, high=price, last=price, drawdown=0, observations=0, gaps=0)
     if not pos.get("start"):
         pos["stop"] = "entry"
         return
     if not 0.56 <= price / pos["last"] <= 1.8:
         pos["stop"] = "basis"
         return
+    if pos.get("asof"):
+        pos["gaps"] = pos.get("gaps", 0) + len(market_sessions.between(pos["asof"], day))
+    pos["observations"] = pos.get("observations", 0) + 1
     pos["high"] = max(pos["high"], price)
     pos.update(
         last=price,
         asof=day,
-        gain=round(change(price, pos["entry"]), 3),
-        drawdown=round(min(pos["drawdown"], change(price, pos["high"])), 3),
+        gain=price_return(price, pos["entry"]),
+        drawdown=min(pos["drawdown"], price_return(price, pos["high"])),
     )
-    for n in STEPS:
-        expected = due(pos["start"], n)
-        if str(expected) <= day:
-            marks = pos.setdefault("marks", {})
-            if str(n) not in marks:
-                marks[str(n)] = (
-                    dict(day=day, gain=pos["gain"], drawdown=pos["drawdown"])
-                    if day <= str(expected + timedelta(days=7))
-                    else dict(stop="late")
-                )
+    mark(pos, day, True)
 
 
 def first_month(now, day, rows, mode="basket"):
@@ -107,38 +126,77 @@ def first_month(now, day, rows, mode="basket"):
     return dict(
         created=now.isoformat(timespec="seconds"),
         observed=str(now.astimezone(NY).date()),
+        expected=market_sessions.next_date(str(now.astimezone(NY).date())),
         reference=day,
         selected=[snapshot(x, mode) for x in chosen],
         positions={t: {} for t in (*BENCHMARKS, *(x["t"] for x in chosen))},
     )
 
 
-def ledger(previous, now, day, rows, quotes, mode="basket"):
+def confirm_recovered(recovered, previous, rows, day):
+    """Only bridge a gap if the same issuer was known on both sides."""
+    if not previous or not recovered:
+        return {}
+    dates = market_sessions.between(previous["asof"], day)[-5:]
+    result = {}
+    for session in dates:
+        prices = recovered.get(session, {})
+        if not all(positive(prices.get(t, {}).get("price")) for t in BENCHMARKS):
+            continue
+        result[session] = {
+            t: q
+            for t, q in prices.items()
+            if t in BENCHMARKS
+            or (
+                t in rows
+                and (old := previous["rows"].get(t))
+                and old["cik"] == rows[t]["cik"]
+                and old.get("reason") not in ("identity", "scale", "shares")
+            )
+        }
+    return result
+
+
+def update_cohort(cohort, day, rows, quotes):
+    if day <= cohort.get("marked", cohort["observed"]):
+        return
+    if all(p.get("stop") or "60" in p.get("marks", {}) for p in cohort["positions"].values()):
+        return
+    first = "marked" not in cohort
+    if first and day != market_sessions.next_date(cohort["observed"]):
+        for pos in cohort["positions"].values():
+            pos["stop"] = "late"
+        cohort["marked"] = day
+        return
+    for t in BENCHMARKS:
+        advance(cohort["positions"][t], day, quotes[t], True, first)
+    for selected in cohort["selected"]:
+        t = selected["t"]
+        r = rows.get(t)
+        identity = False
+        if r and r.get("cik") != selected["cik"]:
+            identity = "changed"
+        elif r and r.get("reason") not in ("identity", "scale", "filing", "price", "shares"):
+            identity = True
+        advance(cohort["positions"][t], day, quotes.get(t, {}), identity, first)
+    cohort["marked"] = day
+
+
+def ledger(previous, now, day, rows, quotes, mode="basket", *, history=None):
     current = str(now.astimezone(NY).date())
-    if day > current or not all(positive(quotes.get(t, {}).get("price")) for t in BENCHMARKS):
+    if (
+        day > current
+        or not market_sessions.trading(date.fromisoformat(day))
+        or not all(positive(quotes.get(t, {}).get("price")) for t in BENCHMARKS)
+    ):
         raise ValueError("paper marks missing")
     runs = deepcopy(previous)
-    for tag, cohort in sorted(runs.items()):
-        if day <= cohort.get("marked", cohort["observed"]):
-            continue
-        first = "marked" not in cohort
-        if first and day > str(date.fromisoformat(cohort["observed"]) + timedelta(days=7)):
-            for pos in cohort["positions"].values():
-                pos["stop"] = "late"
-            cohort["marked"] = day
-            continue
-        for t in BENCHMARKS:
-            advance(cohort["positions"][t], day, quotes[t], True, first)
-        for selected in cohort["selected"]:
-            t = selected["t"]
-            r = rows.get(t)
-            identity = False
-            if r and r.get("cik") != selected["cik"]:
-                identity = "changed"
-            elif r and r.get("reason") not in ("identity", "scale", "filing", "price", "shares"):
-                identity = True
-            advance(cohort["positions"][t], day, quotes.get(t, {}), identity, first)
-        cohort["marked"] = day
+    for cohort in runs.values():
+        for past, prices in sorted((history or {}).items()):
+            if past >= day or not market_sessions.trading(date.fromisoformat(past)):
+                raise ValueError("unexpected recovery day")
+            update_cohort(cohort, past, rows, prices)
+        update_cohort(cohort, day, rows, quotes)
     month = current[:7]
     if month not in runs and (record := first_month(now, day, rows, mode)):
         runs[month] = record

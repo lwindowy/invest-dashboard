@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 import market_demand
 import market_funding
+import market_sessions
 import requests
 import watch_sources
 from market_basis import basis
@@ -284,7 +285,7 @@ def daily(payload, day, minimum=4000):
         payload.get("status") != "OK"
         or payload.get("resultsCount") != len(rows)
         or not minimum <= len(rows) <= 50000
-        or day.weekday() > 4
+        or not market_sessions.trading(day)
     ):
         raise ValueError("incomplete daily file")
     counts = Counter(x["T"] for x in rows)
@@ -403,13 +404,28 @@ def attach_forward(facts, batch):
             q.update(forward=v["forward"], forwardSource="screen")
 
 
+def recover_prices(after, before, get=download):
+    """Try the most recent five missing sessions once. No substitution of nearby dates."""
+    result = {}
+    deadline = time.monotonic() + 18
+    for day in market_sessions.between(after, before)[-5:]:
+        if time.monotonic() >= deadline:
+            break
+        try:
+            with get(f"{PRICES}{day}.json", 8_000_000, deadline) as file:
+                result[day] = daily(json.load(file), dt.date.fromisoformat(day))
+        except (ValueError, TypeError, KeyError, IndexError, OverflowError, OSError, requests.RequestException):
+            continue
+    return result
+
+
 def live_prices(now, get=download):
     deadline = time.monotonic() + 35
     market_time = now.astimezone(NY)
-    last = market_time.date() - dt.timedelta(days=int(market_time.hour < 17))
+    last = market_sessions.closed(market_time)
     for lag in range(6):
         day = last - dt.timedelta(days=lag)
-        if day.weekday() > 4 or time.monotonic() >= deadline:
+        if not market_sessions.trading(day) or time.monotonic() >= deadline:
             continue
         try:
             with get(f"{PRICES}{day}.json", 8_000_000, deadline) as file:

@@ -267,15 +267,15 @@ class PaperLedger(unittest.TestCase):
     def test_dates_missing_and_reused_code(self):
         self.assertEqual(str(track.due("2024-08-31", 6)), "2025-02-28")
         p = {}
-        track.advance(p, "2024-01-02", {"price": 25}, True, True)
-        track.advance(p, "2024-01-03", {}, True, False)
-        self.assertEqual(p["pending"], "2024-01-03")
+        track.advance(p, "2024-01-03", {"price": 25}, True, True)
+        track.advance(p, "2024-01-04", {}, True, False)
+        self.assertEqual(p["pending"], "2024-01-04")
         track.advance(p, "2024-07-03", {"price": 23}, True, False)
         self.assertNotIn("pending", p)
         self.assertEqual(p["marks"]["6"]["gain"], -8)
         track.advance(p, "2024-07-03", {"price": 33}, True, False)
         self.assertEqual(p["last"], 23)
-        track.advance(p, "2024-07-04", {"price": 45}, "changed", False)
+        track.advance(p, "2024-07-05", {"price": 45}, "changed", False)
         self.assertEqual(p["stop"], "identity")
         self.assertEqual(p["marks"]["6"]["gain"], -8)
 

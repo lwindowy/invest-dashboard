@@ -4,16 +4,17 @@ import argparse
 import hashlib
 import json
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
 import market_demand
 import market_evidence
 import market_publication
 import market_screen
+import market_sessions
 import market_sources
 import market_track
-from review_prices import recent
+from review_prices import finite, positive, recent
 
 VERSION = 1
 FILENAME = "market-research.json"
@@ -69,11 +70,7 @@ def read_cache(path, summary):
 
 
 def business_date(now):
-    local = now.astimezone(market_sources.NY)
-    expected = local.date() - timedelta(days=int(local.hour < 17))
-    while expected.weekday() > 4:
-        expected -= timedelta(days=1)
-    return str(expected)
+    return str(market_sessions.closed(now.astimezone(market_sources.NY)))
 
 
 def elapsed(stamp, now):
@@ -127,7 +124,12 @@ def overview(rows):
 def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None, growth=None):
     today = now.date()
     day = batch["day"]
-    if not recent(day, today, market_sources.MAX_PRICE) or not recent(inputs["day"], today, 7):
+    if (
+        not recent(day, today, market_sources.MAX_PRICE)
+        or not recent(inputs["day"], today, 7)
+        or day > business_date(now)
+        or not market_sessions.trading(date.fromisoformat(day))
+    ):
         raise ValueError("expired market data")
     facts = inputs["facts"]
     market_sources.reference_prices(facts, batch, scan)
@@ -163,9 +165,10 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
         updates = market_track.changes(
             dict(rows=(previous or {}).get("rows", {}), events=updates), rows, str(today)
         )
-        ledger = market_track.ledger(ledger, now, day, rows, prices)
-        turns = market_track.ledger(turns, now, day, rows, prices, "discountTurn")
-        growth = market_track.ledger(growth, now, day, rows, prices, "room")
+        history = market_track.confirm_recovered(batch.get("recovered", {}), previous, rows, day)
+        ledger = market_track.ledger(ledger, now, day, rows, prices, history=history)
+        turns = market_track.ledger(turns, now, day, rows, prices, "discountTurn", history=history)
+        growth = market_track.ledger(growth, now, day, rows, prices, "room", history=history)
     report = dict(
         version=VERSION,
         generated=generated,
@@ -243,6 +246,14 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
         batch = (prices or market_sources.live_prices)(now)
         if cached and (batch["day"] < cached["asof"] or inputs["day"] < cached["accounts"]):
             raise ValueError("research data moved backward")
+        if (
+            cached
+            and prices is None
+            and batch["day"] == session
+            and recent(inputs["day"], now.date(), 4)
+            and any(old.get(k) for k in ("ledger", "turnLedger", "growthLedger"))
+        ):
+            batch["recovered"] = market_sources.recover_prices(cached["asof"], batch["day"])
         panel, meta = build(
             inputs,
             batch,
@@ -283,13 +294,70 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
         data["marketResearch"] = dict(fallback, failed=True, attempt=attempted, session=session)
 
 
+def verify_position(cohort, pos):
+    start = pos.get("start")
+    expected = market_sessions.next_date(cohort["observed"])
+    if not start:
+        if set(pos) - {"stop"} or ("marked" in cohort and pos.get("stop") not in ("late", "identity", "entry")):
+            raise ValueError("관찰 전 기록 오류")
+        return
+    day = pos.get("asof", "")
+    if (
+        start != expected
+        or not start <= day <= cohort.get("marked", "")
+        or not market_sessions.trading(date.fromisoformat(day))
+    ):
+        raise ValueError("최초 관찰 시점 오류")
+    if not all(positive(pos.get(k)) for k in ("entry", "high", "last")) or (
+        pos["high"] < max(pos["entry"], pos["last"])
+        or pos.get("gain") != market_track.price_return(pos["last"], pos["entry"])
+        or not finite(pos.get("drawdown"))
+        or not -100 <= pos["drawdown"] <= 0
+    ):
+        raise ValueError("전 산업 추적 수익률 오류")
+    if "observations" in pos:
+        length = 1 if day == start else 2 + len(market_sessions.between(start, day))
+        if pos["observations"] <= 0 or pos["gaps"] < 0 or pos["observations"] + pos["gaps"] != length:
+            raise ValueError("추적 거래일 수 불일치")
+    for key, mark in pos.get("marks", {}).items():
+        if key not in {str(n) for n in market_track.STEPS}:
+            raise ValueError("확인되지 않은 만기")
+        target = market_track.horizon(start, int(key))
+        if target > cohort["marked"] or (
+            mark != {"stop": "late"}
+            and (
+                mark.get("day") != target
+                or not finite(mark.get("gain"))
+                or not finite(mark.get("drawdown"))
+                or target > day
+                or mark["gain"] < -100
+                or not -100 <= mark["drawdown"] <= 0
+            )
+        ):
+            raise ValueError("만기일과 결과 불일치")
+
+
 def verify_observations(prior, ledger):
     for month, past in prior.items():
         now = ledger.get(month)
-        if not now or any(now.get(k) != past.get(k) for k in ("observed", "created", "reference", "selected")):
+        if not now or any(
+            now.get(k) != past.get(k) for k in ("observed", "created", "reference", "selected", "expected")
+        ):
             raise ValueError("전 산업 관찰 대상 변경")
+        if now.get("marked", "") < past.get("marked", "") or (
+            now.get("marked") == past.get("marked") and now != past
+        ):
+            raise ValueError("추적 시점 또는 기록 변경")
         for t, pos in past["positions"].items():
             new = now["positions"][t]
+            if (pos.get("stop") or "60" in pos.get("marks", {})) and new != pos:
+                raise ValueError("종료된 관찰 변경")
+            if (
+                new.get("asof", "") < pos.get("asof", "")
+                or new.get("high", 0) < pos.get("high", 0)
+                or new.get("drawdown", 0) > pos.get("drawdown", 0)
+            ):
+                raise ValueError("과거 관찰 변경")
             if any(new.get(k) != pos[k] for k in ("start", "entry", "stop") if k in pos):
                 raise ValueError("최초 관찰 가격 변경")
             if any(new.get("marks", {}).get(k) != v for k, v in pos.get("marks", {}).items()):
@@ -300,6 +368,8 @@ def verify_observations(prior, ledger):
         if (
             month != entry["observed"][:7]
             or entry["reference"] > entry["observed"]
+            or entry.get("expected") != market_sessions.next_date(entry["observed"])
+            or not names
             or len(names) != len(selected)
             or len({r["cik"] for r in selected}) != len(names)
             or names.intersection(market_track.BENCHMARKS)
@@ -307,8 +377,7 @@ def verify_observations(prior, ledger):
         ):
             raise ValueError("관찰 대상 식별 오류")
         for mark in entry["positions"].values():
-            if "start" in mark and not entry["observed"] < mark["start"] <= mark["asof"]:
-                raise ValueError("최초 관찰 시점 오류")
+            verify_position(entry, mark)
 
 
 def verify(folder, previous, current):

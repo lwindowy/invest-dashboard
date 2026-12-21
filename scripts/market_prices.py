@@ -5,6 +5,7 @@ import datetime as dt
 import json
 from pathlib import Path
 
+from market_sessions import next_date
 from market_sources import daily
 
 DAILY_REV = "874025834cc17624ec8cd01e14ddb26b7b29ac78"
@@ -28,8 +29,8 @@ def make(folder, output):
             continue
         rows = daily(data, day)
         i = len(dates)
-        if dates and (day - dt.date.fromisoformat(dates[-1])).days > 5:
-            raise ValueError("check trading calendar at " + str(day))
+        if dates and next_date(dates[-1]) != str(day):
+            raise ValueError("expected trading day " + next_date(dates[-1]) + " before " + str(day))
         dates.append(str(day))
         for t, q in rows.items():
             index = ids.setdefault(t, len(ids))
