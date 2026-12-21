@@ -77,13 +77,27 @@ bash scripts/reproduce_market.sh "$FSDS" "$CASH" "$LISTS" "$DAILY" "$OLD_PRICES"
 | --- | --- |
 | 회계 | `base.cash.parquet` → `enriched.parquet` → `panel.jsonl.gz`. 같은 접수번호, 결산 기간, 연결 금액을 맞춘다. `market_analogs.json`은 [보관본](../scripts/market_analogs.json)과 비교한다. |
 | 가격 단위 | `quotes.npz`, `units.json`. 2024년 2월에 일괄 보관한 과거 가격에는 그 뒤에 알게 된 주식 분할이 반영된 경우가 있다. 첫 판단일 이하의 겹치는 가격과 해당 판단일까지의 주식 수로 대조한다. |
-| 판정 | 2022~2025년 분기별 `frozen.jsonl.gz`와 2020~2021년 4회 `sealed.jsonl.gz`. 압축 해제한 두 파일의 SHA-256을 아래에 적었다. 구매 업종, 규모 대조군, 투자비 범위 및 적자기업 조건도 별도로 남긴다. |
+| 판정 | 2022~2025년 분기별 `frozen.jsonl.gz`와 2020~2021년 4회 `sealed.jsonl.gz`. 두 자료의 검증 방식이 달라 아래 명령으로 각각 확인한다. 구매 업종, 규모 대조군, 투자비 범위 및 적자기업 조건도 별도로 남긴다. |
 | 결과 | `studies` 아래 [주 검증](../site/studies/market-validation.json), [개별 건](../site/studies/market-records.json), [장기 검증](../site/studies/market-vintages.json), [장기 개별 건](../site/studies/market-vintage-records.json), [모의 운용](../site/studies/market-portfolio.json), [종목 변경과 교환](../site/studies/market-continuity.json)을 저장소와 바이트 단위로 비교한다. |
 | 실전 장부 시험 | 마지막에 월별 추적과 회사별 첫 판단 기록을 과거 가격으로 재생한다. 게시 뒤 실제 발생한 수익과 구분한다. |
 
-```text
-fc903150692e1c2462ce092b5d56b4fa108754a4b29dab358a52ea17b0c56af2  frozen.jsonl
-a351a8e156cd9f56f4b12a373b4a4d7f48ecc46d297a2f53e8e7ba6ab0ab3941  sealed.jsonl
+첫 자료는 [주 검증 코드](../scripts/market_trials.py)와 같이 각 줄의 JSON 키를 정렬하고 공백·줄바꿈을 뺀 뒤 순서대로 합친 값을 검사한다. 두 번째 자료는 [장기 검증 코드](../scripts/market_five.py)와 같이 압축을 푼 원본 바이트를 그대로 검사한다.
+
+```bash
+python - "$NEW_OUTPUT" <<'PY'
+from pathlib import Path
+import gzip, hashlib, json, sys
+
+folder = Path(sys.argv[1])
+primary = hashlib.sha256()
+with gzip.open(folder / "frozen.jsonl.gz", "rt", encoding="utf-8") as lines:
+    for line in lines:
+        primary.update(json.dumps(json.loads(line), sort_keys=True, separators=(",", ":")).encode())
+vintage = hashlib.sha256(gzip.decompress((folder / "sealed.jsonl.gz").read_bytes()))
+assert primary.hexdigest() == "fc903150692e1c2462ce092b5d56b4fa108754a4b29dab358a52ea17b0c56af2"
+assert vintage.hexdigest() == "a351a8e156cd9f56f4b12a373b4a4d7f48ecc46d297a2f53e8e7ba6ab0ab3941"
+print(primary.hexdigest(), vintage.hexdigest())
+PY
 ```
 
 ### 규칙 변경 시

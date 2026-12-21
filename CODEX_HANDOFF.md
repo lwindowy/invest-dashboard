@@ -18,6 +18,8 @@
 6. **시험** · Python 3.12·3.13 각 566개와 Node 114개, Chromium 1280·390px 전체 탐색·복구, axe-core 4.14.1 103·106개 조합이 통과했다. 320px·태블릿과 화면별 CSV를 추가로 점검했다. 11개 후처리와 장애 재생, 40곳 등록, 원 가격 기준 만기 437건·4,267건을 검사했다. 미국 장 2014~2039년 6,533거래일을 XNYS와 대조했다. 미래의 예외 휴장은 `market_sessions.SPECIAL`에서 관리한다. 이전 [Pages 실패](https://github.com/lwindowy/invest-dashboard/actions/runs/50881046046)에서 업로드 직후 배포 파일을 찾지 못해 `pages_ready.py`로 목록 확인을 추가했다. Pages 배포 작업과 목록 조회가 서로 다른 API를 쓰므로 실제 해소는 병합 후 확인한다.
 7. **다음 확인** · 병합 후 Pages 정적 자원과 새 데이터 묶음이 같은 배포인지, 실전 첫 명단이 다음 갱신에도 유지되는지 확인한다. 장부의 진입일·가격은 다음 미국 거래일 자료가 도착한 후 본다. 운영에서 신규 관심기업의 실제 첫 분석과 10항목 확인 시각을 점검한다. 전 산업 목록에서 보관하는 것과 관심기업 등록을 구별한다. 상장 종료 대가와 업종별 공백, 경영진의 최초 목표, 국내 자료와 리츠 근거를 보완한다. FRED 개선은 후순위다.
 
+검증을 다시 할 때는 [설명서](docs/market-sources.md)의 두 명단 검사 명령을 쓴다. 16개 분기는 각 JSON의 키를 정렬해 이어 붙인 값, 이전 4회는 압축을 푼 바이트를 대조한다. 두 검사를 포함해 공시 원자료부터 다시 만든 6개 결과 파일과 유사 사례 파일이 저장소와 모두 일치했다. 운영본에 새 자료가 아직 없는 상태에서도 320·390·1280px에서 과거 검증과 자료 대기를 확인했다.
+
 ## 이전 작업 · PR #67의 관심 기업 등록과 자동 분석
 
 [작업 보고서와 재현 절차](docs/watch-research.md) → [한국 자료](docs/kr-public.md) → [공개 기업 분석](docs/research-method.md). PR #66은 12월 21일 한국 시간 17시 34분에 병합됐다. `main`은 `2d8900d`이다. [17시 46분](https://github.com/lwindowy/invest-dashboard/actions/runs/50763015146)·[19시 1분](https://github.com/lwindowy/invest-dashboard/actions/runs/50775603256)·[19시 31분](https://github.com/lwindowy/invest-dashboard/actions/runs/50780779081) 운영 수집 파일의 해시와 정적 파일 47개를 대조했다. SEC와 FRED의 403은 남아 있다. 후속 1~4차는 `feature/watch-research` 브랜치에서 검증했고 이 확인 시각에는 운영에 배포되지 않았다. 기존 작업의 PR은 #66으로 완료했다. 새 PR은 요청 시 생성하고 사용자가 병합한다.
