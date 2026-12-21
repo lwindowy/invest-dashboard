@@ -16,10 +16,94 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from refresh_replay import read, replay
+from refresh_replay import read, replay  # makes this checkout's scripts importable
+
 import profiles
+import watch_checks
 import watch_research
+import watch_sources
 import watchlist
+
+
+def fixture(archive, name):
+    if not re.fullmatch(r"(tickers|(?:events|companies)/[1-9][0-9]{0,9})\.json", name):
+        return None
+    path = archive / name.replace("/", "-")
+    if path.is_file():
+        assert path.stat().st_size <= 2_000_000
+        return path.read_bytes()
+
+
+def capacity(source, archive, tickers):
+    """Isolate the fallback queue with no prices, no profiles and no direct SEC access.
+
+    Timestamps represent on-time scheduled collections, not real wall-clock latency.
+    This fixture should contain reporting US issuers with valid quarterly data.
+    """
+    start = watch_sources.timestamp(read(source / "dashboard.json")["generated_at"])
+    assert start and 1 <= len(tickers) <= watchlist.MAX_STOCKS and len(set(tickers)) == len(tickers)
+    config = {"watchlist": {"us": [], "kr": []}}
+    for symbol in tickers:
+        assert watch_sources.SYMBOL.fullmatch(symbol)
+        config["watchlist"]["us"].append(
+            dict(
+                ticker=symbol,
+                name=symbol,
+                addedAt=watch_sources.iso(start),
+                market="us",
+                price=None,
+                error=True,
+            )
+        )
+    for unavailable in (0, 16, 49):
+        previous = {}
+        first = {}
+        peak = 0
+        for step in range(49):
+            now = start + dt.timedelta(minutes=30 * step)
+            current = dict(generated_at=watch_sources.iso(now), watchlist=config["watchlist"], stocks={})
+            visits = []
+
+            def request(path, _deadline):
+                visits.append(path)
+                if step < unavailable:
+                    raise TimeoutError()
+                payload = fixture(archive, path)
+                if payload is None:
+                    raise FileNotFoundError(path)
+                return json.loads(payload)
+
+            book = current["watchResearch"] = watch_research.build(
+                config, previous, current, {}, {}, read=request, direct=False
+            )
+            watch_checks.verify(previous, current)
+            assert watch_checks.no_quotes(current)
+            assert len(visits) == book["requests"]["public"] <= watch_sources.PUBLIC_LIMIT
+            peak = max(peak, len(visits))
+            if step < unavailable:
+                assert len(visits) <= 3
+            for t, item in book["items"].items():
+                assert not item.get("interrupted") and "firstComplete" not in item
+                assert watch_sources.timestamp(item["started"]) == start
+                if item.get("firstReport"):
+                    assert step >= unavailable and item["report"]["state"] == "partial"
+                    assert item["firstReport"] == first.setdefault(t, item["firstReport"])
+            previous = current
+        report = watch_checks.summary(previous)
+        assert f"기한 내 첫 분석은 {len(first)}곳, 주요 항목 확인은 0곳" in report
+        if unavailable == 49:
+            assert not first and report.count("| 기한 경과 | 기한 경과 |") == len(tickers)
+            for item in book["items"].values():
+                assert item["report"]["state"] == "waiting"
+                assert any(c["kind"] == "delay" for c in item["history"][0]["changes"])
+            print(f"24시간 장애 · {len(tickers)}곳 지연 표시 · 회당 최대 {peak}회")
+        else:
+            assert set(tickers) == first.keys(), set(tickers) - first.keys()
+            last = max(watch_sources.timestamp(t) for t in first.values())
+            assert last <= start + dt.timedelta(hours=24)
+            print(
+                f"{unavailable // 2}시간 장애 · {len(first)}곳 첫 부분 분석까지 {last - start} · 회당 최대 {peak}회"
+            )
 
 
 def onboard(source, directory, archive, tickers):
@@ -30,12 +114,7 @@ def onboard(source, directory, archive, tickers):
     assert not set(tickers) & set(before["stocks"]), "use companies outside this snapshot's watchlist"
 
     def load(name):
-        if not re.fullmatch(r"(tickers|(?:events|companies)/[1-9][0-9]{0,9})\.json", name):
-            return None
-        path = archive / name.replace("/", "-")
-        if path.is_file():
-            assert path.stat().st_size <= 2_000_000
-            return path.read_bytes()
+        return fixture(archive, name)
 
     def register(folder):
         with (
@@ -152,7 +231,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", required=True, type=Path)
     parser.add_argument("--archive", required=True, type=Path)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--batch", action="store_true", help="replay 49 half-hour slots with three outage durations"
+    )
+    mode.add_argument(
         "--recheck",
         action="store_true",
         help="remove existing issuers from a copy and replay the return of original statements and profiles",
@@ -161,7 +244,10 @@ if __name__ == "__main__":
     opts = parser.parse_args()
     if not __debug__:
         parser.error("Enable Python assertions for this test.")
-    with TemporaryDirectory() as temp:
-        run = recheck if opts.recheck else onboard
-        run(opts.data.resolve(), Path(temp), opts.archive.resolve(), opts.tickers)
-    print("신규 등록과 자료 누락 시 재수집 검증 통과")
+    if opts.batch:
+        capacity(opts.data.resolve(), opts.archive.resolve(), opts.tickers)
+    else:
+        with TemporaryDirectory() as temp:
+            run = recheck if opts.recheck else onboard
+            run(opts.data.resolve(), Path(temp), opts.archive.resolve(), opts.tickers)
+        print("신규 등록과 자료 누락 시 재수집 검증 통과")

@@ -103,8 +103,9 @@ class Publication(unittest.TestCase):
         initial = deepcopy(data)
         initial["watchlist"]["us"][0].pop("addedAt")
         text = watch_checks.summary(initial)
-        self.assertIn("등록 시각이 있는 0곳", text)
+        self.assertIn("신규 등록이 없어", text)
         self.assertNotIn(T, text)
+        self.assertIn("신규 등록 1곳은 아직", watch_checks.summary(data))
         self.assertIn("기한 내 | 진행 중", watch_checks.summary(data))
         item = data["watchResearch"]["items"][T]
         data["generated_at"] = item["deadline"]

@@ -188,12 +188,19 @@ def summary(current):
                 fields = (entry.get("report") or {}).get("coverage") or {}
                 state = "재시도" if entry.get("interrupted") else f"{sum(fields.values())}/{len(fields)}"
                 rows.append(f"| {symbol} | {label(initial)} | {label(complete)} | {state} |")
+    timing = (
+        f"등록 시각이 있는 {counted}곳 중 24시간이 지난 {closed}곳의 기한 내 첫 분석은 {on_time}곳, 주요 항목 확인은 {covered}곳입니다."
+        if closed
+        else f"신규 등록 {counted}곳은 아직 24시간이 지나지 않았습니다."
+        if counted
+        else "신규 등록이 없어 24시간 달성 여부는 집계하지 않습니다."
+    )
     text = [
         "### 관심 기업 분석 점검",
         "",
         f"관심 기업 {total}곳 · 첫 분석 기록 {first}곳 · 현재 주요 항목 확인 {ready}곳",
         "",
-        f"등록 시각이 있는 {counted}곳 중 24시간이 지난 {closed}곳의 기한 내 첫 분석은 {on_time}곳, 주요 항목 확인은 {covered}곳입니다.",
+        timing,
         "기존 목록의 일괄 분석은 기한 집계에서 제외합니다. 시각은 수집 기준이며 실제 배포 완료와 차이가 있습니다.",
     ]
     if rows:
