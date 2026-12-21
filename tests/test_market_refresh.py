@@ -1,4 +1,5 @@
 import copy
+import datetime as dt
 import json
 import tempfile
 import unittest
@@ -148,9 +149,9 @@ class ResearchRefresh(unittest.TestCase):
             meta = self.run_at({}, "2026-12-18T18:01:00-05:00")["marketResearch"]
             row = json.loads(self.path.read_bytes())["rows"]["A"]
             self.assertEqual((row["status"], row["reason"]), ("hold", "notice"))
-            for k in ("rank", "slot", "early", "reference"):
+            for k in ("rank", "slot", "early", "reference", "step"):
                 self.assertNotIn(k, row)
-            for k in ("ledger", "turnLedger"):
+            for k in ("ledger", "turnLedger", "growthLedger"):
                 for entry in meta[k].values():
                     self.assertNotIn("A", entry["positions"])
 
@@ -236,6 +237,33 @@ class ForwardCheck(unittest.TestCase):
 
 
 class PaperLedger(unittest.TestCase):
+    def test_sustained_growth_preserves_the_original_threshold_and_signed_evidence(self):
+        first = dt.datetime.fromisoformat("2026-12-18T20:00:00-05:00")
+        threshold = dict(need=4, unit="sales", known=27, reached=19, median=6, sector=dict(known=3))
+        a = dict(
+            t="XYZ",
+            cik=51,
+            sic="3312",
+            growth=31,
+            acc="a",
+            reference={"scale": threshold},
+            price=33,
+            step="pass",
+            reason="loss",
+        )
+        quotes = {t: dict(price=42) for t in ("SPY", "QQQ", "XYZ", "HH")}
+        rows = {"XYZ": a, "HH": dict(a, t="HH", cik=53, step="risk", slot=1)}
+        run = track.ledger({}, first, "2026-12-18", rows, quotes, "room")
+        self.assertEqual([r["t"] for r in run["2026-12"]["selected"]], ["XYZ"])
+        revision = dict(a, step="price", acc="b", reference={"scale": dict(threshold, need=7)})
+        later = track.ledger(run, first + dt.timedelta(days=3), "2026-12-21", {"XYZ": revision}, quotes, "room")
+        self.assertEqual(later["2026-12"]["selected"][0]["scale"], threshold)
+        self.assertEqual(later["2026-12"]["positions"]["XYZ"]["entry"], 42)
+        self.assertEqual(run["2026-12"]["positions"]["XYZ"], {})
+        lost = track.changes(dict(rows={"XYZ": a}), {"XYZ": revision}, "2026-12-21")
+        self.assertEqual(lost[0]["kind"], "growthLost")
+        self.assertEqual(lost[0]["step"], "price")
+
     def test_dates_missing_and_reused_code(self):
         self.assertEqual(str(track.due("2024-08-31", 6)), "2025-02-28")
         p = {}

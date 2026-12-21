@@ -40,6 +40,7 @@ def snapshot(row, mode="basket"):
         hurdle=case.get("need") if profit else None,
         gap=case.get("gap") if profit else None,
         forecast=case.get("growth") if profit else None,
+        scale=reference.get("scale") if mode == "room" else None,
         reference={k: reference[k] for k in ("known", "n", "grade", "reached", "median") if k in reference},
         signals=row.get("tags", []),
         quote=row.get("price"),
@@ -97,6 +98,8 @@ def first_month(now, day, rows, mode="basket"):
         chosen = sorted(
             [r for r in rows.values() if r.get("early", {}).get("stage") == "relative"], key=lambda r: r["cik"]
         )
+    elif mode == "room":
+        chosen = sorted([r for r in rows.values() if r.get("step") == "pass"], key=lambda r: r["cik"])
     else:
         raise ValueError("unknown tracking rule")
     if not chosen:
@@ -156,13 +159,20 @@ def changes(previous, rows, day):
         if not old:
             old = dict(reason="absent")
         turn_before = (old.get("early") or {}).get("stage") == "relative"
+        growth_before = old.get("step") == "pass"
         if not row:
-            if not old.get("slot") and old.get("status") != "candidate" and not turn_before:
+            if (
+                not old.get("slot")
+                and old.get("status") != "candidate"
+                and not turn_before
+                and not growth_before
+            ):
                 continue
             row = dict(cik=old["cik"], reason="absent")
         before = bool(old.get("slot"))
         after = bool(row.get("slot"))
         turn_after = (row.get("early") or {}).get("stage") == "relative"
+        growth_after = row.get("step") == "pass"
         changeset = []
         if before != after:
             changeset.append("entered" if after else "left")
@@ -172,7 +182,9 @@ def changes(previous, rows, day):
             changeset.append("lost")
         if turn_before != turn_after:
             changeset.append("turn" if turn_after else "turnLost")
-        if (after or turn_after) and row.get("acc") != old.get("acc") and old.get("acc"):
+        if growth_before != growth_after:
+            changeset.append("growth" if growth_after else "growthLost")
+        if (after or turn_after or growth_after) and row.get("acc") != old.get("acc") and old.get("acc"):
             changeset.append("report")
         warnings = sorted(set(row.get("attention", ())) - set(old.get("attention", ())))
         if warnings:
@@ -181,6 +193,8 @@ def changes(previous, rows, day):
             record = dict(day=day, t=t, cik=row["cik"], kind=event, reason=row["reason"], prior=old["reason"])
             if event == "caution":
                 record["added"] = warnings
+            if event in ("growth", "growthLost") and row.get("step"):
+                record["step"] = row["step"]
             if event in ("turn", "turnLost") and row.get("early"):
                 record["stage"] = row["early"]["stage"]
                 record["signal"] = row["early"]["code"]

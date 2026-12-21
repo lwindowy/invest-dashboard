@@ -93,7 +93,24 @@ def audit(snapshot, axe, ticker, theme):
             loc(".mk-case summary").first.click()
             loc("#mk .mk-sheet").evaluate_all("xs=>xs.forEach(x=>x.open=true)")
             check("market research expanded "+route)
+            if route==study:
+                loc('[data-m-cohort]').select_option("room")
+                check("sustained growth historical outcomes")
         elif route == desk:
+            loc('.mk-distribution summary').click()
+            check("industry coverage")
+            loc('.mk-distribution summary').click()
+            loc('[data-m-mode=room]').click()
+            loc('[data-m-field=type]').select_option("operatingLoss")
+            check("newly profitable and loss making companies")
+            if loc('[data-m-ticker]').count():
+                loc('[data-m-ticker]').first.click()
+                loc('[data-m-save]').wait_for()
+                loc('#mk .mk-sheet').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+                check("newly profitable and loss making details")
+                loc('.mk-back a[href="#'+desk+'"]').click()
+                loc('[data-m-mode=picks]').wait_for()
+            loc('[data-m-mode=picks]').click()
             if not loc('[data-m-ticker]').count():
                 loc('[data-m-mode=all]').click()
             loc('[data-m-ticker]').first.click()

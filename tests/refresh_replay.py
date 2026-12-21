@@ -129,7 +129,7 @@ def replay(source, temp, when=None, *, prepare=None, public=None):
     after = read(data / "dashboard.json")
     prior_market = before.get("marketResearch", {})
     market = after["marketResearch"]
-    for key in ("ledger", "turnLedger", "events"):
+    for key in ("ledger", "turnLedger", "growthLedger", "events"):
         assert prior_market.get(key, [] if key == "events" else {}) == market[key], key
     if prior_market.get("digest") and (source / "market-research.json").exists():
         assert market.get("digest") == prior_market["digest"], "대체 자료 중단 뒤 분석 본문 손실"

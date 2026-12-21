@@ -271,8 +271,8 @@ function createWatchResearch({esc,fmt,money,signed}) {
     const price=v.currency==='USD' && !v.retained && v.asof && v.price>0?v.price:null;
     const a=s.examples[1], model={...a,start:s.start,mode:s.method,price};
     const margin=profit?'':`<details><summary>흑자 전환에 필요한 이익률</summary>
-      <p>최근 순이익률은 ${rate(s.currentMargin)}입니다. 매출이 늘어도 이익을 남기지 못할 수 있습니다. 3년 뒤 순이익률 10%, PER 20배를 예시로 시작합니다. 아래 가정은 위 계산과 독립적입니다.</p>
-      ${ReturnBridge.form({...model,mode:'margin',multiple:20,margin:10})}</details>`;
+      <p>최근 순이익률은 ${rate(s.currentMargin)}입니다. 3년 뒤 PER 20배를 예시로 필요한 이익률을 계산합니다. 순이익률에 양수를 입력하면 해당 가정의 가격이 나옵니다. 위 매출 배수 계산과는 별개입니다.</p>
+      ${ReturnBridge.form({...model,mode:'margin',multiple:20,margin:0})}</details>`;
     return `<h4>3년 뒤 주당 가치 변화</h4><p>${profit?'최근 네 분기 순이익':'최근 네 분기 순손실 또는 손익분기 상태라 매출'}을 기준으로 계산합니다. 현재 ${mult}는 <b>${multiple(s.start)}</b>입니다.</p>
       ${table('3년 가정별 주당 가치 변화',[key+' 성장','최종 배수','누적 변화','연 환산'],s.examples.map(z=>[pct(z.growth),multiple(z.multiple),pct(z.change),pct(z.annual)]))}
       <p class="wr-foot">예시 가정입니다. ${key}의 연 성장률을 −5%, 10%, 25%로, 최종 배수를 현재의 70%, 100%, 130%로 뒀습니다. ${number(s.dilution)?'최근 희석주식 수 전년비 '+pct(s.dilution)+'를 0~30% 범위에 맞춰 적용했습니다.':'주식 수 자료가 없어 연 희석률을 0%로 가정했습니다.'}</p>

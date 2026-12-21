@@ -5,12 +5,12 @@ const MarketValidation=(()=>{
   const {cells,panel,table,note,source,price}=MarketCompany;
   const lengths={6:'6개월',12:'1년',36:'3년',60:'5년'};
   const original={basket:'분산 선정',candidate:'저평가 전체',all:'비교 대상 전체'};
-  const secondary={discountTurn:'전환과 가격',early:'실적 전환 전체'};
+  const secondary={discountTurn:'전환과 가격',early:'실적 전환 전체',room:'연속 성장과 가격',sustained:'연속 성장 전체'};
   const groups={...original,simple:'단순 성장',discount:'PER 할인',turn:'회복 관찰',...secondary};
   const paths={close:'종가 확인',cash:'현금 인수',cancel:'주식 소각',reported:'현금 인수 추정',entry:'진입가 미확인',
     absent:'시세 공백',identity:'발행사 미확인',break:'급등락 미해결',split:'분할 미해결',terms:'정산 미확인',conflict:'시세·정산 충돌'};
-  const kinds={loss:'선정 후 하락',hit:'선정 후 상승',miss:'놓친 급등',risk:'거른 급락',exit:'상장 종료',turnLoss:'전환 후 하락',turnHit:'전환 후 상승'};
-  const events={entered:'분산 편입',left:'분산 제외',report:'새 재무 공시',candidate:'저평가 신규',lost:'저평가 이탈',turn:'전환 신규',turnLost:'전환 이탈',caution:'주의 근거 추가'};
+  const kinds={loss:'선정 후 하락',hit:'선정 후 상승',miss:'놓친 급등',risk:'거른 급락',exit:'상장 종료',turnLoss:'전환 후 하락',turnHit:'전환 후 상승',roomLoss:'연속 성장 후 하락',roomHit:'연속 성장 후 상승'};
+  const events={entered:'분산 편입',left:'분산 제외',report:'새 재무 공시',candidate:'저평가 신규',lost:'저평가 이탈',turn:'전환 신규',turnLost:'전환 이탈',caution:'주의 근거 추가',growth:'연속 성장 신규',growthLost:'연속 성장 이탈'};
   const stops={identity:'종목 변경',late:'시세 지연',basis:'분할·급등락 확인',entry:'시작가 미확인'};
   const pairs=(a,b)=>count(a)+' / '+count(b);
   const rate=(a,b)=>b>0&&num(a)?percent(100*a/b):'–';
@@ -79,6 +79,31 @@ const MarketValidation=(()=>{
         <p>같은 ${count(errors.count)}건을 비교했습니다. 과거 중앙값으로 가정을 제한했을 때 ${count(errors.better)}건에서 차이가 줄고 ${count(errors.worse)}건에서 늘었습니다.</p>
         ${note('앞선 결과를 보고 추가한 검증입니다. 각 판단일에 이미 3년이 지난 다른 기업 중 재무가 비슷한 곳을 골라 순이익 배수의 중앙값을 상한으로 썼습니다.')}`:''}`);
   }
+  function scaleAtDate(x,n) {
+    const s=x.scale||x.reference?.scale;
+    if (!x.step) return '';
+    const actual=String(n)==='36'?x.observed?.scale:null;
+    return `<p><b>연속 성장</b>　${pick(MarketScreen.steps,x.step)}
+      ${num(s?.need)?`· 당시 ${s.unit==='equity'?'자기자본':'매출'} 100달러당 필요 순이익 ${price(s.need)}${num(actual)?' · 실제 '+price(actual):''}
+      ${num(s.reached)?' · 당시 과거 달성 '+pairs(s.reached,s.known)+'곳':''}`:''}</p>`;
+  }
+  function growthStudy(h,months,key) {
+    const details=h.priceCheck;
+    if (!details) return '';
+    const a=details.passed,st=details.stages;
+    const names={passed:'연속 성장과 가격',losses:'그중 적자·손익분기 출발',other:'필요 이익 조건만 미달',increment:'기존 두 목록 밖 추가',union:'세 목록 중복 제외'};
+    const mat=String(months)==='36';
+    return panel('연속 성장으로 추가로 찾은 기업',
+      `<p>두 분기 연속 성장과 주당 성장, 수익성 조건을 통과한 ${count(h.groups.sustained.n)}건에서 자금과 가격을 다시 확인했습니다. 기초 선별 후 결과에 맞춰 개발한 별도 가설입니다.</p>
+      ${table('연속 성장 가격 비교',['구분','확인 / 전체','중앙값','SPY 대비 평균','5배 이상','−50% 이하',...(mat?['필요 이익 달성 / 확인']:[])],
+        Object.entries(names).map(([k,name])=>{const item=details[k],s=item.prices;
+          return [name,pairs(s.known,s.n),delta(s.median),points(s.excess),count(s.five),count(s.half),...(mat?[pairs(item.hit,item.linked)]:[])];}))}
+      <p>재무 위험 ${count(st.risk||0)}건, 현금·부채 확인 부족 ${count(st.cash||0)}건, 비교 근거 부족 ${count(st.unknown||0)}건, 가격 조건 미달 ${count(st.price||0)}건입니다.</p>
+      ${mat?`<p>이익과 주가를 모두 확인한 ${count(a.joint)}건 중 ${count(a.both)}건에서 필요한 순이익과 연 15% 주가 상승을 동시에 달성했습니다. 이익만 달성 ${count(a.onlyIncome)}건, 주가만 달성 ${count(a.onlyPrice)}건, 둘 다 미달 ${count(a.neither)}건입니다.</p>`:''}
+      ${details.losses.prices.known<20?'<p class="mk-warning">출발 당시 적자 또는 손익분기인 사례가 부족합니다. 적자 기업의 성과는 판단을 유보합니다.</p>':''}
+      ${note('기존 두 목록은 저평가 전체와 가격 조건까지 통과한 실적 전환입니다. 필요한 순이익은 출발 매출 또는 금융 자기자본 100달러당 3년 뒤 이익으로 비교합니다. 현금이나 배수를 확인하지 못하면 가격 조건을 통과할 수 없습니다.')}`,
+      key==='room'||key==='sustained');
+  }
   function comparison(h,months,u) {
     const keys=Object.keys(groups);
     const rows=keys.map(k=>[groups[k],h.groups[k]]);
@@ -119,7 +144,7 @@ const MarketValidation=(()=>{
           ['당시 PER / 동종',times(x.pe)+' / '+times(x.peer)],['SPY 수익률',delta(x.SPY)],['최대 낙폭',percent(z.drawdown)]])}
         ${num(x.estimate)&&num(x.need)?`<p>당시 가정한 순이익 성장률은 연 ${percent(x.estimate)}, 연 15% 수익에 필요했던 성장률은 ${percent(x.need)}입니다.</p>`:''}
         <p>추적 시작가 ${price(x.entry)} · ${pick(paths,z.status)} ${e?' · '+iso(e.date)+' '+price(e.amount):''}</p>
-        ${outcomeDetails(x,months)}
+        ${scaleAtDate(x,months)}${outcomeDetails(x,months)}
         <div class="mk-tools">${filing(x,'당시 공시 '+iso(x.filed))}${form}
           <a class="ui-link" href="${study}/records/${esc(String(x.cik))}">다른 시점 보기</a></div></details>`;
     };
@@ -205,7 +230,7 @@ const MarketValidation=(()=>{
           <div data-m-examples>${cases(h,kind,u)}</div>
           <a class="ui-link mk-audit-link" href="${study}/records">${lengths[months]} 관측 ${count(h.groups.all.n)}건 검색 ${icon('right',15)}</a>
         </div>
-        ${checkup(h,key)}${comparison(h,months,u)}
+        ${growthStudy(h,months,key)}${checkup(h,key)}${comparison(h,months,u)}
         ${sensitivity(h,key,report.fee)}${splits(h,key,u)}${misses(h)}${longTerm(report)}${limits(h,report.coverage)}`;
       el.querySelectorAll('[data-m-horizon]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mHorizon===months));
     }
@@ -222,7 +247,7 @@ const MarketValidation=(()=>{
     };
     render();
   }
-  const scopes={all:'전체',basket:'분산 선정',candidate:'저평가 전체',discountTurn:'전환과 가격',early:'실적 전환 전체'};
+  const scopes={all:'전체',basket:'분산 선정',candidate:'저평가 전체',...secondary};
   const results={all:'모든 결과',double:'2배 이상',five:'5배 이상',ten:'10배 이상',loss:'손실',half:'절반 이상 하락',
     missed:'놓친 5배',exit:'상장 종료 반영',missing:'확인 불가'};
   function expand(raw,report) {
@@ -248,7 +273,8 @@ const MarketValidation=(()=>{
       if (f.industry && f.industry!==r.industry) return false;
       const item=r[out],gain=item?.[0];
       if (item==null || f.scope==='basket'&&!r.slot || f.scope==='candidate'&&!r.rank ||
-        f.scope==='discountTurn'&&r.stage!=='relative' || f.scope==='early'&&!r.change) return false;
+        f.scope==='discountTurn'&&r.stage!=='relative' || f.scope==='early'&&!r.change ||
+        f.scope==='sustained'&&!r.step || f.scope==='room'&&r.step!=='pass') return false;
       if (f.result==='all') return true;
       if (f.result==='missing') return !num(gain);
       if (!num(gain)) return false;
@@ -277,7 +303,7 @@ const MarketValidation=(()=>{
       ${cells([['전년비',delta(r.growth)],['직전 분기 전년비',delta(r.prior)],['주식 수 전년비',delta(r.dilution)],
         ['당시 PER',times(r.pe)],['매출 배수',times(r.ps)],['당시 점수',count(r.score)],...stats])}
       <p>${iso(p.start)}~${iso(p.end)} · ${outcome} · SPY ${delta(p.benchmarks.SPY.gain)} · QQQ ${delta(p.benchmarks.QQQ.gain)}${got&&num(z[1])?' · 최대 낙폭 '+percent(z[1]):''}</p>
-      ${outcomeDetails(r,n)}
+      ${scaleAtDate(r,n)}${outcomeDetails(r,n)}
     </details>`;
   }
   function records(el,raw,report,{esc,icon,csvBtn}) {
@@ -302,11 +328,13 @@ const MarketValidation=(()=>{
     const size=18;
     function paint() {
       const items=filter(rows,f), n=f.months;
-      const csv=items.length?csvBtn('mk-records',['판단일','종목','CIK','SIC','산업','공시 접수번호','판정','판정 근거','저평가 순위','분산 순위','전환','가격 조건','전년비 %','직전 전년비 %','주식 수 %','PER','매출 배수','개월','진입일','종료일','결과','수익률 %','최대 낙폭 %','SPY %','QQQ %'],
+      const csv=items.length?csvBtn('mk-records',['판단일','종목','CIK','SIC','산업','공시 접수번호','판정','판정 근거','저평가 순위','분산 순위','전환','가격 조건','전년비 %','직전 전년비 %','주식 수 %','PER','매출 배수','개월','진입일','종료일','결과','수익률 %','최대 낙폭 %','SPY %','QQQ %','연속 성장','항목','100달러당 필요 이익','유사 기업 달성','유사 기업 확인','3년 실제 이익','결과 공시'],
         items.map(r=>{
           const p=dates[n][r.day],v=r['m'+n],known=num(v[0]);
           return [r.day,r.t,r.cik,r.sic,r.industry,r.acc,pick(statuses,r.status),pick(reasons,r.reason),r.rank,r.slot,pick(moves,r.change),pick(phases,r.stage),
-            r.growth,r.prior,r.dilution,r.pe,r.ps,n,p.start,p.end,pick(paths,known?v[2]||'close':v),known?v[0]:null,known?v[1]:null,p.benchmarks.SPY.gain,p.benchmarks.QQQ.gain];
+            r.growth,r.prior,r.dilution,r.pe,r.ps,n,p.start,p.end,pick(paths,known?v[2]||'close':v),known?v[0]:null,known?v[1]:null,p.benchmarks.SPY.gain,p.benchmarks.QQQ.gain,
+            pick(MarketScreen.steps,r.step),r.scale?.unit,r.scale?.need,r.scale?.reached,r.scale?.known,
+            n==='36'&&r.scale?.unit?r.observed?.scale:null,n==='36'?r.observed?.acc:null];
         }),'market-records-'+n+'m'):'';
       const end=Math.min(offset+size,items.length);
       list.innerHTML=`<div class="mk-tools mk-count"><strong role="status">${count(items.length)}건 · ${lengths[n]} 후</strong>${csv}</div>
@@ -359,6 +387,10 @@ const MarketValidation=(()=>{
       if (x.kind==='left' && x.reason==='passed') return '저평가 조건 유지 · 순위나 산업별 한도로 분산 목록에서 제외';
       if (x.kind==='caution' && x.added?.length) return x.added.map(k=>pick(MarketCompany.filings,k,'추가 확인')).join(' · ');
       if (x.kind==='report') return '새 분기 또는 연간 공시로 재평가했습니다.';
+      if (x.kind==='growth'||x.kind==='growthLost') {
+        if (x.step) return pick(MarketScreen.steps,x.step,'성장 조건 확인');
+        if (!['absent','notice'].includes(x.reason)) return '연속 성장·주당 성장·재무 조건을 다시 확인하세요.';
+      }
       if (x.kind==='turn' || x.kind==='turnLost') {
         if (x.stage) return pick(moves,x.signal,'실적 변화')+' · '+pick(MarketScreen.phases,x.stage,'확인 필요');
         if (x.reason!=='absent' && x.reason!=='notice') return '전환과 가격 조건을 동시에 확인하지 못했습니다.';
@@ -387,21 +419,24 @@ const MarketValidation=(()=>{
       return {h,known:gains.length,total:pick.length,average,spy,qqq,sp:vs(spy),q:vs(qqq),floor};
     });
   }
-  function tracking(m,cohort,{csvBtn,esc},experimental) {
+  function tracking(m,cohort,{csvBtn,esc},mode) {
+    const growth=mode==='growthLedger', experimental=mode!=='ledger';
     const {positions,observed,reference,selected}=cohort;
     const results=performance(cohort),s=results[0];
     const fmt=p=>p?.stop?pick(stops,p.stop,'확인 필요'):p?.pending?'시세 확인 중':num(p?.gain)?delta(p.gain):'시작 전';
     const attribution=selected.map(x=>{
       const p=positions[x.t]||{};
       return [currentLink(x,m,esc),fmt(p),num(p.entry)?price(p.entry):'–',percent(p.drawdown),count(x.score),delta(x.growth),
-        percent(x.hurdle),points(x.gap),num(x.reference?.reached)?pairs(x.reference.reached,x.reference.known):'–',filing(x,'근거')];
+        ...(growth?[price(x.scale?.need),price(x.scale?.median),pairs(x.scale?.reached,x.scale?.known)]:
+          [percent(x.hurdle),points(x.gap),num(x.reference?.reached)?pairs(x.reference.reached,x.reference.known):'–']),filing(x,'근거')];
     });
-    const csv=csvBtn('mk-forward',['판단일','기준 종가일','종목','CIK','당시 종가','순위','점수','요구 성장 %','여유 %p','공시','추적 시작','진입가','확인일','수익률 %','중단·보류','6개월 %','1년 %','3년 %','5년 %'],
+    const csv=csvBtn('mk-forward',['판단일','기준 종가일','종목','CIK','당시 종가','순위','점수','요구 성장 %','여유 %p','공시','추적 시작','진입가','확인일','수익률 %','중단·보류','6개월 %','1년 %','3년 %','5년 %','비교 기준','100달러당 필요 이익','당시 가정 PER','당시 가정 희석 %','과거 달성','과거 확인'],
       [...selected,{t:'SPY'},{t:'QQQ'}].map(x=>{
         const p=positions[x.t]||{};
         return [observed,reference,x.t,x.cik,x.quote,x.slot,x.score,x.hurdle,x.gap,x.acc,p.start,p.entry,p.asof,
-          p.pending||p.stop?null:p.gain,p.stop||p.pending,...Object.keys(lengths).map(h=>p.marks?.[h]?.gain)];
-      }),'market-'+(experimental?'turn':'follow')+'-'+observed);
+          p.pending||p.stop?null:p.gain,p.stop||p.pending,...Object.keys(lengths).map(h=>p.marks?.[h]?.gain),
+          x.scale?.unit,x.scale?.need,x.scale?.multiple,x.scale?.dilution,x.scale?.reached,x.scale?.known];
+      }),'market-'+(growth?'growth':experimental?'turn':'follow')+'-'+observed);
     return `<div class="mk-signal">
       <p class="mk-kicker">${iso(observed)} 선정 · ${iso(reference)} 기준 종가</p>
       <h3>${count(s.total)}곳 ${positions.SPY?.start?iso(positions.SPY.start)+'부터 추적':positions.SPY?.stop?'진입가 미확인':'선정 후 첫 종가 대기'}</h3>
@@ -411,13 +446,16 @@ const MarketValidation=(()=>{
     ${positions.SPY?.start?table('기간별 실제 추적',['기간','확인 / 전체','평균','SPY 대비','QQQ 대비','미확인 전액 손실'],
       results.map(r=>[r.h==='now'?'현재':lengths[r.h],pairs(r.known,r.total),delta(r.average),points(r.sp),points(r.q),num(r.spy)?delta(r.floor):'–'])):''}
     <div class="mk-tools mk-count"><h3>처음 선정한 기업</h3>${csv}</div>
-    ${table('처음 선정한 기업',['종목','현재 변화','진입가','최대 낙폭','점수','전년비','필요 성장','성장 여유','과거 달성 / 확인','당시 공시'],attribution)}
-    ${note((experimental?'당시 실적 전환과 가격·현금 조건에 든 전체 기업입니다. 과거 성과를 보고 만든 기준이라 분리해 검증합니다.':'당시 저평가 순서대로 최대 20곳, 같은 산업군당 최대 2곳입니다.')+' 종목을 누르면 지금의 분석을 엽니다. 과거 달성은 당시 필요했던 이익 성장을 달성한 다른 회사 수입니다. 이후 순위가 달라져도 명단과 처음 근거는 바뀌지 않습니다.')}
+    ${table('처음 선정한 기업',['종목','현재 변화','진입가','최대 낙폭','점수','전년비',...(growth?['필요 이익','과거 중앙값']:['필요 성장','성장 여유']),'과거 달성 / 확인','당시 공시'],attribution)}
+    ${note((growth?'당시 연속 성장과 가격 조건을 통과한 기업입니다. 필요 이익은 매출 또는 금융 자기자본 100달러당 3년 뒤 순이익입니다.':
+        experimental?'당시 실적 전환과 가격·현금 조건에 든 전체 기업입니다.':'당시 저평가 순서대로 최대 20곳, 같은 산업군당 최대 2곳입니다.')+
+        (experimental?' 과거 성과를 보고 만든 별도 기준입니다.':'')+' 종목을 누르면 지금의 분석을 엽니다. 과거 달성은 당시 이익 조건을 충족한 다른 회사 수입니다. 명단과 처음 근거는 바뀌지 않습니다.')}
     ${note('배당·비용·세금·환율을 제외한 달러 가격입니다. 관측한 날짜로만 낙폭을 계산합니다. 종목 연결이나 분할이 불명확하면 새 평가를 중단하고 자료가 없는 결과도 분모에 남깁니다.')}`;
   }
   function follow(el,m,u) {
-    const tags=[...new Set([...Object.keys(m.ledger||{}),...Object.keys(m.turnLedger||{})])].filter(k=>/^\d{4}-\d\d$/.test(k)).sort().reverse();
-    let mode=Object.keys(m.ledger||{}).length?'ledger':'turnLedger';
+    const keys=['ledger','turnLedger','growthLedger'];
+    const tags=[...new Set(keys.flatMap(k=>Object.keys(m[k]||{})))].filter(k=>/^\d{4}-\d\d$/.test(k)).sort().reverse();
+    let mode=keys.find(k=>m[k]?.[tags[0]])||'ledger';
     el.innerHTML=`<div class="od-pane mk-block mk-sheet">
       <div class="mk-heading"><div><h2>선정 후 실전 추적</h2><p>매월 첫 선정 결과를 고정하고 6개월·1년·3년·5년 뒤를 봅니다.</p></div>
       ${tags.length?`<select data-m-run aria-label="선정 월">${options(Object.fromEntries(tags.map(x=>[x,x])),tags[0],u.esc)}</select>`:''}</div>
@@ -425,6 +463,7 @@ const MarketValidation=(()=>{
       <div class="mk-modes" role="group" aria-label="선정 기준">
         <button type="button" class="mk-pick" data-m-strategy="ledger">분산 선정</button>
         <button type="button" class="mk-pick" data-m-strategy="turnLedger">전환과 가격</button>
+        <button type="button" class="mk-pick" data-m-strategy="growthLedger">연속 성장과 가격</button>
       </div>
       <div data-m-track></div>
       </div><div data-m-events>${eventList(m,u)}</div>`;
@@ -432,7 +471,7 @@ const MarketValidation=(()=>{
       el.querySelectorAll('[data-m-strategy]').forEach(b=>b.setAttribute('aria-pressed',mode===b.dataset.mStrategy));
       const month=el.querySelector('[data-m-run]')?.value;
       const cohort=month&&m[mode]?.[month];
-      el.querySelector('[data-m-track]').innerHTML=cohort?tracking(m,cohort,u,mode==='turnLedger'):'<p>이 기준으로 선정된 기록이 아직 없습니다.</p>';
+      el.querySelector('[data-m-track]').innerHTML=cohort?tracking(m,cohort,u,mode):'<p>이 기준으로 선정된 기록이 아직 없습니다.</p>';
     }
     render();
     el.onchange=e=>{

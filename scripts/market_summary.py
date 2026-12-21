@@ -8,6 +8,7 @@ from statistics import mean, median
 
 import market_analogs
 import market_checkup
+import market_potential
 from market_basis import keep
 from market_outcomes import HORIZONS
 from market_panel import load
@@ -15,7 +16,18 @@ from market_prices import END
 from market_screen import VERSION
 from market_turns import classify
 
-GROUPS = ("basket", "candidate", "simple", "discount", "turn", "early", "discountTurn", "all")
+GROUPS = (
+    "basket",
+    "candidate",
+    "simple",
+    "discount",
+    "turn",
+    "early",
+    "discountTurn",
+    "sustained",
+    "room",
+    "all",
+)
 COST = 0.0025
 
 
@@ -35,6 +47,10 @@ def within(x, key):
         return bool(x.get("early"))
     if key == "discountTurn":
         return (x.get("early") or {}).get("stage") == "relative"
+    if key == "sustained":
+        return bool(x.get("step"))
+    if key == "room":
+        return x.get("step") == "pass"
     if key == "all":
         return True
     raise ValueError(key)
@@ -124,7 +140,7 @@ def annotate(trial):
 def brief(rows):
     return {
         k: slim([x for x in rows if within(x, k)])
-        for k in ("all", "candidate", "basket", "early", "discountTurn")
+        for k in ("all", "candidate", "basket", "early", "discountTurn", "room", "sustained")
     }
 
 
@@ -178,6 +194,7 @@ def detail(x):
         estimate=base.get("growth") if base.get("mode") == "profit" else None,
         need=base.get("need"),
         early=x.get("early"),
+        step=x.get("step"),
         observed=x.get("observed"),
         reference=x.get("reference"),
         flags=r.get("flags"),
@@ -216,6 +233,10 @@ def examples(rows):
     alternate = [x for x in known if within(x, "discountTurn")]
     choose("turnLoss", [x for x in alternate if x["z"]["gain"] < 0], False)
     choose("turnHit", [x for x in alternate if x["z"]["gain"] > max(0, x["SPY"])], True)
+    used.clear()
+    growth = [x for x in known if within(x, "room")]
+    choose("roomLoss", [x for x in growth if x["z"]["gain"] < 0], False)
+    choose("roomHit", [x for x in growth if x["z"]["gain"] > max(0, x["SPY"])], True)
     return result
 
 
@@ -254,12 +275,51 @@ def guard(rows):
     )
 
 
+def tested(subset):
+    # Includes prices lacking a later filing, and filings lacking a later
+    # price. Only the joint table requires both observations.
+    paired = []
+    for x in subset:
+        actual = x.get("observed", {}).get("scale")
+        need = x.get("reference", {}).get("scale", {}).get("need")
+        if actual is not None and need is not None:
+            paired.append((actual >= need, x["z"].get("gain")))
+    both = [(hit, gain >= 100 * (1.15**3 - 1)) for hit, gain in paired if gain is not None]
+    return dict(
+        prices=summarize(subset),
+        linked=len(paired),
+        hit=sum(hit for hit, _ in paired),
+        joint=len(both),
+        both=sum(hit and won for hit, won in both),
+        onlyPrice=sum(not hit and won for hit, won in both),
+        onlyIncome=sum(hit and not won for hit, won in both),
+        neither=sum(not hit and not won for hit, won in both),
+    )
+
+
+def price_check(rows):
+    sustained = [x for x in rows if within(x, "sustained")]
+    eligible = [x for x in sustained if x["step"] == "pass"]
+    new = [x for x in eligible if not within(x, "candidate") and not within(x, "discountTurn")]
+    return dict(
+        stages=dict(Counter(x["step"] for x in sustained)),
+        passed=tested(eligible),
+        losses=tested([x for x in eligible if x["r"]["net"] <= 0]),
+        other=tested([x for x in sustained if x["step"] == "price"]),
+        increment=tested(new),
+        union=tested(
+            [x for x in rows if within(x, "candidate") or within(x, "discountTurn") or within(x, "room")]
+        ),
+    )
+
+
 def horizon(trials):
     rows = [x for g in trials for x in g["records"]]
     examples_list = examples(rows)
     hits = Counter(x["r"]["reason"] for x in rows if x["z"].get("gain", 0) >= 400)
     return dict(
         groups=side_by_side(rows),
+        priceCheck=price_check(rows),
         guard={
             k: guard([x for x in rows if within(x, k)])
             for k in ("basket", "candidate", "all", "early", "discountTurn")
@@ -305,6 +365,7 @@ def summary(trials):
         for x in g["records"]:
             if note := memos[g["day"]][x["r"]["cik"]]:
                 x["reference"] = note
+            x["step"] = market_potential.stage(x["r"], x.get("reference", {}).get("scale"))
     return dict(
         version=VERSION,
         asof=END,
@@ -341,6 +402,8 @@ HEADINGS = (
     "change",
     "stage",
     "backing",
+    "step",
+    "scale",
     "observed",
     "m6",
     "m12",
@@ -369,6 +432,16 @@ def audit(trials):
                     change=turn.get("code"),
                     stage=turn.get("stage"),
                     backing=entry.get("reference", {}).get("grade"),
+                    step=entry.get("step"),
+                    scale=keep(
+                        **{
+                            k: v
+                            for k, v in entry.get("reference", {}).get("scale", {}).items()
+                            if k in ("unit", "need", "known", "reached", "n", "median", "multiple", "dilution")
+                        }
+                    )
+                    if entry.get("step")
+                    else None,
                 ),
             )
             if "observed" in entry:

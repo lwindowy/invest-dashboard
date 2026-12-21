@@ -14,12 +14,13 @@ from pathlib import Path
 from statistics import median
 
 import market_checkup
+import market_potential
 import numpy as np
 from market_basis import keep
 from review_prices import finite, positive
 
 FILE = Path(__file__).with_name("market_analogs.json")
-VERSION = 1
+VERSION = 2
 LIMIT = 60
 MIN_KNOWN = 20
 MIN_COVERAGE = 0.60
@@ -33,7 +34,7 @@ BUSINESS = COMMON + (
     ("cashMargin", 10),
 )
 FINANCE = COMMON + (("roe", 8), ("bookGrowth", 15), ("capitalRatio", 10), ("capitalShift", 3))
-COLUMNS = ("year", "cik", "sic", "kind", "features", "from", "to", "profit", "sales")
+COLUMNS = ("year", "cik", "sic", "kind", "features", "from", "to", "profit", "sales", "incomePerHundred")
 
 
 def cutoff(year):
@@ -102,7 +103,10 @@ def archive(panel):
             profit = round(result["net"] / row["net"], 6) if row["net"] > 0 else int(result["net"] > 0)
             if row["family"] == "business":
                 sales = market_checkup.cagr(result.get("sales"), row.get("sales"))
-        pool.append([year, row["cik"], row["sic"], kind, values, row["acc"], outcome, profit, sales])
+        per_hundred = market_potential.realized(row, result)
+        pool.append(
+            [year, row["cik"], row["sic"], kind, values, row["acc"], outcome, profit, sales, per_hundred]
+        )
     return dict(
         version=VERSION,
         asof=market_checkup.LAST,
@@ -162,6 +166,18 @@ def describe(row, kind, neighbours, examples):
         first=min(r[0] for r in neighbours),
         last=max(r[0] for r in neighbours),
     )
+    if cost := market_potential.comparison(row, [r[9] for r in neighbours]):
+        # The previously frozen signal uses the entire peer sample. Show
+        # what happens in the subset sharing the same two-digit SIC as well.
+        sector = [r for r in neighbours if r[2][:2] == row["sic"][:2]]
+        matched = [r[9] for r in sector if finite(r[9])]
+        cost["sector"] = keep(
+            n=len(sector),
+            known=len(matched),
+            reached=sum(v >= cost["need"] for v in matched) if len(matched) >= 5 else None,
+            median=round(median(matched), 5) if len(matched) >= 5 else None,
+        )
+        evidence["scale"] = cost
     if k < MIN_KNOWN or k < n * MIN_COVERAGE:
         return dict(evidence, grade="short")
     start = kind.endswith("+")
@@ -201,6 +217,7 @@ def describe(row, kind, neighbours, examples):
                 positive=r[7] > 0,
                 income=annual(r[7]) if start else None,
                 sales=r[8],
+                scale=r[9],
             )
             for r in records
         ]

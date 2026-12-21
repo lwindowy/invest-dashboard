@@ -11,11 +11,11 @@ const report=study('validation');
 const audit=lab.expand(raw,report);
 
 test('sector counts preserve every issuer, overlap, missing rows and empty sectors',()=>{
-  const a={industry:'전자',status:'candidate',slot:1,early:{stage:'relative'}};
+  const a={industry:'전자',status:'candidate',slot:1,early:{stage:'relative'},step:'pass'};
   const results=mk.coverage([a,{industry:'기계',status:'hold',wait:'shares'},{...a,status:'turn',slot:null,early:{stage:'risk'}}]);
   assert.deepEqual(results,[
-    {sector:'전자',total:2,comparable:2,picks:1,early:1,basket:1,both:1},
-    {sector:'기계',total:1,comparable:0,picks:0,early:0,basket:0,both:0},
+    {sector:'전자',total:2,comparable:2,picks:1,early:1,basket:1,room:2,overlap:1,unique:2},
+    {sector:'기계',total:1,comparable:0,picks:0,early:0,basket:0,room:0,overlap:0,unique:0},
   ]);
 });
 
@@ -105,7 +105,7 @@ test('independent recomputation of realised outcomes, index excess, losses and m
   for (const [months,result] of Object.entries(report.horizons)) {
     const points=Object.fromEntries(result.series.map(x=>[x.day,x]));
     for(const x of result.series) assert.ok(x.day<x.start&&x.start<x.end&&x.end<=report.asof);
-    for(const scope of ['all','basket','candidate','early','discountTurn']) {
+    for(const scope of ['all','basket','candidate','early','discountTurn','sustained','room']) {
       const find=(type)=>lab.filter(audit,{q:'',months,result:type,scope,sort:'date'});
       const all=find('all'), stats=result.groups[scope];
       const outcomes=all.filter(r=>Array.isArray(r['m'+months]));

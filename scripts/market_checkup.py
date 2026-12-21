@@ -9,6 +9,7 @@ from collections import defaultdict
 from datetime import date
 from statistics import median
 
+import market_potential
 from market_basis import diff, keep, mid
 from review_prices import finite, positive
 
@@ -20,7 +21,11 @@ def index(history, ids):
     for row in history:
         if row["cik"] in ids and "2024-07-01" <= row["filed"] <= LAST:
             table[(row["cik"], row["fp"], row["family"])].append(
-                {k: row[k] for k in ("end", "acc", "filed", "net", "sales", "ttmMargin", "fcf") if k in row}
+                {
+                    k: row[k]
+                    for k in ("cik", "family", "end", "acc", "filed", "net", "sales", "ttmMargin", "fcf")
+                    if k in row
+                }
             )
     return table
 
@@ -61,6 +66,7 @@ def check(row, match):
         end=match["end"],
         status=("profit" if base > 0 else "turn") if actual > 0 else ("loss" if base > 0 else "negative"),
         income=earnings,
+        scale=market_potential.realized(row, match),
         factor=round(actual / base, 6) if positive(base) else None,
         sales=cagr(match.get("sales"), row.get("sales")) if operating else None,
         margin=diff(match.get("ttmMargin"), row.get("ttmMargin")) if operating else None,

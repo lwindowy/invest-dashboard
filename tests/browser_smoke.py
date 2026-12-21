@@ -677,7 +677,7 @@ class Snapshot:
         assert not self.count['market-research'] and not self.count['market-list']
         for months in (6,12,36):
             loc(f'[data-m-horizon="{months}"]').click()
-            for group in ('discountTurn','candidate','basket'):
+            for group in ('discountTurn','sustained','room','candidate','basket'):
                 loc('[data-m-cohort]').select_option(group)
                 self.check()
         loc('[data-m-kind]').select_option('loss')
@@ -701,7 +701,7 @@ class Snapshot:
         self.check()
         loc('.mk-nav a[href$="/follow"]').click()
         loc('[data-m-track]').wait_for()
-        for k in ("ledger","turnLedger"):
+        for k in ("ledger","turnLedger","growthLedger"):
             loc(f'[data-m-strategy="{k}"]').click()
             assert loc(f'[data-m-strategy="{k}"]').get_attribute("aria-pressed")=="true"
             self.check()
@@ -716,7 +716,8 @@ class Snapshot:
             loc('[data-csv="mk-industries"]').click()
         with download.value.path().open(encoding='utf-8-sig') as handle:
             sector_rows=list(csv.DictReader(handle))
-        for title, expected in (("저평가",m["count"].get("candidate",0)),("전환",m["relative"]),("전체",m["total"]),("비교",m["comparable"])):
+        for title, expected in (("저평가",m["count"].get("candidate",0)),("전환",m["relative"]),("전체",m["total"]),
+                                ("비교",m["comparable"]),("성장",m["room"]),("중복 제외",m["unique"])):
             assert sum(int(x[title]) for x in sector_rows)==expected
         sector=loc("[data-m-target=all]").first
         name=sector.get_attribute("data-m-sector")
@@ -785,6 +786,22 @@ class Snapshot:
             loc('.mk-issuer').wait_for()
             assert p.url.endswith(card)
             del self.override["dashboard"]
+        self.visit(desk,'[data-m-mode=room]')
+        loc('[data-m-mode=room]').click()
+        loc('[data-m-field=type]').select_option("operatingLoss")
+        if loc('[data-m-ticker]').count():
+            loc('[data-m-ticker]').first.click()
+            loc('.mk-issuer').wait_for()
+            loc('#mk .mk-sheet').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            box=loc('#mk [data-bridge=margin]')
+            if box.count():
+                assert box.locator('[name=margin]').input_value()=='0'
+                assert '3년 누적' not in box.locator("output").inner_text()
+                box.locator('[name=margin]').fill('4')
+                assert '3년 누적' in box.locator("output").inner_text()
+                box.locator('[data-rb-reset]').click()
+                assert '3년 누적' not in box.locator("output").inner_text()
+            self.check()
         self.check()
 
     def peers(self):

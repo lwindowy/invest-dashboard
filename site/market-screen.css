@@ -92,6 +92,8 @@
   .mk-heading p,.mk-hint { font-size:13px; }
   .mk-modes { justify-content:space-between; gap:5px; margin:12px 0; }
   .mk-pick { font-size:14px; padding:8px 0 9px; }
+  .mk-board .mk-pick { font-size:13px; }
+  .mk-board .mk-pick span { display:none; }
   .mk-panel select { font-size:16px; padding:8px 5px; width:100%; }
   .mk-panel select option { font-size:16px; }
   .mk-controls { gap:7px; grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -107,6 +109,8 @@
   .mk-count strong { font-size:15px; }
 }
 @media(max-width:365px) {
+  .mk-board .mk-pick { font-size:12px; }
+  .mk-board .mk-modes { gap:3px; }
   .mk-launch .mk-go { font-size:0; }
   .mk-pick span { display:none; }
   .mk-block { padding:13px; }

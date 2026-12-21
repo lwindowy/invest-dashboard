@@ -9,6 +9,7 @@ from collections import defaultdict
 from datetime import date
 
 import market_analogs
+import market_potential
 from market_basis import divide, keep
 from market_turns import classify
 from review_prices import finite, positive, recent
@@ -139,6 +140,8 @@ def enrich(rows, scan, today):
             r["reference"] = analog
         if turn := classify(r):
             r["early"] = turn
+        if stage := market_potential.stage(r, r.get("reference", {}).get("scale")):
+            r["step"] = stage
         if info := supplement(r, source.get(t, {}), scan.get("themes", []), today):
             r["evidence"] = info
         if warnings := attention(r):

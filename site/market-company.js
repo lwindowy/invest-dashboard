@@ -6,7 +6,7 @@ const MarketCompany=(()=>{
     '4.01':'감사인 변경','4.02':'재무제표 신뢰 철회','5.02':'임원·이사 변동','5.07':'주주총회 표결','7.01':'공정공시','8.01':'기타 사건',
     miss:'목표 미달 반복',orders:'계약 잔액 감소'};
   const fields={growth:'성장',value:'가격',industry:'산업',edge:'수익성·경쟁력',balance:'재무',capital:'자본 배분'};
-  const price=v=>num(v)?'$'+v.toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:v<1?4:2}):'–';
+  const price=v=>num(v)?(v<0?'−':'')+'$'+Math.abs(v).toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:Math.abs(v)<1?4:2}):'–';
   const dollars=v=>!num(v)?'–':v===0?'$0':(v<0?'−':'')+'$'+(Math.abs(v)>=1e8?
     (Math.abs(v)/1e8).toLocaleString('ko-KR',{maximumFractionDigits:2})+'억':Math.abs(v)>=1e4?
     (Math.abs(v)/1e4).toLocaleString('ko-KR',{maximumFractionDigits:1})+'만':Math.round(Math.abs(v)).toLocaleString('ko-KR'));
@@ -77,9 +77,9 @@ const MarketCompany=(()=>{
     const thesis=num(h.reached)&&b?.mode==='profit';
     const label=thesis?`과거 ${count(h.known)}곳 중 ${count(h.reached)}곳이 필요 성장 달성`:
       r.net<=0?`과거 ${count(h.known)}곳 중 ${count(h.positive)}곳이 흑자 전환`:'과거 비슷한 기업의 실제 성장';
-    const cases=h.examples?.length?table('과거 실적 사례',['기업 번호','첫 공시','결과 공시','매출 연 성장','순이익 연 성장'],
+    const cases=h.examples?.length?table('과거 실적 사례',['기업 번호','첫 공시','결과 공시','매출 연 성장','순이익 연 성장','100달러당 이익'],
       h.examples.map(e=>[esc(String(e.cik)),outside(source(e.cik,e.initial),String(e.year)+'년',esc),
-        outside(source(e.cik,e.final),String(e.year+3)+'년',esc),delta(e.sales),num(e.income)?delta(e.income):e.positive?'흑자 전환':'0 이하'])):'';
+        outside(source(e.cik,e.final),String(e.year+3)+'년',esc),delta(e.sales),num(e.income)?delta(e.income):e.positive?'흑자 전환':'0 이하',price(e.scale)])):'';
     return panel(label,`<p>${sample}</p>
       ${thesis?`<p>이 회사에 필요한 연 ${percent(b.need)} 성장률을 달성한 곳은 ${count(h.reached)}곳, 기준으로 가정한 연 ${percent(b.growth)}에 도달한 곳은 ${count(h.assumed)}곳이었습니다.</p>
         <p>결과가 없는 ${count(h.n-h.known)}곳이 모두 미달하거나 모두 달성했다고 가정하면 필요 성장 달성 비율은 ${percent(100*h.reached/h.n)}~${percent(100*(h.reached+h.n-h.known)/h.n)}입니다.</p>`:''}
@@ -89,25 +89,59 @@ const MarketCompany=(()=>{
       ${note('가장 가까운 기업당 한 시점만 사용하며 미확인은 분리합니다. 과거 비율을 앞으로의 성공 확률로 볼 수 없습니다.')}
       <a class="ui-link" href="${MarketScreen.study}">가정과 실제 결과 대조하기</a>`);
   }
+  function unitProfit(r) {
+    const s=r.reference?.scale;
+    if (unsafe(r)||!s) return '';
+    const unit=s.unit==='equity'?'자기자본':'매출';
+    const met=num(s.reached);
+    const needed=price(s.need);
+    const title=`지금 ${unit} 100달러당 3년 뒤 순이익 ${needed} 필요`;
+    const intro=`<p>현재 주가의 ${unit} 배수 ${times(s.start)}와 3년 후 PER ${times(s.multiple)}, 연간 주식 수 증가 ${percent(s.dilution)}로 계산했습니다. 연 15%를 얻으려면 3년 뒤 최근 1년 순이익이 지금 ${unit} 100달러당 ${needed}에 도달해야 합니다.</p>`;
+    const extra=met?`<p>비슷했던 다른 기업 ${count(s.n)}곳 중 3년 뒤 순이익을 대조한 ${count(s.known)}곳에서 <b>${count(s.reached)}곳이 이 기준을 넘거나 맞췄습니다.</b> ${count(s.negative)}곳은 손익분기 이하였습니다.</p>
+      ${cells([['하위 25% 지점',price(s.q1)],['과거 중앙값',price(s.median)],['상위 25% 지점',price(s.q3)]])}
+      ${num(s.sector?.reached)?`<p>같은 산업 코드 앞 두 자리로 좁히면 ${count(s.sector.n)}곳 중 ${count(s.sector.known)}곳을 확인했습니다. ${count(s.sector.reached)}곳이 달성했고 중앙값은 ${price(s.sector.median)}입니다.</p>`:
+        `<p class="mk-warning">같은 산업 코드 앞 두 자리로 좁히면 확인된 기업이 ${count(s.sector?.known)}곳으로 5곳에 못 미칩니다. 산업별 비용 구조 차이가 클 수 있습니다.</p>`}
+      ${note('표의 100달러는 출발 당시 금액입니다. 유사 기업은 산업이 달라도 실적·규모가 비슷하면 포함됩니다. 실제 가치평가에는 해당 기업의 이익률과 공급 계약을 확인하세요.')}
+      ${note('확인된 기업의 3분의 1 이상이 달성하고 미확인을 포함해도 4분의 1 이상이면 가격 조건을 통과합니다. '+(s.supported?'이 조건을 충족했습니다.':'이 조건에 미달했습니다.'))}`:
+      note(`${count(s.n)}곳 중 ${count(s.known)}곳을 확인했습니다. 20곳 이상과 60% 이상 확인 조건에 미달해 가격 판단은 보류합니다.`);
+    return panel(title,intro+extra+note('주식 수나 최종 PER이 달라지면 필요한 순이익도 달라집니다. 과거 달성률을 미래의 주가 상승 확률로 해석하지 마세요.'));
+  }
+  function sustained(r) {
+    if (!r.step || unsafe(r)) return '';
+    const s=r.reference?.scale;
+    const verdict={pass:'연속 성장과 가격 조건 통과',cash:'현금·부채 자료 확인 전',price:'과거 사례에 비해 필요한 이익이 높음',
+      risk:'유동성·부채·보상·현금 여력 점검',unknown:'과거 사례나 동종 가격 자료 부족'};
+    const message=num(s?.reached)?`현재 ${s.unit==='equity'?'자기자본':'매출'} $100당 3년 뒤 순이익 ${price(s.need)}가 필요합니다. 과거 유사 기업 ${count(s.known)}곳 중 ${count(s.reached)}곳이 달성했습니다.`:'';
+    return `<div class="mk-thesis"><h4>${pick(verdict,r.step)}</h4>
+      <p>직전 분기 ${delta(r.prior)} → 최근 ${delta(r.growth)} · 주당 ${title(r)} ${delta(r.perShare)}. ${message}</p>
+      ${note('별도 검증 중인 조건입니다. '+(r.net<=0?'과거 3년 가격 검증에서 이 조건을 통과한 적자 출발 표본은 없었습니다. 흑자 전환이 늦어지면 배수 가정이 무너질 수 있습니다.':'기존 저평가 선별의 등급을 바꾸지 않습니다.'))}</div>`;
+  }
   function scenarios(r) {
     const z=r.model,b=baseCase(r);
     if (unsafe(r)||!b) return '';
-    const sales=b.mode==='margin';
-    const c=z.cases.map((s,i)=>[["보수","기준","낙관"][i],percent(s.growth),
-      ...(sales?[percent(s.margin)]:[]),percent(s.dilution),times(s.multiple),price(s.exit),delta(s.annual)]);
-    if (!sales) {
-      const extra=[['이익 그대로',0]];
-      if (num(r.reference?.guard)&&r.reference.guard<b.growth) extra.push(['과거 중앙값',r.reference.guard]);
-      for (const [label,growth] of extra) {
-        const test=ReturnBridge.project({...b,growth});
-        if (test) c.push([label,percent(growth),percent(b.dilution),times(b.multiple),price(test.exit),delta(test.annual)]);
-      }
-    }
     const why=`${title(r)} 증가율은 최근 분기·직전 분기·최근 4분기 전년비의 중앙값을 바탕으로, 동종 추세를 점차 반영했습니다. ${z.rates.map(percentValue=>percent(percentValue)).join(' → ')} 순입니다.`;
+    const names=['보수','기준','낙관'];
+    if (b.mode==='margin') {
+      const margins=z.cases.map((s,i)=>[names[i],percent(s.growth),percent(s.dilution),times(s.multiple),percent(s.needMargin,2)]);
+      const hard=num(r.gross)&&r.gross>0&&b.needMargin>r.gross;
+      return panel('흑자 전환에 필요한 순이익률',`<p>${why}</p>
+        <p>연 15% 수익을 내려면 3년 뒤 주가가 ${price(b.target)}여야 합니다. 현재 이익으로 PER을 계산할 수 없어 매출과 희석, 최종 PER에 따라 필요한 순이익률을 역산합니다.</p>
+        ${cells([['최근 4분기 순이익률',percent(r.netMargin)],['동종 순이익률 중앙값',percent(r.peer?.netMargin)],['기준 가정 필요 순이익률',percent(b.needMargin,2)]])}
+        ${hard?`<p class="mk-warning">필요한 순이익률이 최근 분기 매출총이익률 ${percent(r.gross)}보다 높습니다. 현재 원가 구조가 유지되면 달성이 어렵습니다.</p>`:''}
+        ${table('연 15% 수익에 필요한 순이익률',['가정','매출 성장','주식 수','최종 PER','필요 순이익률'],margins)}
+        ${note('이익률은 필요한 수준입니다. 흑자로 전환할 시점과 확률은 아직 모릅니다. 3년 후 순이익률에 직접 양수를 입력하면 해당 가정의 가격과 수익률이 나옵니다.')}
+        ${ReturnBridge.form({...b,margin:0})}`);
+    }
+    const c=z.cases.map((s,i)=>[names[i],percent(s.growth),percent(s.dilution),times(s.multiple),price(s.exit),delta(s.annual)]);
+    const extra=[['이익 그대로',0]];
+    if (num(r.reference?.guard)&&r.reference.guard<b.growth) extra.push(['과거 중앙값',r.reference.guard]);
+    for (const [label,growth] of extra) {
+      const test=ReturnBridge.project({...b,growth});
+      if (test) c.push([label,percent(growth),percent(b.dilution),times(b.multiple),price(test.exit),delta(test.annual)]);
+    }
     return panel('3년 뒤 주당 가치와 손실 가능성',`<p>${why}</p>
-      ${sales?`<p>흑자 전환을 가정한 예시입니다. 매출이 연 ${percent(b.growth)}씩 늘 때 필요한 순이익률은 ${percent(b.needMargin)}입니다. 적자면 PER로 가격을 환산하지 않습니다.</p>`:
-        cash(r)?`<p>최근 순이익률 ${percent(r.netMargin)}에서 3년 뒤 ${percent(z.margin)}로 바뀌는 가정입니다. 영업이익률과 동종 수익성을 반영했습니다.</p>`:''}
-      ${table('3년 가격 시나리오',['가정',sales?'매출 성장':'이익 성장',...(sales?['이익률']:[]),'주식 수','최종 PER','3년 뒤','연 환산'],c)}
+      ${cash(r)?`<p>최근 순이익률 ${percent(r.netMargin)}에서 3년 뒤 ${percent(z.margin)}로 바뀌는 가정입니다. 영업이익률과 동종 수익성을 반영했습니다.</p>`:''}
+      ${table('3년 가격 시나리오',['가정','이익 성장','주식 수','최종 PER','3년 뒤','연 환산'],c)}
       ${cells([['기준 가정의 시작 적정가',price(b.present)],['보수 가정의 3년 변동',delta(z.cases[0].total)],['기준 가정의 3년 변동',delta(b.total)]])}
       ${note('적정가는 가정한 3년 뒤 가격을 연 15%로 할인한 값입니다. 보수·낙관에서는 연 성장률을 기준에서 ±10%p, 주식 수 증가는 ∓2%p, 최종 PER은 ±25% 바꿨습니다. 추가 비교는 이익 성장만 바꿉니다. 손실 폭은 더 커질 수 있습니다. 배당·환율·세금·수수료를 제외했습니다.')}
       ${ReturnBridge.form(b)}`);
@@ -242,10 +276,10 @@ const MarketCompany=(()=>{
     const detail=r.evidence?.acc===r.acc?`<a class="ui-link" href="#opportunities/explore/value/${t}">가치·성장 원자료 ${icon('right',15)}</a>`:'';
     host.innerHTML=`${entry}<div class="od-pane mk-block mk-issuer">${state}
       ${m.failed||m.lag?'<p class="mk-warning">새 자료가 지연되어 마지막 가격일 기준으로 표시합니다.</p>':''}
-      ${baseFigures}<div class="mk-signal">${verdict(r)}</div>
+      ${baseFigures}<div class="mk-signal">${verdict(r)}</div>${sustained(r)}
       <h3>다음에 확인할 점</h3>${review(r)}
       <div class="mk-tools mk-actions">${outside(r.url,'SEC 공시 '+iso(r.filed),esc)}${detail}${download}</div></div>
-      ${scenarios(r)}${history(r,esc)}${prices(r,book,esc)}${statements(r)}${industry(r,book,esc,d,csvBtn)}
+      ${unitProfit(r)}${scenarios(r)}${history(r,esc)}${prices(r,book,esc)}${statements(r)}${industry(r,book,esc,d,csvBtn)}
       ${management(r,esc)}${capital(r)}${score(r)}
       <p class="mk-caption">공시 재가공 자료 ${iso(book.accounts)} · 현재 주가와 다를 수 있습니다. 표의 금액은 미국 달러입니다.</p>
       <p class="mk-caption" role="status" id="mk-action-result"></p>`;

@@ -112,12 +112,18 @@ def overview(rows):
         waiting=dict(waiting),
         early=sum("early" in x for x in rows.values()),
         relative=sum((x.get("early") or {}).get("stage") == "relative" for x in rows.values()),
+        sustained=sum("step" in x for x in rows.values()),
+        room=sum(x.get("step") == "pass" for x in rows.values()),
+        unique=sum(
+            "rank" in x or x.get("step") == "pass" or x.get("early", {}).get("stage") == "relative"
+            for x in rows.values()
+        ),
         tracked=sum("slot" in x for x in rows.values()),
         attention=sum(bool(r.get("attention")) for r in rows.values() if "rank" in r),
     )
 
 
-def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None):
+def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None, growth=None):
     today = now.date()
     day = batch["day"]
     if not recent(day, today, market_sources.MAX_PRICE) or not recent(inputs["day"], today, 7):
@@ -133,6 +139,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
         if set(row.get("attention", ())) & {"1.03", "4.02"}:
             row.update(status="hold", reason="notice")
             row.pop("early", None)
+            row.pop("step", None)
             row.pop("reference", None)
             row.pop("rank", None)
         row.pop("slot", None)
@@ -144,6 +151,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
     lag = day < business_date(now) or not recent(inputs["day"], today, 4)
     updates = events or []
     turns = turns or {}
+    growth = growth or {}
     if not lag:
         if previous:
             base = overview(previous["rows"])
@@ -155,6 +163,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
         )
         ledger = market_track.ledger(ledger, now, day, rows, prices)
         turns = market_track.ledger(turns, now, day, rows, prices, "discountTurn")
+        growth = market_track.ledger(growth, now, day, rows, prices, "room")
     report = dict(
         version=VERSION,
         generated=generated,
@@ -174,6 +183,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
         lag=lag,
         ledger=ledger,
         turnLedger=turns,
+        growthLedger=growth,
         events=updates,
         **stats,
     )
@@ -239,6 +249,7 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
             now,
             events=old.get("events"),
             turns=old.get("turnLedger"),
+            growth=old.get("growthLedger"),
         )
         if cached and meta["lag"]:
             # A delayed partial update must not silently become the next
@@ -260,6 +271,7 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
                 version=VERSION,
                 ledger=old.get("ledger", {}),
                 turnLedger=old.get("turnLedger", {}),
+                growthLedger=old.get("growthLedger", {}),
                 events=old.get("events", []),
             )
         )
@@ -303,7 +315,7 @@ def verify(folder, previous, current):
         return
     if meta.get("version") != VERSION:
         raise ValueError("전 산업 자료 버전 누락")
-    for key in ("ledger", "turnLedger"):
+    for key in ("ledger", "turnLedger", "growthLedger"):
         verify_observations(old.get(key, {}), meta.get(key, {}))
     if not meta.get("digest") and meta.get("failed"):
         return

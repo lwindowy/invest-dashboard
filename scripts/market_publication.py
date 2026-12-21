@@ -33,11 +33,14 @@ FIELDS = (
     "attention",
     "tags",
     "early",
+    "step",
 )
 
 
 def concise(r):
     item = {k: r[k] for k in FIELDS if k in r}
+    if r.get("step") and "net" in r:
+        item["startLoss"] = r["net"] <= 0
     for name, keys in (
         ("peer", ("pe",)),
         ("gaps", ("pe",)),
@@ -47,6 +50,8 @@ def concise(r):
         v = r.get(name, {})
         if fragment := {k: v[k] for k in keys if k in v}:
             item[name] = fragment
+    if r.get("step") and (scale := r.get("reference", {}).get("scale")):
+        item["scale"] = {k: scale[k] for k in ("known", "reached", "need", "median", "unit", "n") if k in scale}
     if cases := r.get("model", {}).get("cases"):
         item["case"] = {k: cases[1][k] for k in ("mode", "need", "growth", "gap") if k in cases[1]}
     return item
