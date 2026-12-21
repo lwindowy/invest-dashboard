@@ -396,3 +396,19 @@ test('growth control keeps exact threshold inputs in both the audit and the acco
   assert.equal(rows.find(r=>r.t==='GPC'&&r.day==='2023-03-10').growth,14.9992);
   assert.equal(rows.find(r=>r.t==='WMB'&&r.day==='2025-09-10').prior,9.9964);
 });
+
+test('additional exchange and issuer estimates require matching SEC links, dates and price units',()=>{
+  const x=require('../site/market-continuity.js'),extra=study('continuity').periods;
+  for (const [n,base] of [[36,report],[60,study("vintages")]]) {
+    const r=extra[n],h=base.horizons[n],e=r.events.find(a=>a.kind==='exchange');
+    assert.ok(x.consistent(r,h));
+    assert.ok(!x.consistent({...r,events:[...r.events,e]},h));
+    assert.ok(!x.validEvent({...e,notice:e.notice.replace('sec.gov','sec.example')}));
+    assert.ok(!x.validEvent({...e,ratio:e.ratio+1}));
+    assert.ok(!x.validEvent({...e,start:0}));
+    assert.ok(!x.validEvent({...e,other:'<invalid>'}));
+    const sym=r.events.find(a=>a.kind==='symbol');
+    assert.ok(!x.validEvent({...sym,issuer:42}));
+    assert.ok(!x.validEvent({...sym,shares:20}));
+  }
+});

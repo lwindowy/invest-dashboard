@@ -61,7 +61,9 @@ market_stage market_five "$sealed" "$panel" "$past" "$quotes" "$units" "$sec" "$
 market_stage market_compare "$controls" "$study" --spending "$out/scope.json" --recovery "$out/recovery.json"
 market_stage market_portfolio "$frozen" "$controls" "$quotes" "$panel" "$sec" "$exits" "$units" "$study/market-portfolio.json"
 
-for name in validation records vintages vintage-records portfolio; do
+market_stage market_continuity "$panel" "$past" "$quotes" "$units" "$sec" "$exits" "$study" "$study/market-continuity.json"
+
+for name in validation records vintages vintage-records portfolio continuity; do
   file=market-$name.json
   cmp "$scripts/../site/studies/$file" "$study/$file"
   printf '%s matches\n' "$file"

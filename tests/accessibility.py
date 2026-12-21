@@ -93,6 +93,8 @@ def audit(snapshot, axe, ticker, theme):
         if route in (study,study+"/records",study+"/vintage",study+"/vintage-records"):
             loc(".mk-case summary").first.click()
             loc("#mk .mk-sheet").evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            if loc("[data-m-transitions]").count():
+                loc("[data-m-transition]").wait_for()
             check("market research expanded "+route)
             if route in (study,study+"/vintage"):
                 loc('[data-m-cohort]').select_option("room")

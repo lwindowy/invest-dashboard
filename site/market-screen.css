@@ -279,6 +279,11 @@
 .mk-qpick { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding-top:14px; margin:16px 0 8px; border-top:1px solid var(--rule); }
 .mk-account .mk-refine { margin:10px 0 0; }
 .mk-account .mk-table { max-height:380px; }
+[data-m-transitions] select {
+  color:var(--ink); background:var(--soft); border:1px solid var(--line); border-radius:9px;
+  padding:8px; font-size:16px; max-width:100%; min-width:0;
+}
+[data-m-transition-case] .mk-signal { margin:12px 0; }
 @media(min-width:960px) {
   .mk-account [data-m-summary] { display:grid; grid-template-columns:minmax(350px,1fr) minmax(320px,1.1fr); gap:6px 25px; }
   .mk-account [data-m-summary]>* { grid-column:1; }

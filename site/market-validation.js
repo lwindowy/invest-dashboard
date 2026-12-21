@@ -206,6 +206,7 @@ const MarketValidation=(()=>{
     return panel('가격이 사라졌거나 상장폐지된 경우',
       `<p>현금 인수와 주식 소각은 확인된 금액을 정산한 후 현금으로 보유한다고 가정합니다. 주식 교환, 조건부 대금, 가격·발행사 식별이 불명확한 경우는 미확인으로 남깁니다.</p>
       ${table('가격 확인 결과',['처리','비교 대상 건수'],obs.map(([k,v])=>[v,count(h.outcomes[k])]))}
+      ${months===(isOlder(h)?'60':'36')?'<div data-m-transitions>코드 변경과 인수 주식을 별도로 대조 중입니다.</div>':''}
       ${citation()}
       <h4>선별 전 자료 범위</h4>
       ${table('시점별 범위',['판단일','종목 명부','명부 기업','공시 연결','가격·실적 확인'],
@@ -280,6 +281,7 @@ const MarketValidation=(()=>{
           <div data-m-demand-study>${demandStudy(h,months,report.demandMap,pickGroup,esc)}</div></details>`:''}
         ${sensitivity(h,key,report.fee)}${splits(h,key,u)}${misses(h)}${older?'':longTerm(report)}${limits(h,report.coverage)}`;
       const opened=el.querySelector('[data-m-recovery-study]')?.closest('details');
+      MarketContinuity.bind(el,h,months,u);
       if (opened) opened.open=before;
       el.querySelectorAll('[data-m-horizon]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mHorizon===months));
     }

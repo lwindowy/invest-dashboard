@@ -749,6 +749,16 @@ class Snapshot:
         loc('[data-m-horizon="6"]').wait_for()
         assert loc('[data-m-horizon="36"]').get_attribute("aria-pressed")=="true"
         self.check()
+        loc('[data-m-transitions]').evaluate("e=>e.closest('details').open=true")
+        loc('[data-m-transition]').select_option("2")
+        assert "ETRN → EQT" in loc('[data-m-transition-case]').inner_text()
+        assert loc('[data-m-transition-case] a[href*="sec.gov"]').count()==4
+        with p.expect_download() as download:
+            loc('[data-csv="mk-transitions"]').click()
+        with download.value.path().open(encoding='utf-8-sig') as handle:
+            additions=list(csv.DictReader(handle))
+        assert len(additions)==75 and sum(bool(x["세 목록"]) for x in additions)==4
+        self.check()
         loc('.mk-nav a[href$="/portfolio"]').click()
         loc('[data-m-account]').select_option('union')
         assert '$195.10' in loc('.mk-balance').inner_text()
