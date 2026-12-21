@@ -779,6 +779,15 @@ class Snapshot:
         loc(".mk-distribution summary").click()
         self.check()
         assert loc("[data-m-target=all]").count()==m["sectors"]
+        if loc("[data-m-coverage]").count():
+            with p.expect_download() as download:
+                loc('[data-csv="mk-coverage"]').click()
+            with download.value.path().open(encoding='utf-8-sig') as handle:
+                reference=list(csv.DictReader(handle))
+            assert 450<=len(reference)<=550
+            assert len({r["CIK"] for r in reference})==len(reference)
+            assert all(r["같은 종목 확인"]=="확인" or
+                       (r["기본 비교"]=="보류" and not r["저평가 순위"]) for r in reference)
         with p.expect_download() as download:
             loc('[data-csv="mk-industries"]').click()
         with download.value.path().open(encoding='utf-8-sig') as handle:
@@ -804,6 +813,9 @@ class Snapshot:
         assert loc('[data-m-mode=all]').get_attribute('aria-pressed')=='true'
         self.check()
         loc('[data-m-mode=all]').click()
+        loc('[data-m-field=query]').fill("Z.Q9N")
+        assert loc('[data-m-skipped="Z-Q9N"]').count()==1
+        loc('[data-m-field=query]').fill("")
         loc('[data-m-page="1"]').click()
         row = loc('[data-m-ticker]').first
         t=row.get_attribute("data-m-ticker")

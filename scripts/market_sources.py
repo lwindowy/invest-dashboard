@@ -31,6 +31,7 @@ PRICES = "https://raw.githubusercontent.com/thecaliskan/stock-data/master/stock/
 CAPS = "https://raw.githubusercontent.com/iamping/us-stock-data/main/data/us_rs_list.csv"
 FORWARD = "https://raw.githubusercontent.com/fcesterbics/Data_Stock/main/Stock_Screener_PRO.csv"
 SYMBOL = re.compile("[A-Z]{1,5}")
+LISTING = re.compile("[A-Z]{1,5}(?:-[A-Z0-9]{1,5})?")
 NY = ZoneInfo("America/New_York")
 MAX_AGE = 150
 MAX_PRICE = 6
@@ -94,8 +95,15 @@ def parse_manifest(manifest, today):
     if not stamp.tzinfo or not recent(str(stamp.date()), today, 7):
         raise ValueError("undated or stale accounts")
     entries = manifest["companies"]
-    if not 1000 <= len(entries) <= 50000:
+    if not isinstance(entries, dict) or not 1000 <= len(entries) <= 50000:
         raise ValueError("incomplete directory")
+    if any(
+        not isinstance(v, dict)
+        or not isinstance(v.get("tickers"), list)
+        or any(not isinstance(t, str) for t in v["tickers"])
+        for v in entries.values()
+    ):
+        raise ValueError("invalid company tickers")
     return str(stamp.date()), entries
 
 
@@ -190,29 +198,58 @@ def notices_for(docs, today):
     return notices
 
 
+def skipped_symbols(directory, accepted, skipped, today):
+    """Exact-code help only. Do not carry a price across different share classes."""
+    by_issuer = {r["cik"]: t for t, r in accepted.items()}
+    result = {}
+    for key, info in directory.items():
+        if not re.fullmatch("[0-9]{1,10}", key) or int(key) == 0:
+            continue
+        cik = int(key)
+        for t in info.get("tickers", []):
+            if not isinstance(t, str) or not LISTING.fullmatch(t) or t in accepted:
+                continue
+            if t in result:
+                result[t] = ["ambiguous"]
+            elif other := by_issuer.get(cik):
+                result[t] = ["other", cik, other]
+            elif code := skipped.get(cik):
+                out = [code, cik]
+                end = info.get("latest_quarter_end")
+                if code == "period" and recent(end, today, 36525) and len(end) == 10:
+                    out.append(end)
+                result[t] = out
+    return result
+
+
 def collect(read, today, revision, *, deadline=None):
     day, directory = parse_manifest(read("manifest.json"), today)
     counts = Counter(t for x in directory.values() for t in x["tickers"] if SYMBOL.fullmatch(t))
-    result, excluded = {}, Counter()
+    result, excluded, skipped = {}, Counter(), {}
+
+    def reject(cik, reason):
+        excluded[reason] += 1
+        skipped[cik] = reason
+
     for key, info in sorted(directory.items()):
         if deadline and time.monotonic() > deadline:
             raise TimeoutError("market parsing deadline")
-        if not key.isdigit() or not 0 < int(key) < 10**10 or not info.get("tickers"):
-            continue
-        end = info.get("latest_quarter_end")
-        if not recent(end, today, MAX_AGE):
-            excluded["period"] += 1
+        if not re.fullmatch("[0-9]{1,10}", key) or int(key) == 0 or not info.get("tickers"):
             continue
         cik = int(key)
+        end = info.get("latest_quarter_end")
+        if not recent(end, today, MAX_AGE):
+            reject(cik, "period")
+            continue
         try:
             events = read(f"events/{key}.json")
             t = symbol(info["tickers"], events)
             if not t or counts[t] != 1:
-                excluded["symbol"] += 1
+                reject(cik, "symbol")
                 continue
             sic = info.get("sic_code") or ""
             if not re.fullmatch(r"\d{4}", sic) or not 0 < int(sic) < 9000 or sic != events.get("sic_code"):
-                excluded["industry"] += 1
+                reject(cik, "industry")
                 continue
             docs = watch_sources.events(events, t, cik, today)
             current = watch_sources.current_document(docs)
@@ -222,7 +259,7 @@ def collect(read, today, revision, *, deadline=None):
                 or current["date"] > day
                 or watch_sources.cautions(docs, end, today)
             ):
-                excluded["filing"] += 1
+                reject(cik, "filing")
                 continue
             raw = read(f"companies/{key}.json")
             try:
@@ -274,10 +311,16 @@ def collect(read, today, revision, *, deadline=None):
                 **values,
             )
         except (ValueError, TypeError, KeyError, IndexError, AttributeError, FileNotFoundError, OverflowError):
-            excluded["checks"] += 1
+            reject(cik, "checks")
     if len(result) < 1000:
         raise ValueError("insufficient verified statements")
-    return dict(day=day, revision=revision, excluded=dict(excluded), facts=result)
+    return dict(
+        day=day,
+        revision=revision,
+        excluded=dict(excluded),
+        facts=result,
+        skipped=skipped_symbols(directory, result, skipped, today),
+    )
 
 
 def live_accounts(today, get=download):

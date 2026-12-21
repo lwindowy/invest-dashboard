@@ -4,7 +4,11 @@ The combined, hashed cache is kept for the collector. The browser pays only
 for the list and relevant buckets, never paginates by fetching remote stocks.
 """
 
+import json
 from collections import defaultdict
+
+from market_sources import LISTING
+from review_prices import recent
 
 BUCKETS = 32
 INDEX = "market-list.json"
@@ -37,6 +41,26 @@ FIELDS = (
     "step",
     "recovery",
 )
+
+
+def sp_reference(path, today):
+    """Contemporary map coverage only. Not an input to scores, aliases or history."""
+    try:
+        universe = json.loads(path.read_bytes())["universe"]
+        stamp = universe["fetched"]
+        rows = universe["rows"]
+        if not recent(stamp, today, 14) or len(stamp) != 10 or not (450 <= len(rows) <= 550):
+            return
+        companies = {}
+        for item in rows:
+            ticker, cik = item["t"], item["cik"]
+            if not LISTING.fullmatch(ticker) or type(cik) is not int or not 0 < cik < 10**10:
+                return
+            companies[ticker] = cik
+        if len(companies) == len(rows) == len(set(companies.values())):
+            return dict(fetched=stamp, entries=companies)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return
 
 
 def concise(r):
@@ -83,6 +107,8 @@ def files(report, fingerprint):
             excluded=report["excluded"],
             demand=report["demand"],
             channels=report.get("channels", {}),
+            skipped=report.get("skipped", {}),
+            spReference=report.get("spReference"),
             rows=index,
         ),
     )

@@ -95,7 +95,13 @@ def collect_due(previous, now):
 def cached_input(old):
     fields = set(old["fields"])
     base = {t: {k: v for k, v in r.items() if k in fields} for t, r in old["rows"].items()}
-    return dict(day=old["accounts"], revision=old["revision"], excluded=old["excluded"], facts=base)
+    return dict(
+        day=old["accounts"],
+        revision=old["revision"],
+        excluded=old["excluded"],
+        facts=base,
+        skipped=old.get("skipped", {}),
+    )
 
 
 def checkpoint(report, stats):
@@ -223,6 +229,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
         accounts=inputs["day"],
         revision=inputs["revision"],
         excluded=inputs["excluded"],
+        skipped=inputs.get("skipped", {}),
         demand=demand,
         channels=channels,
         fields=sorted({k for r in facts.values() for k in r}),
@@ -328,6 +335,8 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
             return
         if meta["lag"] and old.get("checkpoint"):
             meta["checkpoint"] = old["checkpoint"]
+        if roster := market_publication.sp_reference(folder / "map.json", now.date()):
+            panel["spReference"] = roster
         data["marketResearch"] = dict(
             meta, attempt=attempted, session=session, sourceCheck=checked, **publish_files(folder, panel)
         )

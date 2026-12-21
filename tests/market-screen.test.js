@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const mk=global.MarketScreen=require('../site/market-screen.js');
+const access=global.MarketAccess=require('../site/market-access.js');
 const company=global.MarketCompany=require('../site/market-company.js');
 const recovery=global.MarketRecovery=require('../site/market-recovery.js');
 const comparison=global.MarketComparison=require('../site/market-comparison.js');
@@ -331,3 +332,43 @@ for (const [file,summary] of [['records','validation'],['vintage-records','vinta
     }
   });
 }
+
+test('present index coverage does not conflate stock classes or recycled tickers',()=>{
+  const row={t:'A',cik:11,rank:1},book={
+    rows:{A:row,B:{t:'B',cik:13,rank:2}},
+    skipped:{'A-B':['other',11,'A'],X:['period',31,'2026-06-30'],BAD:['other',10,'A'],D:['ambiguous']},
+    spReference:{fetched:'2026-12-20',entries:{A:11,'A-B':11,B:14,X:31,Y:23,'<img>':1,Z:'eleven'}}
+  };
+  assert.equal(access.inspect(book,'A',11).record,row);
+  for(const id of [false,null,'11',0,19]) assert.match(access.inspect(book,'A',id).message,/일치하지/);
+  assert.equal(access.inspect(book,'X').source,31);
+  assert.match(access.inspect(book,'X').message,/26\.06\.30/);
+  assert.match(access.inspect(book,'D').message,/여러 기업/);
+  assert.ok(!access.inspect(book,'BAD').related);
+  assert.equal(access.inspect(book,'D"'),null);
+  const coverage=access.coverage(book);
+  assert.deepEqual(coverage.filter(r=>r.record).map(x=>x.t),['A']);
+  assert.deepEqual(coverage.filter(r=>r.related).map(x=>x.t),['A-B']);
+  assert.equal(coverage.length,5);
+  let rows;
+  const html=access.report(book,(id,headers,data)=>{rows=data;return '';});
+  assert.match(html,/저평가 후보 1곳/);
+  assert.equal(rows.filter(r=>r[6]).length,1);
+  assert.deepEqual(access.coverage({...book,spReference:null}),[]);
+});
+
+test('saved views do not attach a star or a research report to an unrelated issuer',()=>{
+  const book={rows:{A:{cik:1},B:{cik:2},C:{cik:3},Z:{cik:7}},skipped:{'X-B':['other',1,'A']}};
+  const watch=(ticker,cik)=>({ticker,cik,market:'us'});
+  const items={A:watch('A',19),B:{...watch('B',2),conflict:true},C:watch('C',null),Y:watch('Y',4)};
+  const codes=new Set(['A','B','C','Z','X-B','Y','<img>']),data={watchResearch:{items}};
+  assert.deepEqual([...access.matched(book,data,codes)],['Z']);
+  const list=query=>access.missing(book,data,{mode:'saved',query},codes,true,x=>x);
+  assert.match(list(''),/5개/);
+  assert.doesNotMatch(list(''),/<img>|stocks\/B|CIK=19/);
+  assert.match(list('Y'),/stocks\/Y\/research/);
+  assert.match(list('Y'),/CIK=4/);
+  assert.match(list('x.b'),/market\/company\/A\/1/);
+  assert.equal(list('Z'),'');
+  assert.equal(list('X"'),'');
+});

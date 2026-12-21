@@ -63,6 +63,12 @@
 .mk-controls .od-search:focus-within { outline:2px solid var(--accent); outline-offset:1px; }
 .mk-panel select { min-width:0; max-width:100%; padding:9px 10px; border-radius:9px; border:1px solid var(--line); color:var(--body); background:var(--card); font-size:14px; }
 .mk-hint { display:flex; align-items:center; flex-wrap:wrap; gap:3px 15px; margin:14px 0; }
+.mk-panel [data-m-coverage] { margin:15px 0; padding-bottom:14px; border-bottom:1px solid var(--rule); }
+.mk-panel [data-m-coverage] h4 { font-size:15px; }
+.mk-panel .mk-limits { margin:12px 0; background:var(--soft); padding:4px 12px; border-radius:10px; }
+.mk-panel .mk-limits li { padding:9px 0; list-style:none; }
+.mk-panel .mk-limits li::before { display:none; }
+.mk-panel .mk-limits .mk-tools { margin-top:5px; }
 .mk-panel [data-m-list] { scroll-margin-top:92px; }
 .mk-count { justify-content:space-between; margin-bottom:8px; }
 .mk-count strong { font-size:17px; }

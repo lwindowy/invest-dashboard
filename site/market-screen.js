@@ -163,7 +163,8 @@ const MarketScreen=(()=>{
         <a class="ui-link" href="${study}">${icon('history',16)} 검증 기록</a></div>
         ${m.failed || m.lag?'<p class="mk-warning">새 자료를 기다리고 있습니다. 표시된 기준일 이후로 신규 기록과 알림을 보류합니다.</p>':''}`;
     }
-    function distribution(rows,asof) {
+    function distribution(rows,book) {
+      const asof=book.asof;
       const stats=coverage(rows),n=stats.filter(r=>r.picks).length;
       const fields=['산업','전체','비교','저평가','전환','성장','중복 제외','분산 선정'];
       const values=r=>[r.sector,r.total,r.comparable,r.picks,r.early,r.room,r.unique,r.basket];
@@ -177,6 +178,7 @@ const MarketScreen=(()=>{
           r.early?jump('early','실적 전환',r.early):'0',r.room?jump('room','연속 성장',r.room):'0',count(r.unique),count(r.basket)];
       });
       return `<details class="mk-distribution"><summary>산업별 분포 <span>${count(stats.length)}개 중 ${count(n)}개 산업에 저평가 후보</span></summary>
+        ${MarketAccess.report(book,csvBtn)}
         <div class="mk-tools mk-count"><span>산업명을 누르면 보류 기업도 볼 수 있습니다.</span>${download}</div>
         ${MarketCompany.table('산업별 분포',fields,entries)}
         <p class="mk-caption">필터 적용 전 기준입니다. 비교는 기본 시세와 재무가 연결된 기업입니다. 전환과 성장은 각 가격 조건도 통과한 기업입니다. ${count(stats.reduce((n,g)=>n+g.overlap,0))}곳이 두 목록 이상에 포함돼 중복 제외 시 ${count(stats.reduce((n,g)=>n+g.unique,0))}곳입니다.</p></details>`;
@@ -204,7 +206,8 @@ const MarketScreen=(()=>{
     }
     function lookup(host,book,m) {
       const rows=Object.values(book.rows),groups=[...new Set(rows.map(r=>r.industry))].sort((a,b)=>a.localeCompare(b,'ko'));
-      const mine=new Set([...saved(),...(data.watchlist?.us || []).map(s=>s.ticker)]);
+      const codes=new Set([...saved(),...(data.watchlist?.us || []).map(s=>s.ticker)]);
+      const mine=MarketAccess.matched(book,data,codes);
       const demandTypes=book.channels?{...flowFilters,...Object.fromEntries(Object.entries(book.channels).map(([k,c])=>['driver-'+k,c.source+' 관련']))}:{};
       const types=()=>filter.mode==='all'?{...statuses,...MarketRecovery.groups,partial:'일부 공시만 대조',noSales:'최근 매출 미확인',discrepancy:'공시 금액 불일치',...demandTypes}:filter.mode==='early'||filter.mode==='change'?moves:
         ['room','sustained'].includes(filter.mode)?{operatingLoss:'순이익 0 이하',operatingProfit:'순이익 흑자',
@@ -213,7 +216,7 @@ const MarketScreen=(()=>{
       host.innerHTML=`<div class="mk-tools mk-back"><a href="#opportunities/review" class="ui-link">${icon('back',16)} 기존 검토 목록</a>
          <a class="ui-link" href="${study}/follow">추적 ${count(m.tracked)}곳 · 변경 내역 ${icon('right',15)}</a></div>
         <div class="od-pane mk-block mk-board">${summary(m)}
-        ${distribution(rows,book.asof)}${drivers(rows,book)}
+        ${distribution(rows,book)}${drivers(rows,book)}
         <div class="mk-modes" role="group" aria-label="후보 분류">${group('picks',m.count.candidate || 0)}${group('early',m.relative)}${num(m.room)?group('room',m.room):''}${group('all')}${group('saved')}</div>
         <div class="mk-controls">
           <label class="od-search">${icon('search',16)}<input type="search" autocomplete="off" aria-label="전체 기업 검색" value="${esc(filter.query)}" placeholder="티커 · 기업명" data-m-field="query"></label>
@@ -248,7 +251,8 @@ const MarketScreen=(()=>{
             r.reference?.known,r.reference?.reached,pick(steps,r.step),r.scale?(r.scale.unit==='equity'?'자기자본':'매출'):'',
             r.scale?.need,r.scale?.known,r.scale?.reached,pick(reasons,r.reason),MarketCompany.source(r.cik,r.acc),
             pick(cycles,r.pulse?.breadth||r.pulse?.peers?.phase),book.channels?.[r.pulse?.driver]?.source,pick(cycles,r.pulse?.phase),r.pulse?.slower?'해당':'',unsafe(r)?null:r.ps,...MarketRecovery.csv(r)]),'market-research'):'';
-        region.innerHTML=`<div class="mk-hint"><span>${guide}</span>${toggleEarly}
+        const skipped=MarketAccess.missing(book,data,filter,codes,!results.length,esc);
+        region.innerHTML=`${skipped}<div class="mk-hint"><span>${guide}</span>${toggleEarly}
           ${losses?`<a href="${study}/recovery" class="ui-link" data-m-loss-study>흑자 전 기업의 실제 성과와 실패 사례 →</a>`:
             early||filter.mode==='all'&&!filter.type&&!filter.query?'<button type="button" class="ui-link" data-m-losses>흑자 전 기업 찾기 →</button>':''}
           ${filter.mode==='picks'?`<a href="${study}" class="ui-link" data-m-caveat>과거 분산 선정 결과와 손실 사례 ${icon('right',14)}</a>`:''}</div>
