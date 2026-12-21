@@ -4,6 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const mk=global.MarketScreen=require('../site/market-screen.js');
 const company=global.MarketCompany=require('../site/market-company.js');
+const comparison=global.MarketComparison=require('../site/market-comparison.js');
 const lab=require('../site/market-validation.js');
 const study=name=>JSON.parse(fs.readFileSync(path.join(__dirname,'..','site','studies','market-'+name+'.json')));
 const report=study('validation');
@@ -226,3 +227,56 @@ test('industry signals reconcile to actual filings, overlapping cohorts, prices 
     }
   }
 });
+
+for (const [file,summary] of [['records','validation'],['vintage-records','vintages']]) {
+  test(file+' first issuer outcomes and size-matched peers use the original dates and all four prices',()=>{
+    const raw=study(file), report=study(summary);
+    assert.throws(()=>lab.expand({...raw,controls:'other'},report));
+    const rows=lab.expand(raw,report),average=n=>n.reduce((x,y)=>x+y,0)/n.length;
+    const broken=structuredClone(raw.matches);
+    const first=Object.values(broken).flat().find(x=>x[3].length===3);
+    first[3][0][0]=first[0];
+    assert.throws(()=>lab.expand({...raw,matches:broken},report));
+    const approx=(x,y)=>assert.ok(Math.abs(x-y)<.000501,JSON.stringify([x,y]));
+    for(const [months,h] of Object.entries(report.horizons)){
+      const s=h.issuerStudy,points=Object.fromEntries(h.series.map(x=>[x.day,x.benchmarks.SPY.gain]));
+      const find=(scope,timing,result='all')=>lab.filter(rows,{q:'',scope,timing,months,sort:'date',result});
+      const base=find('all','initial');
+      assert.equal(new Set(base.map(r=>r.cik)).size,s.baseline.total);
+      assert.equal(base.length,s.baseline.total);
+      assert.equal(find('all','initial','outside').length,s.baseline.five-s.lanes.union.eligible.five);
+      for (const [k,lane] of Object.entries(s.lanes)) {
+        const {matched:m,signal:g,eligible:e}=lane;
+        const all=find(k,'first'),initial=find(k,'initial'),complete=find(k,'paired');
+        assert.equal(new Set(all.map(r=>r.cik)).size,all.length);
+        assert.equal(all.length,g.total);
+        assert.equal(initial.length,e.total);
+        assert.equal(find(k,'initial','five').length,e.five);
+        assert.equal(find(k,'initial','half').length,e.half);
+        assert.equal(find(k,'first','missing').length,g.total-g.known);
+        assert.equal(find(k,'first','five').length,g.five);
+        const earlier=new Map();
+        for (const x of find(k,'')) earlier.set(x.cik,x.day);
+        for (const r of all) assert.equal(earlier.get(r.cik),r.day);
+        const spread=all.filter(x=>Array.isArray(x['m'+months])).map(x=>x['m'+months][0]-points[x.day]);
+        approx(average(spread),g.excess);
+        approx(average(spread.sort((a,b)=>a-b).slice(0,-3)),g.lessThree);
+        assert.equal(complete.length,m.complete);
+        assert.equal(all.filter(x=>x.match.others.length===3).length,m.placed);
+        const gaps=[];
+        for (const r of complete){
+          assert.equal(comparison.csv(r,months).length,comparison.headers.length);
+          const returns=r.match.others.map(({item:x})=>{
+            assert.equal(r.day,x.day);
+            assert.equal(x.sic.slice(0,2),r.sic.slice(0,2));
+            assert.ok(!(x.rank||x.stage==='relative'||x.step==='pass'));
+            return x['m'+months][0];
+          });
+          gaps.push(r['m'+months][0]-average(returns));
+        }
+        approx(average(gaps),m.gap);
+        assert.equal(gaps.filter(x=>x>0).length,m.wins);
+      }
+    }
+  });
+}

@@ -1,0 +1,176 @@
+"""Supplement the two historical studies with first-issuer and matched controls.
+
+No observation without a known first outcome is replaced by a subsequent one.
+Portfolio membership, entry dates and accounting judgements are unchanged.
+"""
+
+import argparse
+import hashlib
+import json
+from collections import defaultdict
+from pathlib import Path
+from statistics import mean, median
+
+from market_basis import keep
+from market_pairs import MAX_RATIO, NEIGHBORS
+from market_summary import write
+from review_prices import finite, positive
+
+CONTROL_HASH = "a5331eeb286656a397b4f336265b5187e08c6d157d1fea265cc0142c13cbe87c"
+MASKS = {"basket": 1, "candidate": 2, "discountTurn": 4, "room": 8, "union": 15}
+
+
+def bits(r):
+    return (
+        int(bool(r["slot"])) + 2 * bool(r["rank"]) + 4 * (r["stage"] == "relative") + 8 * (r["step"] == "pass")
+    )
+
+
+def keyed(groups, records):
+    index = defaultdict(dict)
+    for values in records["rows"]:
+        r = dict(zip(records["columns"], values, strict=True))
+        d = index[r["day"]]
+        if r["cik"] in d:
+            raise ValueError("duplicate issuer")
+        d[r["cik"]] = r
+    if set(index) != {g["day"] for g in groups}:
+        raise ValueError("different dates")
+    for group in groups:
+        data = index[group["day"]]
+        actual = {r["cik"]: bits(r) for r in data.values() if bits(r)}
+        if (
+            len(data) != group["total"]
+            or actual != {c: b for c, b, _, _ in group["rows"]}
+            or len(actual) != len(group["rows"])
+        ):
+            raise ValueError("mismatched selections")
+        for cik, _, cap, neighbors in group["rows"]:
+            if (
+                not positive(cap)
+                or len(neighbors) not in (0, NEIGHBORS)
+                or len(set(x[0] for x in neighbors)) != len(neighbors)
+            ):
+                raise ValueError("bad size or control count")
+            for other, size in neighbors:
+                if (
+                    other in actual
+                    or not positive(size)
+                    or max(size, cap) > MAX_RATIO * min(size, cap) + MAX_RATIO
+                    or data[cik]["sic"][:2] != data[other]["sic"][:2]
+                ):
+                    raise ValueError("control mismatch")
+            data[cik]["controls"] = [data[other] for other, _ in neighbors]
+    return index
+
+
+def first(items):
+    result = {}
+    for row in sorted(items, key=lambda x: x["day"]):
+        result.setdefault(row["cik"], row)
+    return list(result.values())
+
+
+def gain(row, n):
+    data = row["m" + str(n)]
+    if isinstance(data, list) and finite(data[0]):
+        return data[0]
+
+
+def average(values, fn=mean):
+    return round(fn(values), 3) if values else None
+
+
+def first_stats(group, n, spy):
+    known = [row for row in group if gain(row, n) is not None]
+    changes = [gain(row, n) for row in known]
+    spread = [gain(row, n) - spy[row["day"]] for row in known]
+    return keep(
+        total=len(group),
+        known=len(known),
+        mean=average(changes),
+        median=average(changes, median),
+        five=sum(x >= 400 for x in changes),
+        half=sum(x <= -50 for x in changes),
+        loss=sum(x < 0 for x in changes),
+        excess=average(spread),
+        medianExcess=average(spread, median),
+        wins=sum(v > 0 for v in spread),
+        lessThree=average(sorted(spread)[:-3]),
+        lower=average(
+            [(gain(row, n) if gain(row, n) is not None else -100) - spy[row["day"]] for row in group]
+        ),
+    )
+
+
+def compare(group, n):
+    placed = [row for row in group if row["controls"]]
+    used = set()
+    outcomes = []
+    harsh = []
+    for row in placed:
+        r = gain(row, n)
+        g = [gain(x, n) for x in row["controls"]]
+        harsh.append((r if r is not None else -100) - mean(x if x is not None else -100 for x in g))
+        if r is None or any(x is None for x in g):
+            continue
+        used.update(x["cik"] for x in row["controls"])
+        outcomes.append(r - mean(g))
+    return keep(
+        placed=len(placed),
+        complete=len(outcomes),
+        distinct=len(used),
+        gap=average(outcomes),
+        median=average(outcomes, median),
+        wins=sum(x > 0 for x in outcomes),
+        bothMissingLost=average(harsh),
+    )
+
+
+def evaluate(index, report, n):
+    spy = {g["day"]: g["benchmarks"]["SPY"]["gain"] for g in report["series"]}
+    active = [row for d, members in index.items() if d in spy for row in members.values()]
+    if len(active) != report["groups"]["all"]["n"] or any(row["m" + str(n)] is None for row in active):
+        raise ValueError("unknown holding period")
+    base = first(active)
+    lanes = {}
+    for name, mask in MASKS.items():
+        initial = [r for r in base if bits(r) & mask]
+        selected = first(r for r in active if bits(r) & mask)
+        lanes[name] = dict(
+            eligible=first_stats(initial, n, spy),
+            signal=first_stats(selected, n, spy),
+            matched=compare(selected, n),
+        )
+    return dict(baseline=first_stats(base, n, spy), lanes=lanes)
+
+
+def build(controls, folder):
+    raw = controls.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != CONTROL_HASH:
+        raise ValueError("the match list was not frozen on the same basis")
+    frozen = json.loads(raw)
+    for era, aggregate, audit in (
+        ("main", "market-validation", "market-records"),
+        ("vintage", "market-vintages", "market-vintage-records"),
+    ):
+        outputs = folder / (aggregate + ".json"), folder / (audit + ".json")
+        report, records = [json.loads(path.read_bytes()) for path in outputs]
+        if report["asof"] != records["asof"] or report.get("vintage") != records.get("vintage"):
+            raise ValueError("study dates do not match")
+        index = keyed(frozen[era], records)
+        report["controls"] = records["controls"] = CONTROL_HASH
+        records["matches"] = {x["day"]: x["rows"] for x in frozen[era]}
+        for n, h in report["horizons"].items():
+            h["issuerStudy"] = evaluate(index, h, n)
+            s = h["issuerStudy"]["lanes"]["union"]
+            print(era, n, s["signal"]["total"], s["matched"]["complete"], s["matched"].get("gap"))
+        write(outputs[0], report)
+        write(outputs[1], records)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("controls", type=Path)
+    parser.add_argument("folder", type=Path)
+    build(**vars(parser.parse_args()))

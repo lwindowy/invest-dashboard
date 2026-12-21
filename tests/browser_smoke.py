@@ -691,6 +691,15 @@ class Snapshot:
         loc('[data-m-record] summary').first.click()
         assert '매출 성장 10% 미만' in loc('.mk-case[open]').inner_text()
         self.visit(lab, '#mk [data-m-stats] h3')
+        loc('[data-m-first]').evaluate("el=>el.closest('details').open=true")
+        loc('[data-m-first] a[href*="/paired/"]').click()
+        loc('[data-m-record]').first.wait_for()
+        assert loc('[data-m-filter=timing]').input_value()=='paired'
+        loc('[data-m-record] summary').first.click()
+        assert loc('.mk-case[open] [data-m-pair]').count()
+        assert loc('.mk-case[open] .mk-table a[href*="sec.gov"]').count()>=4
+        self.check()
+        self.visit(lab,'#mk [data-m-stats] h3')
         loc('[data-m-kind]').select_option('loss')
         loc('.mk-case summary').first.click()
         assert loc('.mk-case[open] a[href*="sec.gov"]').count()

@@ -207,6 +207,14 @@
 .mk-panel .mk-audit-link { margin-top:14px; }
 .mk-panel .mk-archive .mk-controls { grid-template-columns:minmax(200px,1fr) 12% 16% 16% 16% 13%; gap:8px; margin:14px 0; }
 .mk-panel .mk-archive .mk-controls select { width:100%; }
+.mk-refine { border-block:1px solid var(--rule); padding:12px 0; margin:12px 0; }
+.mk-refine summary { color:var(--accent-ink); font-size:14px; cursor:pointer; }
+.mk-panel .mk-archive .mk-refine .mk-controls { grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr)); }
+.mk-panel [data-m-first] .mk-table th { min-width:109px; }
+.mk-panel [data-m-first] .mk-tools { gap:8px 16px; margin-top:12px; }
+@media(min-width:761px) {
+  .mk-panel [data-m-first] .mk-numbers { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
 .mk-panel [data-m-events] .mk-table td:last-child { min-width:195px; max-width:420px; white-space:normal; text-align:left; }
 @media(max-width:1120px) {
   .mk-panel .mk-archive .mk-controls { grid-template-columns:repeat(3,minmax(0,1fr)); }
