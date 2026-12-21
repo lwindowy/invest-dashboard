@@ -9,9 +9,11 @@
 종목을 넣었으면 그 티커를 added.txt 에 쓴다(갱신이 끝난 뒤 회사 소개를 바로 쓰게 하려고).
 """
 import json
+import datetime as dt
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,10 +38,27 @@ def lookup(symbol):
             tk = yf.Ticker(ticker)
             if len(tk.history(period="5d")) == 0:
                 continue
-            info = tk.info or {}
+            try:
+                info = tk.info or {}
+            except Exception:
+                info = {}
             return ticker, info.get("longName") or info.get("shortName") or ticker
         except Exception as exc:
             print(f"조회 실패 {ticker}: {exc}", file=sys.stderr)
+    # A missing quote need not block a US company whose public issuer
+    # directory and independently addressed filing list agree.
+    if re.fullmatch(r"[A-Z][A-Z0-9.-]{0,11}", symbol):
+        import watch_sources
+        try:
+            deadline = time.monotonic()+12
+            index = watch_sources.public_file("tickers.json", deadline)
+            cik = watch_sources.identify(index, symbol)
+            source = watch_sources.public_file(f"events/{cik}.json", deadline)
+            docs = watch_sources.events(source, symbol, cik, dt.datetime.now(dt.timezone.utc).date())
+            if any(x["form"] in watch_sources.REPORTS for x in docs):
+                return symbol, str(index[symbol]["name"])[:100]
+        except Exception as exc:
+            print(f"보조 공시 확인 실패 {symbol}: {type(exc).__name__}", file=sys.stderr)
     return None
 
 
@@ -76,18 +95,19 @@ def main():
         finish(f"관심 종목이 이미 {MAX_STOCKS}개입니다. 다른 종목을 삭제한 뒤 다시 요청해 주세요.")
     found = lookup(symbol)
     if not found:
-        finish(f"`{symbol}` 을(를) Yahoo Finance에서 찾지 못했습니다. 티커를 확인해 주세요. "
+        finish(f"`{symbol}` 을(를) 시세나 공시 자료에서 확인하지 못했습니다. 티커를 확인해 주세요. "
                "한국 종목은 숫자 6자리(예: 005930)로 적습니다.")
     ticker, long_name = found
     market = "kr" if re.search(r"\.K[SQ]$", ticker) else "us"
-    entry = {"ticker": ticker, "name": name or long_name}
+    entry = {"ticker": ticker, "name": name or long_name,
+             "addedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
     if market == "kr":  # 한국 종목은 티커로 뉴스가 검색되지 않아 영문 회사명으로 찾는다
         entry["news_q"] = long_name
     watch.setdefault(market, []).append(entry)
     CONFIG.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (ROOT / "added.txt").write_text(ticker + "\n", encoding="utf-8")
     finish(f"**{name or long_name} ({ticker})** 을(를) 관심 종목에 넣었습니다. 데이터 갱신과 배포가 성공하면 사이트에 반영됩니다. "
-           "회사 소개와 일부 지표는 자료가 준비된 뒤에 나옵니다.",
+           "종목 화면에서 자동 분석 진행 상황을 확인할 수 있습니다. 첫 보고서 목표는 등록 후 24시간 이내이며 확인하지 못한 자료는 따로 표시합니다.",
            f"관심 종목 추가: {ticker}")
 
 

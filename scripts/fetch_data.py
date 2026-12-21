@@ -47,6 +47,7 @@ import industry_scan
 import filing_backup
 import sector_demand
 import management_review
+import watch_research
 import research_profiles
 import kr_peers
 from refresh_check import load_dashboard, reuse_charts
@@ -105,13 +106,16 @@ def fetch_yahoo(symbols):
             time.sleep(5 * attempt)
         try:
             df = yf.download(todo, period="2y", interval="1d", group_by="ticker",
-                             auto_adjust=False, progress=False, threads=False)
+                             auto_adjust=False, progress=False, threads=False, actions=True)
         except Exception as exc:  # 네트워크·차단 등
             last_err = exc
             continue
         for s in todo:
             try:
-                bars = df[s][["High", "Low", "Close"]].dropna(subset=["Close"])
+                columns = ["High", "Low", "Close"]
+                if s.endswith((".KS", ".KQ")) and "Stock Splits" in df[s]:
+                    columns.append("Stock Splits")
+                bars = df[s][columns].dropna(subset=["Close"])
             except KeyError:
                 continue
             if len(bars) >= 2:
@@ -795,6 +799,45 @@ def period_returns(close, fx):
     return out
 
 
+def domestic_years(tk, fund, old, today):
+    """A Korean watch company has no SEC annual series. Reuse dated yearly statements for one week."""
+    if (old.get("currency") == "KRW" and old.get("annual") and
+            review_prices.recent(old.get("annualFetched"), today, 45)):
+        fund.update(annual=old["annual"], annualFetched=old["annualFetched"])
+        if review_prices.recent(old["annualFetched"], today, 6):
+            return
+    inc = tk.income_stmt
+    if inc.empty or not inc.columns.is_unique or "Total Revenue" not in inc.index:
+        return
+    flow = tk.cashflow
+    if flow.empty or not flow.columns.is_unique:
+        return
+    rows = []
+    for col in sorted(set(inc.columns) & set(flow.columns))[-5:]:
+        if col.date() > today:
+            continue
+        values = {"date": day(col)}
+        for frame, key, name in (
+            (inc, "revenue", "Total Revenue"), (inc, "op_income", "Operating Income"),
+            (inc, "net_income", "Net Income"), (inc, "gross_profit", "Gross Profit"),
+            (inc, "rnd", "Research And Development"), (flow, "ocf", "Operating Cash Flow"),
+            (flow, "capex", "Capital Expenditure"), (flow, "buyback", "Repurchase Of Capital Stock"),
+            (flow, "sbc", "Stock Based Compensation"), (flow, "dividends", "Cash Dividends Paid")
+        ):
+            value = num(frame.loc[name, col], 0) if name in frame.index else None
+            if value is not None:
+                # Payments are negative in Yahoo cash flows. Positive reversals are not distributions.
+                if key in ("buyback", "dividends"):
+                    if value > 0:
+                        continue
+                    value = -value
+                values[key] = value
+        if "revenue" in values and "ocf" in values and "capex" in values:
+            rows.append(values)
+    if rows and (not fund.get("annual") or rows[-1]["date"] >= fund["annual"][-1]["date"]):
+        fund.update(annual=rows, annualFetched=today.isoformat())
+
+
 def fundamentals(ticker, old, today, quotes=None):
     """재무 요약·실적·목표주가·공매도. 하루 한 번만 받는다(같은 날에는 이전 결과를 다시 쓴다)."""
     if old and old.get("fetched") == today.isoformat() and "debt_metrics" in old \
@@ -826,6 +869,14 @@ def fundamentals(ticker, old, today, quotes=None):
                   "date": day(pd.Timestamp(short_date, unit="s")) if short_date else None},
         "quarters": [], "earnings": {}, "debt_metrics": {},
     }
+    # Public corporate roles in the same Yahoo response. No personal contact data.
+    people = info.get("companyOfficers")
+    if isinstance(people, list):
+        fund["officers"] = [dict(name=x["name"][:90], role=x["title"][:120])
+                            for x in people if isinstance(x,dict)
+                            and isinstance(x.get("name"),str) and isinstance(x.get("title"),str)
+                            and x["name"].strip() and x["title"].strip()][:6]
+    bal = None
     try:  # 부채 지표: 개별 회사채 가격·CDS 대신 재무제표로 보는 신용 위험
         inc, bal = tk.quarterly_income_stmt, tk.quarterly_balance_sheet
         cols = sorted(inc.columns)[-4:]
@@ -857,10 +908,38 @@ def fundamentals(ticker, old, today, quotes=None):
                  "revenue": row(inc, "Total Revenue", col), "op_income": row(inc, "Operating Income", col),
                  "eps": row(inc, "Diluted EPS", col), "fcf": row(cf, "Free Cash Flow", col),
                  "capex": row(cf, "Capital Expenditure", col)}
+            for k, frame, name in [
+                ("net_income", inc, "Net Income"), ("gross_profit", inc, "Gross Profit"),
+                ("rnd", inc, "Research And Development"), ("ocf", cf, "Operating Cash Flow"),
+                ("sbc", cf, "Stock Based Compensation")
+            ]:
+                q[k] = row(frame, name, col)
+            for k, name in [("cash","Cash And Cash Equivalents"), ("short_investments","Other Short Term Investments"),
+                            ("debt","Total Debt"), ("debt_current","Current Debt"),
+                            ("current_assets","Current Assets"), ("current_liabilities","Current Liabilities"),
+                            ("inventory","Inventory"), ("receivables","Receivables")]:
+                if isinstance(bal, pd.DataFrame):
+                    q[k] = row(bal, name, col)
+            if (ticker.endswith((".KS", ".KQ")) and info.get("financialCurrency") == "KRW"
+                    and info.get("currency") == "KRW" and info.get("symbol") == ticker):
+                q["commonIncome"] = row(inc, "Net Income Common Stockholders", col)
+                q["avgDiluted"] = row(inc, "Diluted Average Shares", col)
+                if isinstance(bal, pd.DataFrame):
+                    for k, name in [("inProgress","Work In Process"), ("materials","Raw Materials"),
+                                    ("finished","Finished Goods"), ("otherStock","Other Inventories"),
+                                    ("allowance","Inventories Adjustments Allowances"),
+                                    ("deferred","Current Deferred Revenue")]:
+                        q[k] = row(bal, name, col)
             if q["revenue"] is not None:
                 fund["quarters"].append(q)
     except Exception as exc:
         print(f"[참고] 분기 실적 {ticker}: {exc}", file=sys.stderr)
+    if (ticker.endswith((".KS", ".KQ")) and info.get("financialCurrency") == "KRW"
+            and info.get("currency") == "KRW" and fund["quarters"]):
+        try:
+            domestic_years(tk, fund, old or {}, today)
+        except Exception as exc:
+            print(f"[참고] 국내 연간 실적 {ticker}: {type(exc).__name__}", file=sys.stderr)
     try:  # 다음 실적 발표 일정과 지난 실적 기록(예상 대비 EPS, 발표 후 주가 반응)
         fund["earnings"] = earnings.build(tk, ticker, today, KST)
     except Exception as exc:
@@ -953,6 +1032,19 @@ def estimate_log(old, fund, today):
     return [v for v in history if v["day"] != day] + [{"day": day, "event": event, "eps": value}]
 
 
+def split_window(bars):
+    """Keep a bounded daily split check from the same KR price request. Missing actions are unknown."""
+    if "Stock Splits" not in bars or not bars.index.is_unique or not bars.index.is_monotonic_increasing:
+        return None
+    values = bars["Stock Splits"]
+    if len(values) < 2 or not values.eq(0).fillna(False).all():
+        return None
+    dates = values.index
+    if (dates[1:] - dates[:-1]).max() > pd.Timedelta(days=14):
+        return None
+    return dict(start=day(dates[0]), end=day(dates[-1]), tradingDays=len(values))
+
+
 def stock_detail(entry, market, row, ctx, old):
     """종목 한 장 요약에 필요한 값. 가격 계열은 매번, 재무 계열은 하루 한 번 갱신한다."""
     bars = ctx["yahoo"][entry["ticker"]]
@@ -973,6 +1065,8 @@ def stock_detail(entry, market, row, ctx, old):
     except Exception as exc:
         warn(f"재무 {entry['ticker']}", exc)
         detail["fund"] = {**old_fund, "stale": True} if old_fund else None
+    if market == "kr":
+        detail["splitWindow"] = split_window(bars)
     detail["eps_log"] = estimate_log(old, detail["fund"], ctx["today"])
     detail["news"] = stock_news(entry, (old or {}).get("news"), (detail["fund"] or {}).get("long_name"))
     return detail
@@ -1579,6 +1673,7 @@ def company_analysis(data, prev, universe, smap, scr, fin, review_day, quotes, f
         data["sectorDemand"] = sector_demand.build(data, scan_result, fin, review_day)
     except Exception as exc:
         warn("산업별 수요 근거", type(exc).__name__)
+    return scan_result
 
 
 def source_health(ctx, data, fin, universe, fred_ids):
@@ -1712,6 +1807,8 @@ def main():
                 else:
                     watch[market].append({"ticker": entry["ticker"], "name": entry["name"], "market": market,
                                           "currency": "KRW" if market == "kr" else "USD", "price": None, "error": True})
+            if entry.get("addedAt"):
+                watch[market][-1]["addedAt"] = entry["addedAt"]
 
     ctx["series_out"], ctx["stocks_out"] = out_series, stocks
     bench = None
@@ -1870,14 +1967,29 @@ def main():
                                                    review_day, ctx["quotes"])
     except Exception as exc:
         warn("검토 기업 가격", type(exc).__name__)
-    company_analysis(data, prev, universe, smap, scr, fin, review_day, ctx["quotes"], out.parent)
+    scan = company_analysis(data, prev, universe, smap, scr, fin, review_day, ctx["quotes"], out.parent)
+    missing = {x["ticker"]:dict(x) for market in watch.values() for x in market
+               if x.get("error") and x["ticker"] not in stocks}
+    valid_profiles = {}
+    try:
+        valid_profiles, _ = profiles.validate(prof_result, set(stocks) | set(missing))
+        for ticker, entry in missing.items():
+            if p := valid_profiles["items"].get(ticker):
+                entry["profile"] = p
+    except Exception as exc:
+        warn("기업 소개 대기 목록", type(exc).__name__)
+    try:
+        data["watchResearch"] = watch_research.build(config, prev, data, fin, scan or {}, screen=scr,
+                                                     extras=missing, warn=warn)
+    except Exception as exc:
+        warn("관심 기업 분석", type(exc).__name__)
     data["sourceHealth"] = source_health(ctx, data, fin, universe, fred_ids)
     try:
-        n_ai = ai_export.write(data, fin, out.parent / "ai")
+        n_ai = ai_export.write(data, fin, out.parent / "ai", extras=missing)
     except Exception as exc:
         warn("AI용 요약 파일", exc)
         n_ai = 0
-    (out.parent / "profile_queue.json").write_text(json.dumps(profiles.build_queue(data, prof_result, today), ensure_ascii=False, indent=1), encoding="utf-8")
+    (out.parent / "profile_queue.json").write_text(json.dumps(profiles.build_queue(data, valid_profiles, today, missing), ensure_ascii=False, indent=1), encoding="utf-8")
     (out.parent / "news_queue.json").write_text(json.dumps(news_ai.build_queue(data, news_result, dt.datetime.now(KST)), ensure_ascii=False, indent=1), encoding="utf-8")
     (out.parent / "brief.json").write_text(json.dumps(build_brief(data), ensure_ascii=False, indent=1, allow_nan=False), encoding="utf-8")
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")

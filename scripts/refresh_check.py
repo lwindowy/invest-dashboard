@@ -5,6 +5,8 @@ import json
 import math
 from pathlib import Path
 
+import watch_checks
+
 
 def load_dashboard(path):
     """A missing or truncated --prev is never permission to start over."""
@@ -16,7 +18,8 @@ def load_dashboard(path):
         if not isinstance(obj.get(name), dict) or not obj[name]:
             raise ValueError(f"{path.name} {name} 자료 없음")
     empty_watch = all(obj["watchlist"].get(market) == [] for market in ("us", "kr"))
-    if not isinstance(obj.get("stocks"), dict) or bool(obj["stocks"]) == empty_watch:
+    if not isinstance(obj.get("stocks"), dict) or (bool(obj["stocks"]) == empty_watch
+            and (empty_watch or not watch_checks.no_quotes(obj))):
         raise ValueError(f"{path.name} 관심 목록과 종목 상세 자료 확인 필요")
     if not isinstance(obj.get("valuation", {}).get("history"), dict):
         raise ValueError(f"{path.name} 포워드 PER 이력 확인 필요")
@@ -77,6 +80,17 @@ def verify_stock_files(folder, data):
         quote = stock.get("price") or {}
         if any(quote.get(k) != data["stocks"][ticker].get(k) for k in ("price", "asof")):
             raise ValueError(f"{ticker} 주가 또는 기준일 불일치")
+    if data.get("watchResearch"):
+        for market, rows in data["watchlist"].items():
+            for row in rows:
+                t=row["ticker"]
+                if t in data["stocks"]:
+                    continue
+                item=read("ai/" + file_name(t))
+                if (not row.get("error") or row.get("price") is not None or item.get("ticker") != t
+                        or item.get("market") != market or (item.get("about") or {}).get("generated_at") != stamp
+                        or (item.get("price") or {}).get("price","absent") is not None):
+                    raise ValueError(f"{t} 신규 종목 입력 불일치")
 
 
 def verify_valuation(previous, current):
@@ -236,6 +250,7 @@ def verify_output(folder, previous):
     for market, rows in data["watchlist"].items():
         if len(rows) != len({s["ticker"] for s in rows}):
             raise ValueError(f"{market} 관심 종목 중복")
+    watch_checks.verify(previous, data)
     verify_stock_files(folder, data)
     if data.get("industryScan"):
         scan = json.loads((folder / "industry-scan.json").read_text(encoding="utf-8"))
@@ -243,11 +258,17 @@ def verify_output(folder, previous):
     if not data.get("replay", {}).get("counts"):
         raise ValueError("주간 후처리 결과 누락")
     print(f"갱신 검사 통과 · 주간 이력 {len(data['weeklyAudit'])}주 · 차트 {len(history)}개")
+    return data
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--folder", type=Path, default=Path("site/data"))
     parser.add_argument("--prev", type=Path)
+    parser.add_argument("--watch-summary", type=Path)
     args = parser.parse_args()
-    verify_output(args.folder, load_dashboard(args.prev) if args.prev else {})
+    current = verify_output(args.folder, load_dashboard(args.prev) if args.prev else {})
+    if args.watch_summary:
+        status=watch_checks.summary(current)
+        with args.watch_summary.open("a",encoding="utf-8") as f:
+            f.write(status)

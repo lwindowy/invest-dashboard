@@ -1,7 +1,7 @@
 /* Optional OpenDART observations. No browser requests or client credentials. */
 function dartPanel(data, onlyTicker, {box, esc, fmt, csvBtn}) {
   const watched = (data.watchlist?.kr || []).filter(s =>
-    ['005930.KS','000660.KS'].includes(s.ticker) && (!onlyTicker || s.ticker===onlyTicker));
+    (['005930.KS','000660.KS'].includes(s.ticker) || data.dart?.[s.ticker]) && (!onlyTicker || s.ticker===onlyTicker));
   if (!watched.length) return '';
   const title='국내 공시와 연결 실적 · DART';
   if (!data.dart) {

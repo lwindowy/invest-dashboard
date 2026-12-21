@@ -136,7 +136,7 @@ def exact_amount(observations):
     return None
 
 
-def instance(raw, cik, filing, cumulative=False):
+def instance(raw, cik, filing, cumulative=False, balances=()):
     """Only consolidated, single-unit USD and the exact end of this report."""
     parser = etree.XMLParser(resolve_entities=False, load_dtd=False, no_network=True, huge_tree=False)
     root = etree.fromstring(raw, parser)
@@ -181,7 +181,7 @@ def instance(raw, cik, filing, cumulative=False):
         tag, ns = name.localname, name.namespace or ""
         if ns.startswith("http://xbrl.sec.gov/dei/") and tag in ("DocumentPeriodEndDate", "DocumentType"):
             headers[tag].add(x.text)
-        if (not ns.startswith("http://fasb.org/us-gaap/") or tag not in (*REVENUE, RPO)
+        if (not ns.startswith("http://fasb.org/us-gaap/") or (tag not in (*REVENUE, RPO) and tag not in balances)
                 or x.get("unitRef") not in units):
             continue
         try:
@@ -202,6 +202,9 @@ def instance(raw, cik, filing, cumulative=False):
     row = dict(end=str(end), filed=filing["filed"], acc=filing["acc"])
     if amount := single("instant", (RPO,)):
         row["rpo"] = amount[1]
+    if balances:
+        row["balances"] = {tag: v[1] for tag in balances if (v := single("instant",(tag,)))}
+        row["form"] = filing["form"]
     for key in ("quarter", "prior"):
         if result := single(key, REVENUE):
             row[key] = [REVENUE.index(result[0]), result[1]]
@@ -213,7 +216,7 @@ def instance(raw, cik, filing, cumulative=False):
     return row
 
 
-def series(archive, cumulative=False):
+def series(archive, cumulative=False, balances=()):
     """The catalog puts its manifest before the instances. Decode one instance at a time."""
     m, eligible = None, {}
     filings = []
@@ -235,7 +238,7 @@ def series(archive, cumulative=False):
             continue
         if m is None:
             raise ValueError("instance before manifest")
-        if path in eligible and (row := instance(body, cik, eligible[path], cumulative)):
+        if path in eligible and (row := instance(body, cik, eligible[path], cumulative, balances)):
             filings.append(row)
     if m is None:
         raise ValueError("missing manifest")

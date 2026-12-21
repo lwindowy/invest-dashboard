@@ -139,6 +139,76 @@ class Snapshot:
             assert not loc("[data-retry-stock]").count(), ticker
             self.check()
 
+    def watch_research(self, ticker):
+        """Filtering, opening, live reloading, calculation and first quote outages."""
+        book = self.data.get("watchResearch") or {}
+        if ticker not in book.get("items", {}):
+            return
+        p, loc = self.page, self.page.locator
+        self.visit("stocks", "#wr-queue summary")
+        assert not loc("#wr-queue details[open]").count()
+        loc("#wr-queue summary").click()
+        anchors = loc("#wr-queue .wr-list a")
+        assert anchors.count() == len(book["items"])
+        loc("[data-watch-scope=kr]").click()
+        assert anchors.count() == len(self.data["watchlist"]["kr"])
+        loc("[data-watch-scope=all]").click()
+        loc("#watch-query").fill(ticker.lower())
+        href = f"#stocks/{ticker}/research"
+        assert anchors.count() == loc(".watch-row").count()
+        loc(f'#wr-queue a[href="{href}"]').click()
+        loc("#wr-note[open]").wait_for()
+        assert p.url.endswith(href)
+        self.check()
+        self.visit("stocks/" + ticker, "#wr-note summary")
+        assert not loc("#wr-note[open]").count()
+        loc("#wr-note>summary").click()
+        loc("#wr-note details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+        self.check()
+        assert "24시간" in loc("#wr-note").inner_text()
+        assert loc("#wr-note .wr-version").count() == len(book["items"][ticker]["history"])
+        assert loc("#wr-note a").evaluate_all("els=>els.every(a=>a.protocol==='https:' && a.rel.includes('noopener'))")
+        calc = loc("#wr-note .wr-calc")
+        if calc.count():
+            fields = calc.locator("input")
+            before = calc.locator("output").inner_text()
+            fields.nth(0).fill("25")
+            fields.nth(1).fill("-100")
+            assert "허용" in calc.locator("output").inner_text()
+            fields.nth(1).fill("3")
+            assert "3년 누적" in calc.locator("output").inner_text() != before
+            fields.nth(1).blur()
+        later = (dt.datetime.fromisoformat(self.data["generated_at"]) + dt.timedelta(minutes=30)).isoformat()
+        self.override["dashboard"] = {**self.data, "generated_at": later}
+        p.evaluate("window.refresh()")
+        loc("#apply-update").wait_for()
+        assert loc("#wr-note[open]").count()
+        if calc.count():
+            assert calc.locator("input").nth(1).input_value() == "3"
+        loc("#apply-update").click()
+        loc("#apply-update").wait_for(state="hidden")
+        self.check()
+        del self.override["dashboard"]
+        for t, record in book["items"].items():
+            self.visit("stocks/" + t + "/research", "#wr-note[open]")
+            loc("#wr-note details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+            self.check()
+            if record.get("report"):
+                assert loc("#wr-note .wr-progress").count() == 1
+        # One issuer, first refresh, no chart. A report is still usable.
+        row = dict(ticker=ticker, market="us", name=ticker, price=None, error=True, currency="USD")
+        self.override["dashboard"] = {**self.data, "stocks": {}, "watchlist": {"us": [row], "kr": []},
+                                      "watchResearch": {**book, "items": {ticker: book["items"][ticker]}}}
+        self.visit("stocks/" + ticker + "/research", "#wr-note[open]")
+        p.reload()
+        loc("#wr-note[open]").wait_for()
+        assert loc("#view").get_by_text("가격을 받지 못했습니다", exact=False).count()
+        assert not loc("#calcout").count()
+        loc("#view .back").first.click()
+        loc("#wr-queue summary").wait_for()
+        self.check()
+        self.override.clear()
+
     def dialogs(self, ticker):
         p, loc = self.page, self.page.locator
         self.visit("stocks/" + ticker, f'#fin[data-t="{ticker}"]')
@@ -1276,6 +1346,10 @@ def main():
             smoke.peers()
             smoke.search()
             smoke.page.context.close()
+            if smoke.data.get("watchResearch"):
+                watch = Snapshot(browser, args.data, width)
+                watch.watch_research(args.ticker)
+                watch.page.context.close()
             recovery = Snapshot(browser, args.data, width)
             recovery.recovery(args.ticker)
             recovery.page.context.close()

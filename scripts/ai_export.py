@@ -139,7 +139,7 @@ def index_file(data, files):
     }
 
 
-def write(data, fin_all, out_dir):
+def write(data, fin_all, out_dir, extras=None):
     out_dir.mkdir(parents=True, exist_ok=True)
     base = site_url(data) + "data/ai/"
     files = []
@@ -154,6 +154,16 @@ def write(data, fin_all, out_dir):
             files.append({"ticker": t, "name": row["name"], "market": market, "url": base + name,
                           "has_sec_financials": body["financials"] is not None})
     names = {file_name(f["ticker"]) for f in files} | {"index.json"}
+    # A first profile can be researched before a chart is available. The
+    # published calculator index still covers only stocks with price detail.
+    for t, row in (extras or {}).items():
+        if t in data["stocks"] or not row.get("error") or row.get("ticker") != t:
+            continue
+        view = dict(data, stocks={t:row})
+        body = stock_file(view, fin_all, t)
+        name = file_name(t)
+        (out_dir / name).write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+        names.add(name)
     for old in out_dir.glob("*.json"):   # 관심 종목에서 뺀 종목의 파일은 지운다
         if old.name not in names:
             old.unlink()
