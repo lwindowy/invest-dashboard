@@ -137,3 +137,65 @@ def verify(previous, current):
             if expected and expected <= when and expected != timestamp(item.get("started")):
                 raise ValueError(f"{t} 등록 시각 변경")
             check_item(item, prior, t, market, when)
+
+
+def summary(current):
+    """Daily operation check. Only explicit registrations enter the 24h denominator."""
+    import re
+
+    book = current.get("watchResearch") or {}
+    if book.get("version") != 1 or "items" not in book:
+        raise ValueError("신규 배포에 관심 기업 분석이 없습니다")
+    now = timestamp(current["generated_at"])
+    tracked = book["items"]
+    total = len(tracked)
+    ready = sum(
+        (entry.get("report") or {}).get("state") == "ready" and not entry.get("interrupted")
+        for entry in tracked.values()
+    )
+    first = sum(bool(i.get("firstReport")) for i in tracked.values())
+    rows = []
+    counted = on_time = closed = covered = 0
+    for entries in current["watchlist"].values():
+        for row in entries:
+            symbol = row["ticker"]
+            entry = tracked[symbol]
+            if not timestamp(row.get("addedAt")):
+                continue
+            counted += 1
+            deadline = timestamp(entry["deadline"])
+            initial = timestamp(entry.get("firstReport"))
+            complete = timestamp(entry.get("firstComplete"))
+
+            def label(stamp):
+                if stamp:
+                    return "기한 내" if stamp <= deadline else "기한 초과"
+                return "기한 경과" if now >= deadline else "진행 중"
+
+            if now >= deadline:
+                closed += 1
+                on_time += int(initial is not None and initial <= deadline)
+                covered += int(complete is not None and complete <= deadline)
+            if (
+                entry.get("interrupted")
+                or not initial
+                or not complete
+                or initial > deadline
+                or complete > deadline
+            ):
+                if not re.fullmatch(r"[A-Z0-9][A-Z0-9.-]{0,11}", symbol):
+                    symbol = "종목 확인"
+                fields = (entry.get("report") or {}).get("coverage") or {}
+                state = "재시도" if entry.get("interrupted") else f"{sum(fields.values())}/{len(fields)}"
+                rows.append(f"| {symbol} | {label(initial)} | {label(complete)} | {state} |")
+    text = [
+        "### 관심 기업 분석 점검",
+        "",
+        f"관심 기업 {total}곳 · 첫 분석 기록 {first}곳 · 현재 주요 항목 확인 {ready}곳",
+        "",
+        f"등록 시각이 있는 {counted}곳 중 24시간이 지난 {closed}곳의 기한 내 첫 분석은 {on_time}곳, 주요 항목 확인은 {covered}곳입니다.",
+        "기존 목록의 일괄 분석은 기한 집계에서 제외합니다. 시각은 수집 기준이며 실제 배포 완료와 차이가 있습니다.",
+    ]
+    if rows:
+        text += ["", "| 종목 | 첫 분석 | 주요 항목 최초 확인 | 현재 확인 |", "| --- | --- | --- | --- |", *rows]
+    return "\n".join(text) + "\n"

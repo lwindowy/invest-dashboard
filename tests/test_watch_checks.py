@@ -95,3 +95,23 @@ class Publication(unittest.TestCase):
         watch_checks.verify(after, gone)
         with self.assertRaises(ValueError):
             watch_checks.verify(after, dict(gone, watchResearch=next_book))
+
+    def test_operation_counts_registered_users_not_the_initial_catchup(self):
+        data = first()
+        with self.assertRaises(ValueError):
+            watch_checks.summary(snapshot())
+        initial = deepcopy(data)
+        initial["watchlist"]["us"][0].pop("addedAt")
+        text = watch_checks.summary(initial)
+        self.assertIn("등록 시각이 있는 0곳", text)
+        self.assertNotIn(T, text)
+        self.assertIn("기한 내 | 진행 중", watch_checks.summary(data))
+        item = data["watchResearch"]["items"][T]
+        data["generated_at"] = item["deadline"]
+        text = watch_checks.summary(data)
+        self.assertIn("24시간이 지난 1곳의 기한 내 첫 분석은 1곳, 주요 항목 확인은 0곳", text)
+        self.assertIn("기한 내 | 기한 경과", text)
+        item["firstComplete"] = item["deadline"]
+        self.assertNotIn("| " + T + " |", watch_checks.summary(data))
+        item["firstComplete"] = "2026-12-23T00:00:00+09:00"
+        self.assertIn("기한 내 | 기한 초과", watch_checks.summary(data))

@@ -258,11 +258,17 @@ def verify_output(folder, previous):
     if not data.get("replay", {}).get("counts"):
         raise ValueError("주간 후처리 결과 누락")
     print(f"갱신 검사 통과 · 주간 이력 {len(data['weeklyAudit'])}주 · 차트 {len(history)}개")
+    return data
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--folder", type=Path, default=Path("site/data"))
     parser.add_argument("--prev", type=Path)
+    parser.add_argument("--watch-summary", type=Path)
     args = parser.parse_args()
-    verify_output(args.folder, load_dashboard(args.prev) if args.prev else {})
+    current = verify_output(args.folder, load_dashboard(args.prev) if args.prev else {})
+    if args.watch_summary:
+        status=watch_checks.summary(current)
+        with args.watch_summary.open("a",encoding="utf-8") as f:
+            f.write(status)
