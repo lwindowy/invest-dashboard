@@ -1039,6 +1039,14 @@ class Snapshot:
         self.failed.add("industry-scan")
         self.visit("opportunities/explore/value", "#ig .ig-empty button")
         backup = self.data.get("filingBackup", {}).get("watch", {})
+        records = self.data.get("filingBackup", {}).get("index", {}).get("records", {})
+        filings = {t: r for t, r in records.items() if "new" in r}
+        if filings:
+            assert loc(".fb-board[open] .fb-links a").count() == len(filings)
+            for t, record in filings.items():
+                href = loc(".fb-links a").filter(has_text=re.compile(rf"^{re.escape(t)} ")).get_attribute("href")
+                assert href.endswith(record["new"]["acc"] + "-index.html")
+                assert href.startswith(f'https://www.sec.gov/Archives/edgar/data/{record["cik"]}/')
         if backup:
             assert loc(".fb-board[open] .fb-pairs details").count() == len(backup)
             first = loc(".fb-pairs details").first
@@ -1056,9 +1064,12 @@ class Snapshot:
             loc("#ig .ig-empty").wait_for()
             return
         loc("#ig-scope").wait_for()
-        if backup and not g.get("fresh"):
+        if backup:
             loc(".fb-board>summary").click()
             assert loc(".fb-pairs details").count() == len(backup)
+            assert loc(".fb-links a").count() == sum(
+                1 for r in g["rows"] if r["t"] in filings and filings[r["t"]]["cik"] == r["cik"]
+                and filings[r["t"]]["anchor"] == r["acc"])
             self.check()
             loc(".fb-board>summary").click()
         assert loc("[data-ig-mode=both] b").inner_text().replace(",", "") == str(g["stats"]["both"])

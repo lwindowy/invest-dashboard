@@ -26,10 +26,11 @@ const FilingBackup = (() => {
     function report(record,asof) {
       const {new:n,quarter:q}=record;
       return `<p>${external(url(record.cik,n.acc),n.date+' '+n.form)} · ${esc(n.end)} 종료</p>
-        ${n.amended?'<p>같은 분기에 정정 또는 복수 공시가 있어 수치 비교를 보류합니다.</p>':q?
+        ${n.withdrawal?'<p>기존 재무제표 신뢰 철회 공시가 있습니다. 대상 기간을 확인하기 전까지 수치 비교를 보류합니다.</p>':
+          n.amended?'<p>같은 분기에 정정 또는 복수 공시가 있어 수치 비교를 보류합니다.</p>':q?
           `<p>매출 <b>${money(q.sales)}백만 달러</b> · 전년 동기 대비 ${pct(q.growth)}<br>영업이익률 <b>${pct(q.margin)}</b> · 전년 대비 ${pct(q.change,'%p')}</p>`:
           '<p>보고서 접수만 확인했습니다. 분기 수치는 대조 대기 중입니다.</p>'}
-        <small>${external(source,'공개 재가공 자료')} · ${esc(asof)} 기준. 기존 분기 비교와 순위는 유지합니다.</small>`;
+        <small>${external(source,'공개 재가공 자료')} · 목록 ${esc(asof)} 기준${record.checked?' · 수치 조회 '+esc(record.checked):''}. 기존 분기 비교와 순위는 유지합니다.</small>`;
     }
     function overview(d,rows=[],force=false) {
       const b=d.filingBackup;
@@ -38,17 +39,25 @@ const FilingBackup = (() => {
       const watch=Object.entries(b.watch || {});
       const reports=Object.entries(at?.records || {}).filter(([t,v])=>{
         const r=issuers.get(t);
-        return v.new && r?.cik===v.cik && r.acc===v.anchor;
-      });
+        return v.new && ((force && !rows.length) || (r?.cik===v.cik && r.acc===v.anchor));
+      }).sort(([a],[b])=>a.localeCompare(b));
       if (!watch.length && !reports.length && !at?.asof) return '';
-      const title=[watch.length?'관심 '+watch.length+'곳':'',reports.length?'새 분기 '+reports.length+'곳':''].filter(Boolean).join(' · ');
+      const title=[watch.length?'관심 '+watch.length+'곳':'',reports.length?'새 공시 '+reports.length+'곳':''].filter(Boolean).join(' · ');
       const link=t=>issuers.has(t)?`<a class="ui-link" href="${jump(t)}">${esc(t)} 분석 →</a>`:
         `<a class="ui-link" href="#stocks/${encodeURIComponent(t)}">${esc(t)} 종목 →</a>`;
-      return `<details class="fb-board"${force?' open':''}><summary>대체 자료 <span>${title || '공시 목록'}</span></summary>
+      const fresh=reports.length?`<h4>비교표보다 새로 나온 보고서</h4>
+        <table class="fb-links rb-data"><caption>분기 매출은 전년 동기 대비 · 종목을 누르면 ${force?'공시 원문':'기업 분석'}이 열립니다.</caption>
+          <thead><tr><th scope="col">종목</th><th scope="col">결산일</th><th scope="col">매출 증가율</th><th scope="col">영업이익률</th></tr></thead>
+          <tbody>${reports.map(([t,x])=>`<tr>
+            <th scope="row">${force?external(url(x.cik,x.new.acc),t):`<a class="ui-link" href="${jump(t)}">${esc(t)} →</a>`}</th>
+            <td>${esc(x.new.end)}</td>${x.new.withdrawal || x.new.amended?'<td colspan="2">정정·철회 확인</td>':
+              !x.quarter?'<td colspan="2">원문 대조 대기</td>':`<td>${pct(x.quarter.growth)}</td><td>${pct(x.quarter.margin)}</td>`}
+          </tr>`).join('')}</tbody></table>`:'';
+      return `<details class="fb-board"${force?' open':''}><summary>${at?'대체 자료':'재무 대조'} <span>${title || '공시 목록'}</span></summary>
         <p>참고용입니다. 신규 선정과 알림에는 반영하지 않습니다.</p>
         ${at?.asof?`<small>${external(source,'공개 공시 목록')} ${esc(at.asof)} 기준 · ${fmt(at.total,0)}곳 중 ${fmt(at.matched,0)}곳 연결${at.unavailable?' · 수집 실패로 보관본 표시':''}. 목록에 없는 공시는 있을 수 있습니다.</small>`:
           at?.unavailable?'<small>보조 공시 목록도 확인하지 못했습니다.</small>':''}
-        ${reports.length?`<h4>비교표보다 새 공시</h4><div class="fb-links">${reports.map(([t])=>link(t)).join('')}</div>`:''}
+        ${fresh}
         ${watch.length?`<h4>관심 종목 분기 실적</h4><small>야후 자료 · 각 종목을 열면 출처별 금액을 볼 수 있습니다.</small>
           <div class="fb-pairs">${watch.map(([t,q])=>`<details><summary>${esc(t)} <span>${q.official?.different?.length?'금액 차이 · ':''}${esc(q.end)}</span></summary>
             ${yahoo(t,q)}<p>${link(t)}</p></details>`).join('')}</div>`:''}</details>`;

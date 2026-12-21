@@ -17,8 +17,9 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
   const current=(k,key)=>k===key?' aria-current="page"':'';
   function status(d) {
     const r=d.dailyReview;
+    const b=d.sourceHealth?.sec?.backup;
     if (r?.paused && String(r.paused).includes('SEC') && d.reviewDay===today() &&
-        d.sourceHealth?.sec?.backup?.updated) return '대체 자료 사용';
+        (b?.updated || (b?.quarters && !b.unavailable))) return '대체 자료 사용';
     if (r?.paused) return String(r.paused).includes('SEC')?'SEC 자료 대기':'심사 일시정지';
     if (!r || r.date!==today() || !r.results?.length) return '심사 자료 대기';
     if (r.results.some(x=>!['보류','조건부 검토','정성 검토','자료 부족'].includes(x.status))) return '심사 미완료';

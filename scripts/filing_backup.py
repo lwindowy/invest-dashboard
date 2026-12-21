@@ -26,7 +26,7 @@ ACC = re.compile(r"[0-9]{10}-[0-9]{2}-[0-9]{6}")
 
 
 def number(n):
-    return n if type(n) in (int, float) and abs(n) < 1e17 and math.isfinite(n) else None
+    return n if type(n) in (int, float) and abs(n) < 1e17 and math.isfinite(n) and (not n or abs(n) >= .01) else None
 
 
 def day(s):
@@ -189,6 +189,8 @@ def index(data, rows, today):
         if not recent(filed, today, 90):
             continue
         period = doc.get("period") or ""
+        if form.startswith("8-") and not isinstance(doc["items"], list):
+            raise ValueError("invalid item list")
         codes = sorted(ITEMS.keys() & set(doc["items"])) if form.startswith("8-") else []
         for t in tickers:
             if acc in docs[t]:
@@ -225,6 +227,10 @@ def index(data, rows, today):
             record["new"] = dict(end=end, date=filed, form=form, acc=acc,
                                  amended=any(v[1].endswith("/A") and v[2] == end for v in group.values())
                                  or sum(x[0] == end for x in newer) > 1)
+            # Item 4.02 does not identify the affected quarter here. Hold the
+            # mirror numbers until the issuer's actual non-reliance notice is read.
+            if any("4.02" in e[3] for e in events):
+                record["new"]["withdrawal"] = True
         records[t] = record
     if not matched or len(data["rows"]) < 1000:
         raise ValueError("insufficient index")
@@ -235,20 +241,22 @@ def extract(company, t, record, original):
     """Do not reconstruct free cash flow from reclassified mirror capex."""
     new = record["new"]
     checks = company.get("checks") or {}
-    if (company.get("cik") != record["cik"] or t not in company.get("tickers", [])
-            or new["form"] != "10-Q" or new["amended"] or checks.get("reconciles") != "ok"
+    if (company.get("cik") != record["cik"] or not isinstance(company.get("tickers"), list)
+            or t not in company["tickers"] or company.get("currency", "USD") != "USD"
+            or new["form"] != "10-Q" or new["amended"] or new.get("withdrawal") or checks.get("reconciles") != "ok"
             or checks.get("revenue") != "ok" or checks.get("latest_quarter_end") != new["end"]
             or not 75 <= period_gap(new["end"], original["end"]) <= 105):
         return
     rows = {}
     for q in company.get("quarterly", []):
         end = q["period_end"]
-        if end in rows or not day(end):
+        if (end in rows or not day(end) or end > new["end"]
+                or q.get("filed") and (not day(q["filed"]) or not end <= q["filed"] <= new["date"])):
             return
         rows[end] = q
     q = rows.get(new["end"], {})
-    if (q.get("form") != "10-Q" or q.get("filed") != new["date"]
-            or rows.get(original["end"], {}).get("revenue") != original.get("sales")):
+    base = number(rows.get(original["end"], {}).get("revenue"))
+    if (q.get("form") != "10-Q" or q.get("filed") != new["date"] or base is None or base != original.get("sales")):
         return
     return quarterly(rows, new["end"], "revenue", "operating_income")
 
@@ -270,12 +278,14 @@ def refresh(previous, rows, today, read=download):
     pending = []
     for t, record in latest["records"].items():
         new = record.get("new")
-        if not new or new["form"] != "10-Q" or new["amended"]:
+        if not new or new["form"] != "10-Q" or new["amended"] or new.get("withdrawal"):
             continue
         old = prior.get("records", {}).get(t, {})
         if (old.get("cik") == record["cik"] and old.get("anchor") == record["anchor"]
                 and old.get("new") == new and old.get("quarter")):
             record["quarter"] = old["quarter"]
+            if old.get("checked"):
+                record["checked"] = old["checked"]
         elif 75 <= period_gap(new["end"], rows[t]["end"]) <= 105:
             pending.append((old.get("checked", ""), t))
             if old.get("checked"):
@@ -300,8 +310,12 @@ def refresh(previous, rows, today, read=download):
 
 def build(data, statements, rows, previous, today, needed, read=download):
     result = dict(watch=watch(data, statements, rows, previous.get("watch") or {}, today))
+    last = previous.get("index") or previous.get("standby") or {}
     if needed:
-        result["index"] = refresh(previous.get("index") or {}, rows, today, read)
+        result["index"] = refresh(last, rows, today, read)
+    elif last.get("attempt") == str(today):
+        # Same-day recovery must not trigger a second public fetch on a later failure.
+        result["standby"] = last
     return result
 
 

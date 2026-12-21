@@ -357,7 +357,7 @@ const IndustryScan = (() => {
         <p>${esc(g.quarter || '분기 미확인')} · 미국 상장사 ${fmt(g.stats.count,0)}곳 분석 · 선행 PER 비교 ${fmt(g.stats.comparable,0)}곳</p></div>
         <span id="ig-export"></span></div>
         ${live?'':`<p class="ig-warning">${g.fetched?'SEC '+esc(g.fetched)+' 자료로 대조 중입니다.':'SEC 자료를 기다리고 있습니다.'} 최신 자료 확인 전까지 신규 판정을 보류합니다.</p>`}
-        ${!live?backup.overview(d,g.rows):''}
+        ${backup.overview(d,g.rows)}
         ${overview(g,target==='view' && path[4]==='brief')}
         ${demandBoard(g)}
         <div class="ig-search">

@@ -106,6 +106,34 @@ class TestBackup(unittest.TestCase):
         self.assertNotIn("quarter", record)
         self.assertEqual(read.call_count, 1)
 
+    def test_nonreliance_holds_even_cached_quarter_and_preserves_link(self):
+        old = b.refresh({}, ROWS, TODAY, Mock(side_effect=[events(doc(8)), company()]))
+        self.assertIn("quarter", old["records"]["TEST"])
+        warning = dict(doc(9, form="8-K"), items=["4.02"])
+        read = Mock(return_value=events(doc(8), warning))
+        record = b.refresh(old, ROWS, TODAY + dt.timedelta(1), read)["records"]["TEST"]
+        self.assertTrue(record["new"]["withdrawal"])
+        self.assertEqual(record["events"][0][-1], ["4.02"])
+        self.assertNotIn("quarter", record)
+        self.assertEqual(read.call_count, 1)
+
+    def test_foreign_currency_substrings_and_future_comparative_do_not_qualify(self):
+        record = b.index(events(doc(8)), ROWS, TODAY)["records"]["TEST"]
+        different = company()
+        different["quarterly"][0]["filed"] = "2026-12-25"
+        for data in (dict(company(), currency="KRW"), dict(company(), tickers="OTHERTEST"), different):
+            self.assertFalse(b.extract(data, "TEST", record, PREV))
+
+    def test_recovery_and_second_interruption_on_the_same_day(self):
+        read = Mock(side_effect=[events(doc(8)), company()])
+        first = b.build({}, {}, ROWS, {}, TODAY, True, read)
+        healthy = b.build({}, {}, ROWS, first, TODAY, False, read)
+        self.assertNotIn("index", healthy)
+        self.assertEqual(b.summary(healthy)["reports"], 0)
+        again = b.build({}, {}, ROWS, healthy, TODAY, True, read)
+        self.assertEqual(again, first)
+        self.assertEqual(read.call_count, 2)
+
     def test_bad_index_keeps_older_date_not_a_success(self):
         old = b.refresh({}, ROWS, TODAY, Mock(side_effect=[events(doc(8)), company()]))
         for response in [{}, events(), dict(events(doc(8)), generated_utc="2026-12-18T04:00:00Z"),
