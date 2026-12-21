@@ -1,10 +1,24 @@
 # 투자 대시보드 | Codex Cloud 개발 인수인계
 
-2026-12-21 한국 시간 수집본 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [PR #66](https://github.com/lwindowy/invest-dashboard/pull/66) · [관심 기업 후속 변경](https://github.com/lwindowy/invest-dashboard/compare/main...feature/watch-research)
+2026-12-22 한국 시간 수집본 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [병합된 PR #67](https://github.com/lwindowy/invest-dashboard/pull/67) · [5~9차 변경](https://github.com/lwindowy/invest-dashboard/compare/main...feature/market-discovery)
 
 > 문서는 확인 시점의 기록이다. 새 작업 전 현재 브랜치와 PR 병합, 실제 배포 시각을 따로 확인한다.
 
-## 지금 이어갈 곳 · 관심 기업 등록과 자동 분석
+## 지금 이어갈 곳 · 전 산업 저평가 성장주 발굴과 과거·실전 검증
+
+[작업 보고서](docs/market-report.md) → [산업별 결과](docs/market-industries.md) → [규칙과 가정](docs/market-validation.md) → [자료와 재현 명령](docs/market-sources.md). 이번 작업에서 5~9차의 범위는 가치평가, 전 산업 후보 발굴, 심층 검토, 성과 검증, 자동 갱신·알림으로 잡았다.
+
+**배포 상태** · 관심기업 등록과 자동 분석을 포함한 PR #67은 `main`의 `64e378f`에 병합됐다. [05시 31분](https://github.com/lwindowy/invest-dashboard/actions/runs/50892229615)·[06시 01분](https://github.com/lwindowy/invest-dashboard/actions/runs/50897905544) Pages 배포 산출물의 해시와 정적 파일 49개, 버전 접미사를 대조했다. SEC 요청 3개와 FRED 지표 3개에서 오류가 남았다. 전 산업 변경은 `feature/market-discovery`의 `a3d229f`까지 구현해 이 수집본의 복사본에서 검증했다. 확인한 운영 배포에는 들어 있지 않다. 새 PR은 요청 시 생성하고 사용자가 병합한다.
+
+1. **가치평가** · `scripts/return_bridge.py`와 `site/return-bridge.js`가 희석과 3년 뒤 배수, 요구수익률에 필요한 성장률과 적자 기업의 이익률을 계산한다. 관심기업의 직접 입력과 전 산업 기준 가정은 별개다. 기존 분석·심사·승인·개인 보관 방식과 외부 AI 지시문은 유지했다.
+2. **발굴** · `market_sources.py`와 `market_basis.py`가 현재 공시와 가격을 대조하고 `market_screen.py`, `market_turns.py`, `market_potential.py`가 각각 저평가, 실적 전환, 연속 성장을 판정한다. `#opportunities/review/market`에서 전체 → 세 목록 합산, 산업별 분포와 제외 사유를 확인한다. 12월 20일 공시 묶음과 18일 종가에서 3,890곳, 24개 산업, 기본 비교 1,601곳, 저평가 56곳, 전환 32곳, 연속 44곳, 합산 101곳, 분산 20곳이다. 456곳은 일부 공시만 복원했고 99곳은 공시 금액이 엇갈렸다. 업종마다 억지로 후보를 넣지 않는다.
+3. **상세 근거** · `market_evidence.py`와 `market_funding.py`는 업종 수요·계약·경영진·3개년 투자·희석·자금 위험을 확인한다. `market_analogs.json`에서 유사 과거 기업을 대조한다. 경영진 목표 대조는 33곳, 선행 PER은 383곳이다. 시점이 불명확한 참고 자료로 순위를 올리지 않는다. 리츠 FFO와 혼합 업종 비교는 보류했다. 관심기업 11곳은 번호와 코드가 모두 맞아 서로 연결했고 그중 IREN의 장비 지출과 다른 10곳의 최근 분기 잉여현금을 대조했다.
+4. **검증** · `#opportunities/history/market/union`에서 합산 결과와 기업별 첫 선정, `/vintage`에서 5년, `/portfolio`에서 16분기 모의 운용을 확인한다. 16개 분기 18,463건과 다른 시기 4회 2,898건을 재현했다. 합산 3년 SPY 대비 +12.4%p, 이전 5년 −10.3%p이며 미확인 전손 시 −6.9%p·−52.5%p다. 처음 비교한 날부터 5배 이상 오른 21곳 중 각각 1곳만 첫날 포착했다. 추가 가설은 원안의 결과 확인 후 생겼다. 당시 판단 파일과 운영 명단을 소급 변경하지 않는다.
+5. **갱신과 보존** · `fetch_data.py`가 `market_refresh.publish`를 호출한다. `dashboard.json`의 `marketResearch` 안에 `checkpoint`와 첫 비교·월별 분산·전환·성장 장부를 둔다. 별도 `market-research.json`이 누락돼도 관찰 이력을 유지한다. `market-list.json`과 `market-detail-00..31.json`은 목록과 상세를 따로 받는 자료다. 가격 지연과 재무 묶음 노후 시 알림과 선정을 보류한다. 첫 관측 뒤 미국 다음 거래일 종가로 시작한다. 지정일 누락을 최근 5거래일까지 확인한다. `/follow`의 읽음 처리는 브라우저에만 저장한다.
+6. **시험** · Python 3.12·3.13 각 566개와 Node 114개, Chromium 1280·390px 전체 탐색·복구, axe-core 4.14.1 103·106개 조합이 통과했다. 320px·태블릿과 화면별 CSV를 추가로 점검했다. 11개 후처리와 장애 재생, 40곳 등록, 원 가격 기준 만기 437건·4,267건을 검사했다. 미국 장 2014~2039년 6,533거래일을 XNYS와 대조했다. 미래의 예외 휴장은 `market_sessions.SPECIAL`에서 관리한다. 이전 [Pages 실패](https://github.com/lwindowy/invest-dashboard/actions/runs/50881046046)에서 업로드 직후 배포 파일을 찾지 못해 `pages_ready.py`로 목록 확인을 추가했다. Pages 배포 작업과 목록 조회가 서로 다른 API를 쓰므로 실제 해소는 병합 후 확인한다.
+7. **다음 확인** · 병합 후 Pages 정적 자원과 새 데이터 묶음이 같은 배포인지, 실전 첫 명단이 다음 갱신에도 유지되는지 확인한다. 장부의 진입일·가격은 다음 미국 거래일 자료가 도착한 후 본다. 운영에서 신규 관심기업의 실제 첫 분석과 10항목 확인 시각을 점검한다. 전 산업 목록에서 보관하는 것과 관심기업 등록을 구별한다. 상장 종료 대가와 업종별 공백, 경영진의 최초 목표, 국내 자료와 리츠 근거를 보완한다. FRED 개선은 후순위다.
+
+## 이전 작업 · PR #67의 관심 기업 등록과 자동 분석
 
 [작업 보고서와 재현 절차](docs/watch-research.md) → [한국 자료](docs/kr-public.md) → [공개 기업 분석](docs/research-method.md). PR #66은 12월 21일 한국 시간 17시 34분에 병합됐다. `main`은 `2d8900d`이다. [17시 46분](https://github.com/lwindowy/invest-dashboard/actions/runs/50763015146)·[19시 1분](https://github.com/lwindowy/invest-dashboard/actions/runs/50775603256)·[19시 31분](https://github.com/lwindowy/invest-dashboard/actions/runs/50780779081) 운영 수집 파일의 해시와 정적 파일 47개를 대조했다. SEC와 FRED의 403은 남아 있다. 후속 1~4차는 `feature/watch-research` 브랜치에서 검증했고 이 확인 시각에는 운영에 배포되지 않았다. 기존 작업의 PR은 #66으로 완료했다. 새 PR은 요청 시 생성하고 사용자가 병합한다.
 

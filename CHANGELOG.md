@@ -1,5 +1,14 @@
 # 변경 기록
 
+## 2026-12-22 — 전 산업 저평가 성장주 발굴과 실적 검증
+
+- [PR #67](https://github.com/lwindowy/invest-dashboard/pull/67)의 관심기업 자동 분석은 병합과 Pages 배포를 확인했습니다. 아래는 [5~9차 변경](https://github.com/lwindowy/invest-dashboard/compare/main...feature/market-discovery)으로 운영본의 복사본에서 확인했습니다.
+- 종목에서 3년 뒤 PER·성장·희석·최저 요구수익률에 따른 주당 가치와 적자 기업에 필요한 이익률을 계산합니다.
+- 기회 발굴 → 기업 검토의 [전 산업 성장주 발굴](docs/market-report.md)에 미국 24개 산업, 저평가·실적 전환·연속 성장 조건과 중복을 제거한 합산 필터를 추가했습니다. 공시별 출처, 동종 기업, 산업 수요, 경영진, 자본 배분과 1년 자금 부담을 확인합니다.
+- [과거 검증](docs/market-validation.md)에서 성공·실패·누락과 상장 종료, 기업별 첫 판단·첫 선정, 같은 업종과 규모, 분기별 매매비용을 비교합니다. 합산 성과는 SPY 대비 3년 +12.4%p, 이전 시기의 5년 −10.3%p였습니다. [산업별 표본](docs/market-industries.md)과 [재현 절차](docs/market-sources.md)를 남겼습니다.
+- 기존 갱신에서 전 산업 자료와 월별 관찰 대상을 수집하고 새 선정·제외와 확인할 공시를 표시합니다. 처음부터 놓친 기업도 기록합니다. 첫 비교일 이후 거래일부터 6·12·36·60개월을 평가합니다. 외부 메시지와 자동 매매는 없습니다.
+- 지연·공시 불일치·시세 공백·종목 재사용 시 평가를 보류합니다. 업로드 직후 Pages 파일이 바로 조회되지 않는 경우를 위해 목록 확인을 추가했습니다. Python 각 566개, Node 114개, PC·휴대폰 비교와 복구, 접근성 209개 조합을 통과했습니다.
+
 ## 2026-12-21 — 관심 기업 자동 분석과 변경 이력
 
 - [PR #66](https://github.com/lwindowy/invest-dashboard/pull/66)의 SEC 대체 경로와 수요·전망 분석은 병합과 Pages 배포를 확인했습니다. 아래는 [후속 브랜치](https://github.com/lwindowy/invest-dashboard/compare/main...feature/watch-research)의 변경입니다.
