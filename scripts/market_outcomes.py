@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 from exit_study import TERMS, exits
 from market_panel import load
+from market_units import ANCHOR, BULK_END
 from review_prices import positive
 from watch_sources import archive_link
 
@@ -129,6 +130,29 @@ def adjustment(market, symbol, notice):
     return (matches[0], q) if len(matches) == 1 else None
 
 
+def preadjusted(market, symbol, notices, units):
+    """Recognize a single confirmed adjustment already in the bulk series.
+
+    Require the historical price ratio *and* matching independent split
+    documentation. Do not resolve packages of multiple distributions here.
+    """
+    scale = units.get(symbol)
+    if not positive(scale) or scale == 1:
+        return None
+    possible = [s for s in notices if s.get("after", "") < BULK_END and s.get("date", "") > ANCHOR]
+    if len(possible) != 1:
+        return None
+    n = possible[0]
+    q = n.get("ratio")
+    if not positive(q) or not n.get("applied") or abs(q / scale - 1) > 0.0002:
+        return None
+    if not (n.get("cover") or n.get("xbrl") or n.get("evidence", 0) >= 2):
+        return None
+    if adjustment(market, symbol, n) is not None:
+        return None
+    return n
+
+
 def continuous(chain, symbol, source, end):
     stamp = source["filed"]
     for day, t, _ in chain:
@@ -160,14 +184,20 @@ def observed(path):
 
 
 class Outcomes:
-    def __init__(self, market, filings, split, terms):
+    def __init__(self, market, filings, split, terms, units=None):
         self.market, self.filings, self.split, self.terms = market, filings, split, terms
+        self.units = units or {}
         self.adjustments = {}
+        self.included = {}
 
     def scales(self, cik, t, first, last):
         key = (cik, t)
         if key not in self.adjustments:
-            self.adjustments[key] = [(s, adjustment(self.market, t, s)) for s in self.split.get(cik, [])]
+            notices = self.split.get(cik, [])
+            included = preadjusted(self.market, t, notices, self.units)
+            if included:
+                self.included[key] = included
+            self.adjustments[key] = [(s, adjustment(self.market, t, s)) for s in notices if s is not included]
         scales = {}
         for note, action in self.adjustments[key]:
             if note["date"] <= self.market.days[first] or note.get("after", "") >= self.market.days[last]:
@@ -227,6 +257,13 @@ class Outcomes:
                 z["event"] = event
             if actions:
                 z["splits"] = [[days[i], ratio] for i, ratio in sorted(actions.items())]
+            bundled = self.included.get((cik, t))
+            if (
+                bundled
+                and days[first] < min(bundled["date"], BULK_END)
+                and days[stop] > bundled.get("after", "")
+            ):
+                z["adjusted"] = bundled["ratio"]
         return z
 
     def trial(self, cohort, months):

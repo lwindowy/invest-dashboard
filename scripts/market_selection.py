@@ -17,6 +17,7 @@ from pathlib import Path
 import inflection_panel
 import market_panel
 import market_screen
+import market_units
 from market_prices import Market
 
 OLD = "https://github.com/franklinyin1/investment-analyzer/blob/670279175148a2e869e1348dd304f5d5407deb9f/useful-files/company-tickers.json"
@@ -45,8 +46,9 @@ def decisions(market):
     return [bisect_left(market.days, f"{y}-{m:02}-10") for y in range(2022, 2026) for m in (3, 6, 9, 12)]
 
 
-def freeze(history, registry, market, indices):
+def freeze(history, registry, market, indices, units=None):
     latest = {}
+    initial = None
     source = iter(history)
     row = next(source, None)
     for idx in indices:
@@ -57,7 +59,14 @@ def freeze(history, registry, market, indices):
         stamp = max(k for k in registry if k < day)
         codes = registry[stamp]
         inputs = {t: latest[cik] for cik, t in codes.items() if latest.get(cik, {}).get("t") == t}
-        rows = market_screen.run(inputs, market.at(idx), day)
+        if initial is None:
+            if units is not None and day != market_units.ANCHOR:
+                raise ValueError("start the panel at the March anchor")
+            initial = latest.copy()
+        quotes = (
+            market.at(idx) if units is None else market_units.basis_quotes(market, idx, inputs, initial, units)
+        )
+        rows = market_screen.run(inputs, quotes, day)
         # Never rely on a later price to filter the decision set, including
         # securities for which the very next trading session is missing.
         cohort = list(rows.values())
@@ -71,12 +80,12 @@ def freeze(history, registry, market, indices):
         )
 
 
-def save(observations, quotes, old, early, later, output):
+def save(observations, quotes, old, early, later, output, units):
     registry = directories(old, early, later)
     market = Market(quotes)
     history = market_panel.load(observations)
     with gzip.open(output, "wt", encoding="utf8", compresslevel=2) as f:
-        for sample in freeze(history, registry, market, decisions(market)):
+        for sample in freeze(history, registry, market, decisions(market), market_units.load(units)):
             f.write(json.dumps(sample, allow_nan=False, separators=(",", ":")) + "\n")
             r = sample["obs"]
             print(
@@ -91,6 +100,7 @@ def save(observations, quotes, old, early, later, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--units", type=Path, required=True)
     for key in ("observations", "quotes", "old", "early", "later", "output"):
         parser.add_argument(key, type=Path)
     save(**vars(parser.parse_args()))

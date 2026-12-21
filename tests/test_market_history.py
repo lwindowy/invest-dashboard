@@ -3,11 +3,13 @@ import unittest
 from types import SimpleNamespace
 
 import market_business as business
+import market_checkup as outcomes3
 import market_outcomes as outcomes
 import market_panel as panel
 import market_selection as selection
 import market_summary as summary
 import market_turns as turns
+import market_units as units
 import numpy as np
 
 
@@ -79,6 +81,97 @@ class HistoricalRecords(unittest.TestCase):
         self.assertEqual(outcomes.advance("2023-08-31", 6), "2024-02-29")
 
 
+class PriceUnits(unittest.TestCase):
+    def test_bulk_restatement_needs_a_stable_simple_ratio(self):
+        self.assertEqual(units.estimate([5.0001] * 24 + [1]), 5)
+        self.assertEqual(units.estimate([1 / 23] * 25), 1 / 23)
+        self.assertEqual(units.estimate([1.622] * 25), 0)
+        self.assertEqual(units.estimate([1] * 9 + [5] * 7), 0)
+        self.assertIsNone(units.estimate([5] * 4))
+        self.assertEqual(units.estimate([0.00002] * 15), 0)
+
+    def test_accounting_units_and_preexisting_reference_only(self):
+        row = dict(t="XYZ", cik=1, shares=33)
+        self.assertEqual(units.multiplier(5, row, row), 5)
+        self.assertEqual(units.multiplier(5, dict(row, shares=162), row), 1)
+        self.assertIsNone(units.multiplier(5, dict(row, cik=2), row))
+        self.assertIsNone(units.multiplier(5, dict(row, shares=85), row))
+        self.assertEqual(units.multiplier(None, row, None), 1)
+        self.assertIsNone(units.multiplier(0, row, row))
+
+    def test_split_after_a_filing_and_before_the_decision(self):
+        r = dict(t="X", cik=7, shares=100, filed="2024-03-11")
+        m = SimpleNamespace(
+            days=["2024-03-11", "2024-03-12", "2024-03-13"],
+            close={"X": np.array([95.0, 94.0, 45.0])},
+            at=lambda i: dict(X=dict(price=[95, 94, 45][i], dollars=5e6)),
+        )
+        self.assertNotIn("conflict", units.basis_quotes(m, 1, {"X": r}, {}, {})["X"])
+        self.assertTrue(units.basis_quotes(m, 2, {"X": r}, {}, {})["X"]["conflict"])
+        m.days = ["2022-04-04", "2022-04-05", "2022-04-06"]
+        early = dict(r, filed="2022-04-04")
+        q = units.basis_quotes(m, 1, {"X": early}, {7: early}, {"X": 2})["X"]
+        self.assertEqual(q, dict(price=188, dollars=5e6))
+
+
+class AccountingAttribution(unittest.TestCase):
+    def setUp(self):
+        self.start = dict(
+            cik=18,
+            fp="Q3",
+            family="business",
+            end="2022-09-30",
+            filed="2022-10-26",
+            net=100,
+            sales=400,
+            ttmMargin=22,
+            model={"cases": [{}, dict(mode="profit", growth=25, need=12)]},
+        )
+        self.end = dict(
+            cik=18,
+            fp="Q3",
+            family="business",
+            end="2025-09-30",
+            filed="2025-10-31",
+            acc="new",
+            net=150,
+            sales=800,
+            ttmMargin=21,
+        )
+
+    def test_different_issuer_wrong_season_late_and_duplicate_are_unknown(self):
+        for p in (
+            dict(self.end, cik=27),
+            dict(self.end, family="finance"),
+            dict(self.end, fp="Q1"),
+            dict(self.end, end="2025-07-31"),
+            dict(self.end, filed="2025-11-12"),
+        ):
+            self.assertIsNone(outcomes3.pair(self.start, outcomes3.index([p], {18, 27}), "2025-11-01"))
+        self.assertIsNone(outcomes3.pair(self.start, outcomes3.index([self.end] * 2, {18}), "2025-11-01"))
+
+    def test_loss_remains_in_denominator_and_not_a_growth_rate(self):
+        success = outcomes3.check(self.start, self.end)
+        self.assertTrue(success["enough"])
+        self.assertFalse(success["realized"])
+        negative = outcomes3.check(self.start, dict(self.end, net=-10))
+        self.assertNotIn("income", negative)
+        self.assertFalse(negative["enough"])
+        turn = outcomes3.check(dict(self.start, net=-10), self.end)
+        self.assertEqual(turn["status"], "turn")
+        self.assertNotIn("enough", turn)
+        result = outcomes3.evaluate(
+            [
+                dict(observed=success, z=dict(gain=2)),
+                dict(observed=negative, z=dict(gain=65)),
+                dict(observed=turn, z={}),
+                dict(z={}),
+            ]
+        )
+        self.assertEqual((result["n"], result["linked"], result["comparable"], result["same"]), (4, 3, 2, 1))
+        self.assertEqual((result["onlyStock"], result["onlyEarnings"], result["negative"]), (1, 1, 1))
+
+
 class OutcomeChecks(unittest.TestCase):
     def setUp(self):
         self.market = SimpleNamespace(
@@ -115,6 +208,19 @@ class OutcomeChecks(unittest.TestCase):
         self.assertEqual(self.run_case(term)["gain"], 10)
         self.assertEqual(self.run_case(dict(term, kind="cancel", amount=0))["gain"], -100)
         self.assertEqual(self.run_case(dict(term, amount=700))["status"], "terms")
+
+    def test_no_second_credit_for_an_already_adjusted_split(self):
+        self.market.days = ["2023-03-01", "2023-03-02", "2023-03-03", "2023-03-06"]
+        self.market.close["XYZ"] = np.array([19.0, 20.0, 21.0, 25.0])
+        row = dict(self.row, filed="2023-02-28")
+        notice = dict(self.notice, after="2023-03-01", date="2023-03-06", ratio=5)
+        for scale in (0, 2, 5):
+            z = outcomes.Outcomes(self.market, {}, {712: [notice]}, {}, {"XYZ": scale}).result(row, 1, 3)
+            if scale == 5:
+                self.assertEqual(z["gain"], 25)
+                self.assertEqual(z["adjusted"], 5)
+            else:
+                self.assertEqual(z["status"], "split")
 
     def test_unknowns_remain_in_denominator_and_repeats_share_issuer(self):
         def entry(cik, z, day="2022-03-01"):

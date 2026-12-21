@@ -10,6 +10,7 @@ from pathlib import Path
 from market_outcomes import HORIZONS, Outcomes, actions, settlements
 from market_panel import load
 from market_prices import Market
+from market_units import load as load_units
 
 
 def trials(rows, engine):
@@ -23,11 +24,11 @@ def trials(rows, engine):
             yield group
 
 
-def run(frozen, quotes, panel, sec, exits, output):
+def run(frozen, quotes, panel, sec, exits, output, units):
     market = Market(quotes)
     ids = {r["cik"] for co in load(frozen) for r in co["obs"] if "wait" not in r}
     filings, splits = actions(panel, sec, ids)
-    engine = Outcomes(market, filings, splits, settlements(exits))
+    engine = Outcomes(market, filings, splits, settlements(exits), load_units(units))
     digest = hashlib.sha256()
     for s in load(frozen):
         digest.update(json.dumps(s, sort_keys=True, separators=(",", ":")).encode())
@@ -42,6 +43,7 @@ def run(frozen, quotes, panel, sec, exits, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--units", type=Path, required=True)
     for key in ("frozen", "quotes", "panel", "sec", "exits", "output"):
         parser.add_argument(key, type=Path)
     run(**vars(parser.parse_args()))

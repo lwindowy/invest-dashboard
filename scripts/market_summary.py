@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import mean, median
 
+import market_checkup
 from market_basis import keep
 from market_outcomes import HORIZONS
 from market_panel import load
@@ -81,7 +82,7 @@ def summarize(rows):
         equalDateExcess=avg(mean(z) for z in date_buckets.values()),
         dateN=len(date_buckets),
         dateWins=sum(mean(z) > 0 for z in date_buckets.values()),
-        splits=sum(bool(x["z"].get("splits")) for x in usable),
+        splits=sum(bool(x["z"].get("splits") or x["z"].get("adjusted")) for x in usable),
         loss=sum(g < 0 for g in gains),
         half=sum(g <= -50 for g in gains),
         zero=sum(g <= -100 for g in gains),
@@ -176,6 +177,7 @@ def detail(x):
         estimate=base.get("growth") if base.get("mode") == "profit" else None,
         need=base.get("need"),
         early=x.get("early"),
+        observed=x.get("observed"),
         flags=r.get("flags"),
         z=z,
         SPY=x["SPY"],
@@ -228,6 +230,9 @@ def horizon(trials):
     hits = Counter(x["r"]["reason"] for x in rows if x["z"].get("gain", 0) >= 400)
     return dict(
         groups=side_by_side(rows),
+        checkup={k: market_checkup.evaluate([x for x in rows if within(x, k)]) for k in GROUPS}
+        if trials[0]["months"] == 36
+        else {},
         series=[
             dict(
                 day=g["day"],
@@ -288,8 +293,12 @@ HEADINGS = (
     "pe",
     "ps",
     "dilution",
+    "industry",
+    "entry",
+    "filed",
     "change",
     "stage",
+    "observed",
     "m6",
     "m12",
     "m36",
@@ -311,10 +320,15 @@ def audit(trials):
                 dict(
                     day=trial["day"],
                     **{k: small(r.get(k)) for k in HEADINGS[1:15]},
+                    industry=r.get("industry"),
+                    entry=entry.get("entry"),
+                    filed=r.get("filed"),
                     change=turn.get("code"),
                     stage=turn.get("stage"),
                 ),
             )
+            if "observed" in entry:
+                item["observed"] = entry["observed"]
             if "gain" in z:
                 item["m" + str(trial["months"])] = [z["gain"], z.get("drawdown")] + (
                     [z["status"]] if z["status"] != "close" else []
@@ -335,9 +349,24 @@ def write(path, data):
     )
 
 
-def export(trial_file, business, output, extension=None):
+def export(trial_file, business, output, extension=None, *, panel, frozen):
     trials = list(load(trial_file))
+    market_checkup.attach(trials, load(panel))
     report = summary(trials)
+    report["coverage"] = [
+        dict(
+            day=x["day"],
+            registry=x["registry"],
+            listed=x["directory"],
+            paired=len(x["obs"]),
+            waits=dict(Counter(z["wait"] for z in x["obs"] if "wait" in z)),
+        )
+        for x in load(frozen)
+    ]
+    if {x["day"]: x["paired"] - sum(x["waits"].values()) for x in report["coverage"]} != {
+        x["day"]: len(x["records"]) for x in trials if x["months"] == 6
+    }:
+        raise ValueError("decision and trial differ")
     report["business"] = json.loads(business.read_text())
     if extension:
         report["archive"] = json.loads(extension.read_text())
@@ -353,4 +382,6 @@ if __name__ == "__main__":
     parser.add_argument("business", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--extension", type=Path)
+    parser.add_argument("--panel", type=Path, required=True)
+    parser.add_argument("--frozen", type=Path, required=True)
     export(**vars(parser.parse_args()))
