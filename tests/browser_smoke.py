@@ -1031,6 +1031,13 @@ class Snapshot:
         assert g["generated_at"] == self.data["generated_at"]
         self.failed.add("industry-scan")
         self.visit("opportunities/explore/value", "#ig .ig-empty button")
+        backup = self.data.get("filingBackup", {}).get("watch", {})
+        if backup:
+            assert loc(".fb-board[open] .fb-pairs details").count() == len(backup)
+            first = loc(".fb-pairs details").first
+            first.locator("summary").click()
+            assert "Yahoo Finance" in first.inner_text()
+            self.check()
         self.failed.clear()
         self.override["industry-scan"] = dict(g, generated_at="old")
         loc("#ig .ig-empty button").click()
@@ -1042,6 +1049,11 @@ class Snapshot:
             loc("#ig .ig-empty").wait_for()
             return
         loc("#ig-scope").wait_for()
+        if backup and not g.get("fresh"):
+            loc(".fb-board>summary").click()
+            assert loc(".fb-pairs details").count() == len(backup)
+            self.check()
+            loc(".fb-board>summary").click()
         assert loc("[data-ig-mode=both] b").inner_text().replace(",", "") == str(g["stats"]["both"])
         loc("[data-ig-mode=all]").click()
         if len(g["rows"]) > 15:
@@ -1073,6 +1085,10 @@ class Snapshot:
             direct = next((r for r in g["rows"] if r["t"] == "IREN"), g["rows"][0])
             self.visit("opportunities/explore/value/" + direct["t"], "[data-ig-top]")
             assert direct["t"] in loc("#ig-title").inner_text()
+            if backup.get(direct["t"], {}).get("cik") == direct["cik"]:
+                loc(".fb-compare>summary").click()
+                assert "Yahoo Finance" in loc(".fb-compare").inner_text()
+                self.check()
             if p.viewport_size["width"] <= 820:
                 assert loc("#ig-title").evaluate("e=>e.getBoundingClientRect().top < innerHeight")
             if direct.get("book", {}).get("shares"):

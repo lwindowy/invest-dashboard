@@ -44,6 +44,7 @@ import review_prices
 import industry_inputs
 import industry_history
 import industry_scan
+import filing_backup
 import research_profiles
 import kr_peers
 from refresh_check import load_dashboard, reuse_charts
@@ -1565,6 +1566,8 @@ def source_health(ctx, data, fin, universe, fred_ids):
             and (status["lastReviewAt"] or "")[:10] != day):
         status["lastReviewAt"] = ctx.get("review_at")
     status["lastUniverseAt"] = universe.get("checkedAt") or last_sec.get("lastUniverseAt")
+    if data.get("filingBackup"):
+        status["backup"] = filing_backup.summary(data["filingBackup"])
     return {"fred": fred, "sec": status}
 
 
@@ -1821,8 +1824,17 @@ def main():
     data["industryCache"] = (prev or {}).get("industryCache", {})
     data["industryHistory"] = (prev or {}).get("industryHistory", {})
     data["outlookReceipts"] = (prev or {}).get("outlookReceipts", {})
+    prepared = None
     try:
         prepared = industry_scan.context(universe, smap or {}, review_day)
+        needed = (not industry_scan.current(data, universe, review_day) or bool(sec.stopped())
+                  or any(s.get("stale") or s.get("fetched") != str(review_day) for s in (fin, data["sec"])))
+        data["filingBackup"] = filing_backup.build(data, fin, prepared[1], (prev or {}).get("filingBackup") or {},
+                                                   review_day, needed)
+    except Exception as exc:
+        warn("보조 재무·공시", type(exc).__name__)
+    try:
+        prepared = prepared or industry_scan.context(universe, smap or {}, review_day)
         if industry_scan.current(data, universe, review_day):
             industry_inputs.expand(data, prev or {}, scr or {}, review_day, prepared, ctx["quotes"])
             try:

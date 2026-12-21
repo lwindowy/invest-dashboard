@@ -4681,6 +4681,14 @@
       if (sec.listed) parts.push(`상장 목록 ${sec.listed} 기준`);
       if (sec.stopped) parts.push('추가 요청 중단 · '+sec.stopped);
       rows.push(['SEC 공시와 재무',parts]);
+      const b=sec.backup;
+      if (b) {
+        const notes=[`야후 분기 재무 ${b.watch}곳 · 당일 수집 ${b.updated}곳 · SEC 보관본과 금액 차이 ${b.conflicts}곳`];
+        if (b.asof) notes.push(`공개 공시 목록 ${b.asof} 기준 · ${b.total}곳 중 ${b.matched}곳 연결 · 더 최근 보고서 ${b.reports}곳 중 분기 수치 ${b.quarters}곳`);
+        if (b.unavailable) notes.push('보조 공시 목록 갱신 대기');
+        notes.push('기회 발굴 → 직접 탐색 → 가치·성장에서 확인하세요. 대체 자료로 신규 선정이나 알림을 만들지 않습니다.');
+        rows.push(['대체 자료',notes]);
+      }
     }
     if (fred) {
       const parts=[`FRED ${fred.via}에서 ${fred.total}개 중 ${fred.received}개 확인`];
