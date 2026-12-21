@@ -1,0 +1,128 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const mk=global.MarketScreen=require('../site/market-screen.js');
+const company=global.MarketCompany=require('../site/market-company.js');
+const lab=require('../site/market-validation.js');
+const study=name=>JSON.parse(fs.readFileSync(path.join(__dirname,'..','site','studies','market-'+name+'.json')));
+const raw=study('records');
+const report=study('validation');
+const audit=lab.expand(raw,report);
+
+test('quote archive and dashboard have to refer to the same release and issuer',()=>{
+  const summary={generated:'date',asof:'2026-01-01',total:1};
+  const row={t:'A',cik:55};
+  const book={...summary,version:1,rows:{A:row}};
+  assert.ok(mk.current(book,summary));
+  for (const part of [{generated:'later'},{version:2},{asof:'bad'},{rows:{}},{rows:{B:row}},
+    {rows:{A:{...row,cik:0}}},{rows:{'X/':{...row,t:'X/'}}}]) {
+    assert.ok(!mk.current({...book,...part},summary));
+  }
+  for(const t of ['','a','AAA/B','AAA%22','constructor','__proto__',null,90]) assert.ok(!mk.valid(t));
+  assert.equal(mk.pick(mk.reasons,'constructor','missing'),'missing');
+  assert.equal(company.source(10,'https://example.com/'),'');
+  assert.equal(company.source('10','0000000010-26-000142'),'');
+  assert.match(company.source(10,'0000000010-26-000142'),/^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/10\/000000001026000142\/0000000010-26-000142-index.html$/);
+});
+
+test('no ticker hard-coding, cohorts can overlap, unsupported valuations do not sort first',()=>{
+  const candidates=[
+    {t:'AX',industry:'소매',name:'Hello',rank:2,status:'candidate',score:67,early:{stage:'relative',code:'step'},growth:18},
+    {t:'BAR',industry:'금속',status:'candidate',rank:1,score:79,model:{cases:[{},{mode:'profit',gap:9}]}},
+    {t:'X',industry:'금속',reason:'mixed',status:'hold',score:98,model:{cases:[{},{mode:'profit',gap:97}]}},
+    {t:'NEW',industry:'토목',status:'risk',score:55,early:{stage:'cash',code:'step'},evidence:{themes:['교량']}}
+  ];
+  const selected=filter=>mk.select(candidates,{mode:'all',mine:new Set(['BAR']),query:'',...filter}).map(x=>x.t);
+  assert.deepEqual(selected({mode:'picks'}),['BAR','AX']);
+  assert.deepEqual(selected({mode:'early'}),['AX']);
+  assert.deepEqual(selected({mode:'change',type:'step'}),['AX','NEW']);
+  assert.deepEqual(selected({query:'교량'}),['NEW']);
+  assert.deepEqual(selected({query:'heLlo'}),['AX']);
+  assert.deepEqual(selected({mode:'saved'}),['BAR']);
+  assert.deepEqual(selected({sector:'금속',sort:'gap'}),['BAR','X']);
+  assert.equal(selected({sort:'score'}).at(-1),'X');
+  assert.equal(mk.baseCase(candidates[2]),undefined);
+  assert.equal(mk.points(undefined),'–');
+  assert.doesNotMatch(company.verdict(candidates[2]),/97|undefined|NaN/);
+});
+
+test('observation-level audit has no future filings, duplicate issuers or retroactive selections',()=>{
+  assert.throws(()=>lab.expand({...raw,version:99},report));
+  assert.throws(()=>lab.expand({...raw,rows:raw.rows.slice(1)},report));
+  assert.throws(()=>lab.expand({...raw,asof:'2099-12-31'},report));
+  assert.equal(new Set(audit.map(r=>r.cik+'-'+r.day)).size,audit.length);
+  for(const period of report.coverage) {
+    const rows=audit.filter(r=>r.day===period.day);
+    assert.ok(period.registry<period.day);
+    assert.equal(rows.length,period.paired-Object.values(period.waits).reduce((q,n)=>q+n,0));
+    const selected=rows.filter(x=>x.slot);
+    assert.ok(selected.length<=20);
+    for(const r of selected) assert.ok(r.rank && selected.filter(x=>x.industry===r.industry).length<=2);
+    for(const r of rows) {
+      assert.ok(r.filed<=r.day);
+      assert.ok(company.source(r.cik,r.acc));
+      assert.equal(r.status==='candidate',!!r.rank);
+      assert.ok(Object.hasOwn(mk.reasons,r.reason));
+      if (r.observed) {
+        assert.ok(company.source(r.cik,r.observed.acc));
+        assert.ok(r.m36 && r.observed.filed>r.day);
+      }
+    }
+  }
+});
+
+test('independent recomputation of realised outcomes, index excess, losses and missed winners',()=>{
+  for (const [months,result] of Object.entries(report.horizons)) {
+    const points=Object.fromEntries(result.series.map(x=>[x.day,x]));
+    for(const x of result.series) assert.ok(x.day<x.start&&x.start<x.end&&x.end<=report.asof);
+    for(const scope of ['all','basket','candidate','early','discountTurn']) {
+      const find=(type)=>lab.filter(audit,{q:'',months,result:type,scope,sort:'date'});
+      const all=find('all'), stats=result.groups[scope];
+      const outcomes=all.filter(r=>Array.isArray(r['m'+months]));
+      assert.equal(stats.n,all.length);
+      assert.equal(stats.known,outcomes.length);
+      assert.equal(find('missing').length,stats.n-stats.known);
+      assert.equal(find('exit').length,stats.exits);
+      for(const k of ['five','ten','loss','half']) assert.equal(find(k).length,stats[k]);
+      const changes=outcomes.map(r=>r['m'+months][0]);
+      const mean=x=>x.reduce((a,b)=>a+b,0)/x.length;
+      const approx=(x,y)=>assert.ok(Math.abs(x-y)<.000501,JSON.stringify([months,scope,x,y]));
+      approx(mean(changes),stats.mean);
+      for(const [bench,k] of [['SPY','excess'],['QQQ','tech']]) {
+        approx(mean(outcomes.map((r,i)=>changes[i]-points[r.day].benchmarks[bench].gain)),stats[k]);
+      }
+      assert.ok(Math.abs(mean(changes.concat(Array(stats.n-stats.known).fill(-100)))-stats.floor)<.00501);
+      if (scope==='all') assert.equal(find('missed').length,stats.five-result.groups.candidate.five);
+      if(months==='36'){
+        const a=result.checkup[scope];
+        assert.equal(all.filter(r=>r.observed).length,a.linked);
+        assert.equal(all.filter(r=>r.observed?.enough).length,a.reached);
+        assert.equal(a.both,a.neither+a.bothYes+a.onlyEarnings+a.onlyStock);
+        for (const r of all) if (r.observed) assert.ok(r.observed.filed<=points[r.day].end);
+      }
+    }
+  }
+});
+
+test('app alerts stay unread until the reader explicitly saves the receipt',()=>{
+  const items={events:[{day:'2026-03-01',t:'ONE',kind:'entered'}]};
+  const store={get:()=>store.key};
+  assert.equal(lab.unseen(items,store),1);
+  assert.match(lab.alert(items,store),/1건 보기/);
+  store.key=JSON.stringify(items.events[0]);
+  assert.equal(lab.alert(items,store),'');
+  items.events.push({...items.events[0],t:'TWO'});
+  assert.equal(lab.unseen(items,store),1);
+});
+
+test('prospective returns never assume zero for a stopped, pending or not-yet-due holding',()=>{
+  const p=(gain,x={})=>({gain,marks:{6:{gain:gain-3}},...x});
+  const a={selected:[{t:'A'},{t:'B'},{t:'C'}],
+    positions:{SPY:p(3),QQQ:p(7),A:p(12),B:p(200,{stop:'identity'}),C:p(24,{pending:'2026-03-01'})}};
+  const [now,six,one]=lab.performance(a);
+  assert.deepEqual([now.average,now.sp,now.q,now.known,now.total],[12,9,5,1,3]);
+  assert.equal(six.known,3);
+  assert.equal(one.average,null);
+  assert.equal(one.sp,null);
+});

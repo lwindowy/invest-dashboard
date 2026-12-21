@@ -279,6 +279,7 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
         ${watch?`<a class="ui-link" href="#stocks/${url}">종목 분석</a>`:
           `<a class="ui-link" href="https://finance.yahoo.com/quote/${url}" target="_blank" rel="noopener noreferrer">시세 ↗</a>`}
         ${listed.has(t)?`<a class="ui-link" href="#opportunities/explore/value/${url}">가치·성장</a>`:''}
+        ${d.marketResearch?.digest && /^[A-Z]{1,5}$/.test(t)?`<a class="ui-link" href="#opportunities/review/market/company/${url}">전 산업 대조</a>`:''}
         ${studyBoard.control(studyBoard.find(t))}
         <button type="button" class="btn small" data-unsave="${esc(t)}" aria-label="${esc(t)} 보관 해제">보관 해제</button></div></article>`;
     }).join('');

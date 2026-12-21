@@ -17,6 +17,7 @@
     state.tab = h[0] || 'home';
     try { state.stock = h[1] ? decodeURIComponent(h[1]) : null; }
     catch { state.stock = null; }
+    if (state.tab==='stocks' && h[1]==='add' && /^[A-Z]{1,5}$/.test(h[2]||'')) state.stock=null;
     try { state.detail = (state.tab==='opportunities' || state.tab==='stocks' && h[2]==='research') && h[2] ? decodeURIComponent(h[2]) : null; }
     catch { state.detail = null; }
     // Keep published hashes (including #home/market) and the original lazy loaders.
@@ -537,8 +538,9 @@
         var title = a.ticker && DATA.stocks[a.ticker] ? '<a href="#stocks/' + encodeURIComponent(a.ticker) + '">' + esc(a.title) + '</a>' : esc(a.title);
         return '<div class="alert">' + pill(a.kind, tone[a.level] || 'none', true) + '<div class="what"><b>' + title + '</b><span>' + esc(a.detail) + ' · ' + when + '</span></div></div>';
       }).join('') : '<p class="empty">최근 며칠 동안 알릴 만한 변화가 없었습니다.</p>';
-      return '<section class="card" aria-label="' + esc(sec.label) + '"><h2>' + esc(sec.label) + '</h2>' + body +
-        '<p class="src">급등락, 실적, 이동평균선 돌파, RSI, 국면 변화, 주요 일정을 30분마다 점검합니다. 참고용 점검 알림입니다.</p></section>';
+      var marketChanges=marketScreen.updates(DATA.marketResearch);
+      return '<section class="card" aria-label="' + esc(sec.label) + '"><h2>' + esc(sec.label) + '</h2>' + marketChanges + (list.length || !marketChanges ? body : '') +
+        '<p class="src">급등락, 실적, 이동평균선 돌파, RSI, 국면 변화, 주요 일정을 30분마다 점검합니다. 전 산업 후보의 변경은 일별 자료가 들어올 때 확인합니다.</p></section>';
     },
     events: function (sec) {
       var ev = DATA.events || [];
@@ -3952,6 +3954,7 @@
       route();
     }});
   const discoveryUI=createDiscovery({esc,fmt,today:kstToday,weekRange,weeklyCompanies,weeklyPicks,entries:reviewEntries,studyBoard});
+  const marketScreen=MarketScreen.create({readData,esc,csvBtn,saved:scanSaved,toggle:changeBookmark,today:kstToday,store});
   const sectorDemand=SectorDemand.create({esc,csvBtn});
   const industryScan=IndustryScan.create({readData,esc,saved:scanSaved,toggle:changeBookmark,csvBtn,
     today:kstToday,entries:reviewEntries});
@@ -4011,8 +4014,10 @@
     discover.active=view==='explore' && scope==='hidden';
     scan.active=discover.active || (view==='explore' && scope==='new');
     let section;
-    if (view==='history') {
-      section=discoveryUI.history(DATA,weeklyAuditPanel()+studyPanel()+krDisclosurePanel()+replayPanel());
+    if ((view==='review'||view==='history') && state.detail==='market') {
+      section=marketScreen.panel();
+    } else if (view==='history') {
+      section=marketScreen.header(DATA,true)+discoveryUI.history(DATA,weeklyAuditPanel()+studyPanel()+krDisclosurePanel()+replayPanel());
     } else if (view==='saved') {
       section=discoveryUI.saved(scanSaved());
     } else if (view==='explore') {
@@ -4021,7 +4026,7 @@
           scope==='old'?'<div id="opportunities">'+opportunities()+'</div>':
           scope==='value'?'<section id="ig" aria-label="산업별 가치와 성장"></section>':
           scope==='screener'?SECTIONS.screener():sectorBoard())+'</section>';
-    } else section=reviewList.panel(DATA);
+    } else section=marketScreen.header(DATA)+reviewList.panel(DATA);
     return '<div id="od-root" class="od-root">'+discoveryUI.intro(DATA,view,scenarioPicker())+section+'</div>';
   };
   function refreshOpportunities() {
@@ -4657,7 +4662,8 @@
       ['관심 뉴스','[data-part=newsfeed]'],['알림','[data-part=alerts]'],['일정','[data-part=events]'],['금리·환율','[data-part=rows]']
     ]);
     if (tab.id==='opportunities') {
-      discoveryUI.mount(()=>industryScan.visibleTicker() || reviewList.visibleTicker());
+      discoveryUI.mount(()=>marketScreen.visibleTicker() || industryScan.visibleTicker() || reviewList.visibleTicker());
+      marketScreen.mount(DATA,state.stock==='history');
       if ($('ig')) industryScan.mount(DATA);
       if ($('saved-companies')) mountSaved();
       reviewList.mount(DATA,state.detail);
@@ -4669,7 +4675,14 @@
         watchResearch.mount();
         if (state.detail==='research') $('wr-note')?.scrollIntoView({block:'start'});
       }
-      else stockView.mount(DATA);
+      else {
+        stockView.mount(DATA);
+        const candidate=location.hash.match(/^#stocks\/add\/([A-Z]{1,5})$/);
+        if (candidate && $('watch-add') && $('watch-form')?.hidden) {
+          $('watch-add').click();
+          $('watch-form').querySelector('input[name=ticker]').value=candidate[1];
+        }
+      }
     }
     InvestorFlows.mount(kstToday,{fmt,signed,dir});
     if ($('tv')) loadTradingView($('tv'));   // 종목 요약을 열면 차트를 바로 불러온다
