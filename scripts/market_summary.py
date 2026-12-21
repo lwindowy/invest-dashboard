@@ -26,6 +26,7 @@ GROUPS = (
     "discountTurn",
     "sustained",
     "room",
+    "union",
     "all",
 )
 COST = 0.0025
@@ -51,6 +52,8 @@ def within(x, key):
         return bool(x.get("step"))
     if key == "room":
         return x.get("step") == "pass"
+    if key == "union":
+        return any(within(x, group) for group in ("candidate", "discountTurn", "room"))
     if key == "all":
         return True
     raise ValueError(key)
@@ -140,7 +143,7 @@ def annotate(trial):
 def brief(rows):
     return {
         k: slim([x for x in rows if within(x, k)])
-        for k in ("all", "candidate", "basket", "early", "discountTurn", "room", "sustained")
+        for k in ("all", "candidate", "basket", "early", "discountTurn", "room", "sustained", "union")
     }
 
 

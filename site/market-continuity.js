@@ -32,7 +32,8 @@ const MarketContinuity=(()=>{
       return g?.base&&g.extended&&g.base.total===g.extended.total&&g.base.known+sample.length===g.extended.known&&
         g.base.half+sample.filter(x=>x.gain<=-50).length===g.extended.half&&
         g.base.five+sample.filter(x=>x.gain>=400).length===g.extended.five&&
-        (k==='union'||g.base.known===h.groups[k].known&&g.base.total===h.groups[k].n);
+        g.base.known===h.groups[k]?.known&&g.base.total===h.groups[k].n&&
+        g.base.five===h.groups[k].five&&g.base.half===h.groups[k].half;
     });
   }
   const link=(href,label)=>`<a class="ui-link" href="${href}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;

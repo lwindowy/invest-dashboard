@@ -59,6 +59,9 @@ test('no ticker hard-coding, cohorts can overlap, unsupported valuations do not 
   const selected=filter=>mk.select(candidates,{mode:'all',mine:new Set(['BAR']),query:'',...filter}).map(x=>x.t);
   assert.deepEqual(selected({mode:'picks'}),['BAR','AX']);
   assert.deepEqual(selected({mode:'early'}),['AX']);
+  assert.deepEqual(selected({type:'union'}),['BAR','AX']);
+  candidates[3].step='pass';
+  assert.deepEqual(selected({type:'union'}),['BAR','AX','NEW']);
   assert.deepEqual(selected({mode:'change',type:'step'}),['AX','NEW']);
   assert.deepEqual(selected({query:'교량'}),['NEW']);
   assert.deepEqual(selected({query:'heLlo'}),['AX']);
@@ -112,7 +115,7 @@ for (const [name,raw,report] of [['2022–25',study('records'),study('validation
     for (const [months,result] of Object.entries(report.horizons)) {
       const points=Object.fromEntries(result.series.map(x=>[x.day,x]));
       for(const x of result.series) assert.ok(x.day<x.start&&x.start<x.end&&x.end<=report.asof);
-      for(const scope of ['all','basket','candidate','simple','early','discountTurn','sustained','room']) {
+      for(const scope of ['all','basket','candidate','simple','early','discountTurn','sustained','room','union']) {
         const find=(type)=>lab.filter(audit,{q:'',months,result:type,scope,sort:'date'});
         const all=find('all'), stats=result.groups[scope];
         const outcomes=all.filter(r=>Array.isArray(r['m'+months]));
@@ -129,6 +132,15 @@ for (const [name,raw,report] of [['2022–25',study('records'),study('validation
           approx(mean(outcomes.map((r,i)=>changes[i]-points[r.day].benchmarks[bench].gain)),stats[k]);
         }
         assert.ok(Math.abs(mean(changes.concat(Array(stats.n-stats.known).fill(-100)))-stats.floor)<.00501);
+        if (scope==='union') {
+          approx(mean(all.map(r=>(Array.isArray(r['m'+months])?r['m'+months][0]:-100)-points[r.day].benchmarks.SPY.gain)),stats.floorExcess);
+          assert.equal(all.length,result.priceCheck.union.prices.n);
+          assert.equal(new Set(all.map(x=>x.day+'/'+x.cik)).size,all.length);
+          for(const [name,r] of Object.entries(result.sectors)) {
+            assert.equal(r.union.n,all.filter(x=>x.industry===name).length);
+            assert.equal(r.union.known,outcomes.filter(x=>x.industry===name).length);
+          }
+        }
         if (scope==='all') {
           assert.equal(find('missed').length,stats.five-result.groups.candidate.five);
           const union=all.filter(r=>r.rank || r.stage==='relative' || r.step==='pass');

@@ -6,7 +6,7 @@ const MarketValidation=(()=>{
   const {cycles,flowType}=MarketScreen;
   const lengths={6:'6개월',12:'1년',36:'3년',60:'5년'};
   const original={basket:'분산 선정',candidate:'저평가 전체',all:'비교 대상 전체'};
-  const secondary={discountTurn:'전환과 가격',early:'실적 전환 전체',room:'연속 성장과 가격',sustained:'연속 성장 전체'};
+  const secondary={discountTurn:'전환과 가격',early:'실적 전환 전체',room:'연속 성장과 가격',sustained:'연속 성장 전체',union:'세 목록 합산'};
   const groups={...original,simple:'단순 성장',discount:'PER 할인',turn:'회복 관찰',...secondary};
   const paths={close:'종가 확인',cash:'현금 인수',cancel:'주식 소각',reported:'현금 인수 추정',entry:'진입가 미확인',
     absent:'시세 공백',identity:'발행사 미확인',break:'급등락 미해결',split:'분할 미해결',terms:'정산 미확인',conflict:'시세·정산 충돌',
@@ -44,6 +44,7 @@ const MarketValidation=(()=>{
       <p class="mk-kicker">${groups[key]} · ${lengths[months]} 누적 가격 수익률</p>
       <h3>${num(a.mean)?'평균 '+delta(a.mean)+'로 ':''}${text}</h3>
       <p>${count(a.n)}건 중 ${count(a.known)}건의 결과를 확인했습니다. ${count(a.loss)}건은 손실, ${count(a.half)}건은 절반 이상 하락했습니다.</p>
+      ${key==='union'?'<p>같은 날 저평가 전체·전환과 가격·연속 성장과 가격 중 하나 이상을 통과한 기업을 한 번만 셌습니다.</p>':''}
       ${part?'<p class="mk-warning">과거 결과를 본 뒤 추가한 조건입니다. 앞으로의 관측으로 다시 검증해야 합니다.</p>':''}
     </div>
     ${cells([['수익률 중앙값',delta(a.median)],['QQQ 대비',points(a.tech)],['SPY 초과 비율',rate(a.wins,a.known)],
@@ -648,6 +649,7 @@ const MarketValidation=(()=>{
       mode==='records'?u.request(older?'studies/market-vintage-records.json':'studies/market-records.json'):null]);
     if (!el.isConnected) return;
     months=periods[older?'vintage':'main'];
+    if (part==='union') {key='union';periods.main=months='36';}
     if (part==='demand' && months==='6') periods.main=months='36';
     if (part==='recovery') periods.main=months='36';
     if (report?.version!==1 || !!report.vintage!==older || !report.horizons?.[months]?.groups?.basket) throw Error('검증 자료 확인 필요');

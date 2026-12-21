@@ -53,6 +53,7 @@ const MarketScreen=(()=>{
   const unsafe=r=>!!r.partial || ['filing','identity','price','scale','shares','notice','mixed','reit','scope','discrepancy'].includes(r.reason);
   const baseCase=r=>unsafe(r)?undefined:(r.case??r.model?.cases?.[1]);
   const displayScore=r=>unsafe(r)?null:r.score;
+  const lists=r=>[r.status==='candidate'&&'저평가',r.early?.stage==='relative'&&'전환',r.step==='pass'&&'성장'].filter(Boolean).join(' · ');
   const showGrowth=r=>baseCase(r)?.mode==='profit'?baseCase(r):{};
   const describe=r=>r.early?pick(moves,r.early.code):r.status==='candidate'?
     (pick(tags,r.tags?.[0]) || '가격 비교'):pick(statuses,r.status,'확인 필요');
@@ -87,6 +88,7 @@ const MarketScreen=(()=>{
     ) && (!filters.sector || r.industry===filters.sector)
       && (!filters.type || r.tags?.includes(filters.type) || r.early?.code===filters.type || r.status===filters.type ||
           r.reference?.grade===filters.type || filters.type==='alerts'&&r.attention?.length || filters.type==='basket'&&r.slot ||
+          filters.type==='union'&&lists(r) ||
           filters.type==='operatingLoss'&&r.startLoss || filters.type==='operatingProfit'&&r.startLoss===false ||
           filters.type==='discrepancy'&&r.reason==='discrepancy' || flowMatch(r,filters.type) || MarketRecovery.member(r,filters.type) ||
           filters.type==='partial'&&r.partial || filters.type==='noSales'&&r.partial==='noSales' ||
@@ -209,7 +211,7 @@ const MarketScreen=(()=>{
       const codes=new Set([...saved(),...(data.watchlist?.us || []).map(s=>s.ticker)]);
       const mine=MarketAccess.matched(book,data,codes);
       const demandTypes=book.channels?{...flowFilters,...Object.fromEntries(Object.entries(book.channels).map(([k,c])=>['driver-'+k,c.source+' 관련']))}:{};
-      const types=()=>filter.mode==='all'?{...statuses,...MarketRecovery.groups,partial:'일부 공시만 대조',noSales:'최근 매출 미확인',discrepancy:'공시 금액 불일치',...demandTypes}:filter.mode==='early'||filter.mode==='change'?moves:
+      const types=()=>filter.mode==='all'?{union:'세 목록 합산',...statuses,...MarketRecovery.groups,partial:'일부 공시만 대조',noSales:'최근 매출 미확인',discrepancy:'공시 금액 불일치',...demandTypes}:filter.mode==='early'||filter.mode==='change'?moves:
         ['room','sustained'].includes(filter.mode)?{operatingLoss:'순이익 0 이하',operatingProfit:'순이익 흑자',
           ...(filter.mode==='sustained'?Object.fromEntries(Object.entries(steps).map(([k,v])=>['step-'+k,v])):{})}:
         {basket:'분산 선정',alerts:'공시 점검',support:'과거 달성 50% 이상',stretch:'과거 달성 25% 미만',...tags};
@@ -231,11 +233,13 @@ const MarketScreen=(()=>{
         if (offset>=results.length) offset=0;
         const start=offset+1, end=Math.min(offset+page,results.length);
         const early=['early','change'].includes(filter.mode);
+        const combined=filter.type==='union';
         const losses=Object.hasOwn(MarketRecovery.groups,filter.type);
         const growth=['room','sustained'].includes(filter.mode);
         const target=filter.type.startsWith('driver-')?book.channels?.[filter.type.slice(7)]:null;
         const guide=target?`${esc(target.source)} ${flowType(target)} · ${pick(cycles,target.phase)}. ${esc(target.target)} 분야로 연결한 가설입니다. 실제 거래는 공시와 대조하세요.`:
           losses?MarketRecovery.caption(filter.type):
+          combined?'저평가·실적 전환·연속 성장 중 가격 조건까지 통과한 기업을 한 번씩 담았습니다.':
           filter.type==='peers'?'같은 업종에서 본인을 빼고 매출 또는 금융사 순이익이 늘어난 기업이 60% 이상이며 성장률 중앙값이 10% 이상입니다.':
           filter.type==='partial'||filter.type==='noSales'?'재무와 자금 조달을 확인하기 위한 목록입니다. 매출 미확인은 매출이 없다는 뜻이 아닙니다. 저평가 후보 선정에서 제외합니다.':
           ['demand','slower'].includes(filter.type)?'구매 업종의 투자나 매출이 늘어난 경우입니다. 자체 성장은 최근 4분기 매출 증가율입니다. 공급사의 수주와 이익을 따로 확인하세요.':
@@ -245,18 +249,19 @@ const MarketScreen=(()=>{
           early?'실적이 개선되는 기업입니다. 과거 결과를 보고 추가한 조건으로, 향후 성과는 검증 중입니다.':
           '기업을 누르면 통과·보류 이유와 사용한 공시를 확인할 수 있습니다.';
         const toggleEarly=early||growth?`<button type="button" class="ui-link" data-m-more>${['early','room'].includes(filter.mode)?'가격 미통과·미확인 포함 '+count(growth?m.sustained:m.early)+'곳':'가격 조건 통과만 보기'}</button>`:'';
-        const output=results.length?csvBtn('mk-current',['기준일','종목','기업','산업','분류','SIC','점수','확인 비중 %','전년비 %','현재 PER','동종 PER','필요 성장 %','가정 성장 %','성장 여유 %p','전환','전환 가격 조건','유사 사례 확인','성장률 달성 건수','연속 성장','기준 항목','100달러당 필요 이익','확인 사례','필요 금액 달성','사유','공시','동종 실적','구매 업종 가설','구매 흐름','자체 매출 성장 10% 미만 확인','매출 배수',...MarketRecovery.headers],
+        const output=results.length?csvBtn('mk-current',['기준일','종목','기업','산업','분류','SIC','점수','확인 비중 %','전년비 %','현재 PER','동종 PER','필요 성장 %','가정 성장 %','성장 여유 %p','전환','전환 가격 조건','유사 사례 확인','성장률 달성 건수','연속 성장','기준 항목','100달러당 필요 이익','확인 사례','필요 금액 달성','사유','공시','동종 실적','구매 업종 가설','구매 흐름','자체 매출 성장 10% 미만 확인','매출 배수',...MarketRecovery.headers,'선정 목록'],
           results.map(r=>[book.asof,r.t,r.name,r.industry,pick(statuses,r.status),r.sic,displayScore(r),r.coverage,r.growth,unsafe(r)?null:r.pe,unsafe(r)?null:r.peer?.pe,
             showGrowth(r).need,showGrowth(r).growth,showGrowth(r).gap,pick(moves,r.early?.code),pick(phases,r.early?.stage),
             r.reference?.known,r.reference?.reached,pick(steps,r.step),r.scale?(r.scale.unit==='equity'?'자기자본':'매출'):'',
             r.scale?.need,r.scale?.known,r.scale?.reached,pick(reasons,r.reason),MarketCompany.source(r.cik,r.acc),
-            pick(cycles,r.pulse?.breadth||r.pulse?.peers?.phase),book.channels?.[r.pulse?.driver]?.source,pick(cycles,r.pulse?.phase),r.pulse?.slower?'해당':'',unsafe(r)?null:r.ps,...MarketRecovery.csv(r)]),'market-research'):'';
+            pick(cycles,r.pulse?.breadth||r.pulse?.peers?.phase),book.channels?.[r.pulse?.driver]?.source,pick(cycles,r.pulse?.phase),r.pulse?.slower?'해당':'',unsafe(r)?null:r.ps,...MarketRecovery.csv(r),lists(r)]),'market-research'):'';
         const skipped=MarketAccess.missing(book,data,filter,codes,!results.length,esc);
         region.innerHTML=`${skipped}<div class="mk-hint"><span>${guide}</span>${toggleEarly}
           ${losses?`<a href="${study}/recovery" class="ui-link" data-m-loss-study>흑자 전 기업의 실제 성과와 실패 사례 →</a>`:
             early||filter.mode==='all'&&!filter.type&&!filter.query?'<button type="button" class="ui-link" data-m-losses>흑자 전 기업 찾기 →</button>':''}
-          ${filter.mode==='picks'?`<a href="${study}" class="ui-link" data-m-caveat>과거 분산 선정 결과와 손실 사례 ${icon('right',14)}</a>`:''}</div>
-          <div class="mk-tools mk-count"><strong role="status">${losses?MarketRecovery.groups[filter.type]:labels[filter.mode]} ${count(results.length)}곳</strong>
+          ${combined?`<a href="${study}/union" class="ui-link" data-m-combined>합산 3년·5년 검증과 놓친 기업 ${icon('right',14)}</a>`:
+            filter.mode==='picks'?`<a href="${study}" class="ui-link" data-m-caveat>과거 분산 선정 결과와 손실 사례 ${icon('right',14)}</a>`:''}</div>
+          <div class="mk-tools mk-count"><strong role="status">${losses?MarketRecovery.groups[filter.type]:combined?'세 목록 합산':labels[filter.mode]} ${count(results.length)}곳</strong>
             <div class="mk-tools">${filter.type||filter.query||filter.sector||filter.sort?'<button class="ui-link" type="button" data-m-reset>조건 초기화</button>':''}${output}</div></div>
           ${results.length?`<div class="mk-result-head mk-cols"><span>기업 · 산업</span><span>분기 전년비</span><span>${losses?'매출 배수 / 동종':growth?'필요 이익 / $100':'PER / 동종'}</span><span>${losses?'영업이익률 변화':growth?'과거 달성':'성장 여유'}</span><span>점수</span><span></span></div>
             ${results.slice(offset,end).map(r=>line(r,mine)).join('')}
@@ -345,7 +350,7 @@ const MarketScreen=(()=>{
       const losses=MarketRecovery.member(r,filter.type);
       const growth=['room','sustained'].includes(filter.mode),s=r.scale;
       const label=r.reason==='discrepancy'?'금액 불일치':r.attention?.length?'공시 점검':r.partial?pick({noSales:'매출 미확인',outlay:'지출 점검',annualQuarter:'주식 수 보류'},r.partial,'비교 보류'):growth?(r.step==='pass'?(r.startLoss?'적자·손익분기':'흑자'):pick(steps,r.step)):
-        losses?MarketRecovery.label(r):filter.mode==='all' || filter.mode==='saved'?pick(statuses,r.status):describe(r);
+        losses?MarketRecovery.label(r):filter.type==='union'?lists(r):filter.mode==='all' || filter.mode==='saved'?pick(statuses,r.status):describe(r);
       const price=unsafe(r)?'–':times(r.pe);
       return `<a class="mk-line mk-cols" href="${link(r.t)}" data-m-ticker="${esc(r.t)}">
         <span class="mk-symbol"><span><b>${esc(r.t)}</b>${mine.has(r.t)?icon('star',14):''}<span class="mk-company">${esc(r.name)}</span></span>

@@ -677,7 +677,7 @@ class Snapshot:
         assert not self.count['market-research'] and not self.count['market-list']
         for months in (6,12,36):
             loc(f'[data-m-horizon="{months}"]').click()
-            for group in ('discountTurn','sustained','room','candidate','basket'):
+            for group in ('discountTurn','sustained','room','union','candidate','basket'):
                 loc('[data-m-cohort]').select_option(group)
                 self.check()
         loc('.mk-flow summary').click()
@@ -848,6 +848,23 @@ class Snapshot:
         if m.get("buckets"):
             assert self.count['market-list']==1 and not self.count['market-research']
             assert not any(x.startswith('market-detail-') for x in self.count)
+        if m.get("unique"):
+            loc('[data-m-field=type]').select_option('union')
+            with p.expect_download() as download:
+                loc('[data-csv="mk-current"]').click()
+            with download.value.path().open(encoding='utf-8-sig') as handle:
+                combined=list(csv.DictReader(handle))
+            assert len(combined)==m["unique"]==len({r["종목"] for r in combined})
+            assert all(r["선정 목록"] for r in combined)
+            loc('[data-m-combined]').click()
+            loc('[data-m-stats] h3').wait_for()
+            assert loc('[data-m-cohort]').input_value()=='union'
+            assert '265건' in loc('[data-m-stats]').inner_text()
+            loc('[data-m-switch]').click()
+            loc('[data-m-horizon="60"]').click()
+            assert '188건' in loc('[data-m-stats]').inner_text()
+            self.check()
+            self.visit(desk,"#mk .mk-controls")
         loc('[data-m-mode=early]').click()
         loc('[data-m-more]').click()
         self.check()

@@ -110,6 +110,9 @@ def audit(snapshot, axe, ticker, theme):
             loc("[data-initial-scope]").select_option("miss")
             check("first observation for every issuer")
         elif route == desk:
+            loc('[data-m-mode=all]').click()
+            loc('[data-m-field=type]').select_option('union')
+            check("combined market results")
             loc('[data-m-mode=early]').click()
             loc('[data-m-losses]').click()
             loc('[data-m-field=type]').select_option("belowSales")
