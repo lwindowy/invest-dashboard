@@ -43,6 +43,9 @@ def concise(r):
         item.pop("growth", None)
     if r.get("step") and "net" in r:
         item["startLoss"] = r["net"] <= 0
+    if pulse := r.get("pulse"):
+        item["pulse"] = {k: v for k, v in pulse.items() if k != "peers"}
+        item["pulse"]["breadth"] = pulse["peers"]["phase"]
     for name, keys in (
         ("peer", ("pe",)),
         ("gaps", ("pe",)),
@@ -77,6 +80,7 @@ def files(report, fingerprint):
             accounts=report["accounts"],
             excluded=report["excluded"],
             demand=report["demand"],
+            channels=report.get("channels", {}),
             rows=index,
         ),
     )

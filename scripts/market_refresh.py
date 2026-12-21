@@ -7,6 +7,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import market_demand
 import market_evidence
 import market_publication
 import market_screen
@@ -144,6 +145,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
             row.pop("rank", None)
         row.pop("slot", None)
     market_screen.rank([r for r in rows.values() if r["status"] == "candidate"])
+    channels = market_demand.compare(list(rows.values()), day, examples=True)
     stats = overview(rows)
     if stats["priced"] < len(facts) * 0.5 or stats["comparable"] < len(facts) * 0.1:
         raise ValueError("insufficient market coverage")
@@ -172,6 +174,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
         revision=inputs["revision"],
         excluded=inputs["excluded"],
         demand=demand,
+        channels=channels,
         fields=sorted({k for r in facts.values() for k in r}),
         rows=rows,
     )

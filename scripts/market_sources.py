@@ -17,6 +17,7 @@ from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from zoneinfo import ZoneInfo
 
+import market_demand
 import market_funding
 import requests
 import watch_sources
@@ -239,6 +240,7 @@ def collect(read, today, revision, *, deadline=None):
             data = market_funding.scoped(data, today)
             qs = data["quarterly"]
             values = basis(sic, qs)
+            values.update(market_demand.accounts(qs))
             if funding := market_funding.funding(values, qs):
                 values["funding"] = funding
             for field in ("equipment", "equipmentPending"):
