@@ -98,6 +98,53 @@ def cached_input(old):
     return dict(day=old["accounts"], revision=old["revision"], excluded=old["excluded"], facts=base)
 
 
+def checkpoint(report, stats):
+    """A compact, durable baseline for a missing or delayed large sidecar.
+
+    Never reconstruct a price, filing fact or rank from this subset. These
+    fields cover identity, comparison eligibility, alerts and unresolved
+    discrepancies, including issuers outside the three selected lists.
+    """
+    rows = {}
+    for t, r in report["rows"].items():
+        flags = {}
+        if r.get("slot"):
+            flags["slot"] = r["slot"]
+        if r.get("status") == "candidate":
+            flags["status"] = "candidate"
+        if r.get("early", {}).get("stage") == "relative":
+            flags["early"] = {"stage": "relative"}
+        if r.get("step") == "pass":
+            flags["step"] = "pass"
+        if r.get("attention"):
+            flags["attention"] = r["attention"]
+        if r.get("discrepancy"):
+            flags.update(end=r["end"], discrepancy=r["discrepancy"])
+        row = rows[t] = [r["cik"], r["reason"], r.get("acc")]
+        if flags:
+            row.append(flags)
+    return dict(
+        asof=report["asof"],
+        accounts=report["accounts"],
+        rows=rows,
+        coverage={k: stats[k] for k in ("total", "priced", "comparable")},
+    )
+
+
+def restore(saved):
+    if not saved:
+        return None
+    rows = {}
+    for t, values in saved["rows"].items():
+        cik, reason, acc, *extra = values
+        if len(extra) > 1 or not market_sources.SYMBOL.fullmatch(t) or not (type(cik) is int and cik > 0):
+            raise ValueError("invalid comparison baseline")
+        rows[t] = dict(t=t, cik=cik, reason=reason, acc=acc, **(extra[0] if extra else {}))
+    if len(rows) != saved["coverage"]["total"] or len({x["cik"] for x in rows.values()}) != len(rows):
+        raise ValueError("incomplete comparison baseline")
+    return dict(saved, rows=rows)
+
+
 def overview(rows):
     coverage = Counter(x["status"] for x in rows.values())
     waiting = Counter(x["reason"] for x in rows.values() if x["status"] == "hold")
@@ -158,7 +205,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
     growth = growth or {}
     if not lag:
         if previous:
-            base = overview(previous["rows"])
+            base = previous.get("coverage") or overview(previous["rows"])
             if stats["priced"] < 0.8 * base["priced"] or stats["comparable"] < 0.75 * base["comparable"]:
                 raise ValueError("unusual loss of price or statement coverage")
         # Never synthesize moves from a failed join with a different directory.
@@ -193,6 +240,8 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
         events=updates,
         **stats,
     )
+    if not lag:
+        meta["checkpoint"] = checkpoint(report, stats)
     return report, meta
 
 
@@ -235,8 +284,13 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
         if prior_path:
             cached = read_cache(prior_path, old)
         if (cached or old.get("failed") and not old.get("digest")) and not collect_due(old, now):
-            data["marketResearch"] = dict(old, **publish_files(folder, cached)) if cached else old
+            meta = data["marketResearch"] = dict(old, **publish_files(folder, cached)) if cached else dict(old)
+            if cached and not (old.get("lag") or old.get("failed") or old.get("checkpoint")):
+                meta["checkpoint"] = checkpoint(cached, old)
             return
+        prior = restore(old.get("checkpoint"))
+        if not prior and not old.get("lag"):
+            prior = cached
         if cached and elapsed(old.get("sourceCheck"), now) < 23 and recent(cached["accounts"], now.date(), 4):
             inputs = cached_input(cached)
             checked = old["sourceCheck"]
@@ -244,21 +298,21 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
             inputs = (accounts or market_sources.live_accounts)(now.date())
             checked = attempted
         batch = (prices or market_sources.live_prices)(now)
-        if cached and (batch["day"] < cached["asof"] or inputs["day"] < cached["accounts"]):
+        if any(b and (batch["day"] < b["asof"] or inputs["day"] < b["accounts"]) for b in (prior, cached)):
             raise ValueError("research data moved backward")
         if (
-            cached
+            prior
             and prices is None
             and batch["day"] == session
             and recent(inputs["day"], now.date(), 4)
             and any(old.get(k) for k in ("ledger", "turnLedger", "growthLedger"))
         ):
-            batch["recovered"] = market_sources.recover_prices(cached["asof"], batch["day"])
+            batch["recovered"] = market_sources.recover_prices(prior["asof"], batch["day"])
         panel, meta = build(
             inputs,
             batch,
             scan or {},
-            cached,
+            prior,
             old.get("ledger", {}),
             now,
             events=old.get("events"),
@@ -272,6 +326,8 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
                 old, lag=True, attempt=attempted, session=session, **publish_files(folder, cached)
             )
             return
+        if meta["lag"] and old.get("checkpoint"):
+            meta["checkpoint"] = old["checkpoint"]
         data["marketResearch"] = dict(
             meta, attempt=attempted, session=session, sourceCheck=checked, **publish_files(folder, panel)
         )
@@ -291,6 +347,8 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
         )
         if cached:
             fallback = dict(fallback, **publish_files(folder, cached))
+        elif old.get("checkpoint"):
+            fallback["checkpoint"] = old["checkpoint"]
         data["marketResearch"] = dict(fallback, failed=True, attempt=attempted, session=session)
 
 
@@ -389,11 +447,15 @@ def verify(folder, previous, current):
         raise ValueError("전 산업 자료 버전 누락")
     for key in ("ledger", "turnLedger", "growthLedger"):
         verify_observations(old.get(key, {}), meta.get(key, {}))
+    if (meta.get("lag") or meta.get("failed")) and meta.get("checkpoint") != old.get("checkpoint"):
+        raise ValueError("지연 중 전 산업 비교 기준 변경")
     if not meta.get("digest") and meta.get("failed"):
         return
     report = read_cache(folder / FILENAME, meta)
     if not report or any(meta[k] != v for k, v in overview(report["rows"]).items()):
         raise ValueError("전 산업 본문과 요약 불일치")
+    if not meta.get("failed") and not meta.get("lag") and meta.get("checkpoint") != checkpoint(report, meta):
+        raise ValueError("전 산업 비교 기준 불일치")
     market_publication.verify(folder, report, meta, encode)
     rows = report["rows"]
     if meta.get("watch", {}) != watch_links(current, rows):

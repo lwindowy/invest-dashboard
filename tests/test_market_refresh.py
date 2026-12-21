@@ -77,6 +77,65 @@ class ResearchRefresh(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "관심기업"):
             refresh.verify(self.folder, self.original, data)
 
+    def test_corrupt_sidecar_and_vendor_failure_do_not_erase_events_or_entry_day(self):
+        self.path.write_text("{}")
+        self.prices.side_effect = TimeoutError
+        missed = self.run_at(self.original, "2026-12-21T17:31:00-05:00")
+        self.assertEqual(missed["marketResearch"]["checkpoint"], self.meta["checkpoint"])
+        self.assertNotIn("digest", missed["marketResearch"])
+        self.prices.side_effect = None
+        q = self.prices.return_value
+        q["recovered"] = {"2026-12-21": copy.deepcopy(q["quotes"])}
+        q["recovered"]["2026-12-21"]["A"]["price"] = 120
+        q["day"] = "2026-12-22"
+        q["quotes"]["A"]["price"] = 200
+        after = self.run_at(missed, "2026-12-22T17:35:00-05:00")["marketResearch"]
+        entry = after["ledger"]["2026-12"]["positions"]["A"]
+        self.assertEqual((entry["entry"], entry["start"]), (120, "2026-12-21"))
+        self.assertTrue(any(e["t"] == "A" and e["kind"] == "left" for e in after["events"]))
+
+    def test_delayed_partial_report_cannot_be_the_next_alert_baseline(self):
+        self.path.write_text("{}")
+        self.prices.return_value["quotes"]["A"]["price"] = 200
+        lag = self.run_at(self.original, "2026-12-21T17:31:00-05:00")
+        self.assertTrue(lag["marketResearch"]["lag"])
+        self.assertEqual(lag["marketResearch"]["checkpoint"], self.meta["checkpoint"])
+        self.prices.return_value["day"] = "2026-12-21"
+        healthy = self.run_at(lag, "2026-12-21T22:00:00-05:00")
+        self.assertTrue(any(e["t"] == "A" and e["kind"] == "left" for e in healthy["marketResearch"]["events"]))
+
+    def test_existing_same_day_file_can_seed_a_checkpoint_without_requery(self):
+        older = copy.deepcopy(self.original)
+        expected = older["marketResearch"].pop("checkpoint")
+        upgraded = self.run_at(older, "2026-12-18T18:03:00-05:00")
+        self.assertEqual(upgraded["marketResearch"]["checkpoint"], expected)
+        self.assertEqual(self.prices.call_count, 1)
+        self.assertNotIn("checkpoint", older["marketResearch"])
+        bad = copy.deepcopy(upgraded)
+        del bad["marketResearch"]["checkpoint"]["rows"]["A"]
+        with self.assertRaisesRegex(ValueError, "비교 기준"):
+            refresh.verify(self.folder, older, bad)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            refresh.restore(bad["marketResearch"]["checkpoint"])
+
+    def test_baseline_preserves_blocked_comparisons_and_never_reuses_market_values(self):
+        import market_evidence
+
+        before = refresh.read_cache(self.path, self.meta)
+        r = before["rows"]["A"]
+        r["discrepancy"] = {"sales": 1}
+        r["attention"] = ["orders", "discrepancy"]
+        r["early"] = dict(stage="relative")
+        r["step"] = "pass"
+        prev = refresh.restore(refresh.checkpoint(before, self.meta))
+        for key in ("price", "sales", "pe", "rank", "model"):
+            self.assertNotIn(key, prev["rows"]["A"])
+        rows = market_evidence.reconcile(self.accounts.return_value["facts"], {}, prev)
+        self.assertEqual(rows["A"]["discrepancy"], {"sales": 1})
+        self.assertEqual(track.changes(prev, before["rows"], DAY), [])
+        out = track.changes(prev, dict(before["rows"], A=dict(r, step="price", early={})), DAY)
+        self.assertEqual({x["kind"] for x in out}, {"turnLost", "growthLost"})
+
     def test_lag_does_not_change_positions_and_day_cannot_go_back(self):
         data = self.run_at(self.original, "2026-12-21T17:50:00-05:00")
         self.assertTrue(data["marketResearch"]["lag"])
