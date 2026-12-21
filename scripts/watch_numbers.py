@@ -248,6 +248,63 @@ def financial_picture(qs, years, today):
     return out
 
 
+def equipment_basis(book, today):
+    """The USD mirror omits IREN's hardware. Accept only an independently verified statement.
+
+    An unknown new filing must neither inherit the old adjustment nor present
+    its narrower cash-flow amount as total capital expenditure.
+    """
+    scope = statement_scope
+    doc = book.get("doc") or {}
+    if (
+        book.get("cik") != scope.IREN
+        or book.get("currency") != "USD"
+        or doc.get("form") != "10-Q"
+        or doc.get("acc") != scope.Q1
+        or doc.get("date") != scope.COMPARATIVE[0]
+        or doc.get("end") != "2026-09-30"
+        or not archive_link(scope.IREN, doc["acc"], doc.get("url"))
+        or doc["date"] > str(today)
+    ):
+        return {}
+    verified = dict(book)
+    observed = set()
+    for kind in ("quarterly", "annual"):
+        fixed = []
+        for row in book.get(kind, []):
+            end = row["end"]
+            if end > "2026-09-30" or end < "2024-06-30":
+                continue
+            if kind == "annual":
+                if not end.endswith("-06-30"):
+                    return {}
+                start = f"{int(end[:4]) - 1}-07-01"
+            else:
+                month = {"03-31": "01", "06-30": "04", "09-30": "07", "12-31": "10"}.get(end[5:])
+                if not month:
+                    return {}
+                start = f"{end[:4]}-{month}-01"
+                if end in scope.CONSOLIDATED:
+                    if row.get("revenue") != scope.CONSOLIDATED[end][1]:
+                        return {}
+                    observed.add(end)
+            total, hardware, _ = scope.capex(scope.IREN, start, end, row.get("capex"), today)
+            x = dict(row)
+            # The mirror's debt total includes liabilities outside the
+            # borrowing definition of this dashboard. Do not splice them.
+            for k in ("capex", "fcf", "debt", "debt_due_1y", "debt_current"):
+                x.pop(k, None)
+            if total is not None and hardware is not None:
+                x["capex"] = total
+                if finite(x.get("ocf")):
+                    x["fcf"] = x["ocf"] - total
+                if kind == "quarterly" and end == doc["end"]:
+                    verified["equipment"] = hardware
+            fixed.append(x)
+        verified[kind] = fixed
+    return verified if set(scope.CONSOLIDATED) <= observed else {}
+
+
 def financials(item, stock, company, fetched, today):
     """Pick a whole set of homogeneous quarters. Falling back is explicit."""
     feed = item.get("feed") or {}
@@ -279,8 +336,9 @@ def financials(item, stock, company, fetched, today):
         and mirror.get("cik") == cik
         and recent(mirror.get("checked"), today, 14)
         and mirror["currency"] == unit
-        and cik != statement_scope.IREN
     ):
+        if cik == statement_scope.IREN:
+            mirror = equipment_basis(mirror, today)
         mq, my = extract(mirror)
         if mq and (not qs or mq[-1]["end"] > qs[-1]["end"]):
             qs, ys = mq, my
@@ -323,6 +381,16 @@ def financials(item, stock, company, fetched, today):
             out.update(yearKind="sec", yearFetched=fetched)
     if link and archive_link(cik, link["acc"], link.get("url")):
         out["document"] = link
+    if cik == statement_scope.IREN and qs:
+        adj = next(
+            (x for x in company.get("scopeNotes", []) if x.get("end") == end and x.get("kind") == "quarterly"),
+            {},
+        )
+        hardware = mirror.get("equipment") if kind == "public" else adj.get("hardware")
+        if finite(hardware) and finite(qs[-1].get("capex")):
+            out["equipment"] = hardware
+        elif end >= "2024-06-30" and not finite(qs[-1].get("capex")):
+            out["equipmentPending"] = True
     return out
 
 

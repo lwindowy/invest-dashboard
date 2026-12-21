@@ -3,7 +3,7 @@
 흐름
 1. 30분 갱신(GitHub)이 소개를 새로 써야 할 종목을 data/profile_queue.json 으로 내보낸다.
    - 소개 없음(mode "new"): 새로 쓴다. 종목을 추가하면 갱신이 끝난 뒤 바로 Claude 예약 작업을 불러 쓴다(update.yml).
-   - 새 정기 보고서(mode "review"): 소개를 쓰거나 확인한 뒤 10-K·10-Q·20-F가 새로 나온 종목.
+   - 재검토(mode "review"): 새 정기 보고서·임원 공시가 있거나 180일 넘게 확인하지 못한 소개.
      기존 소개와 비교해 달라진 부분만 고치고, 달라진 것이 없으면 확인한 날(checked)만 적는다.
 2. Claude 예약 작업(뉴스 분류와 같은 작업, 한 번에 2종목까지)이 공시와 회사 자료를 읽고 소개를 써서
    ai-results 브랜치의 profiles.json 에 저장한다. 지시문: config/ai_tasks/profile_update.md
@@ -136,21 +136,38 @@ def build_queue(data, prof, today, extras=None):
         reports = {f.get("acc") or f.get("url"):f for f in [*filings,*public]
                    if f.get("form") in REPORTS and (f.get("date") or "") <= str(today)}
         reports = sorted(reports.values(), key=lambda f:f.get("date",""), reverse=True)
+        latest = max(p.get("updated",""),p.get("checked","")) if p else ""
+        recent_officer = max((f for f in public if f.get("form") in ("8-K","8-K/A")
+                              and "5.02" in (f.get("codes") or [])
+                              and latest < f.get("date","") <= str(today)),
+                             key=lambda f:f["date"],default=None)
         why = mode = None
         if not p:
             why, mode = "소개 없음", "new"
-        elif reports and reports[0]["date"] > max(p.get("updated", ""), p.get("checked", "")):
+        elif reports and reports[0]["date"] > latest:
             why, mode = f"새 정기 보고서 {reports[0]['form']} ({reports[0]['date']})", "review"
+        elif recent_officer:
+            why, mode = f"임원·보상 변경 공시 ({recent_officer['date']})", "review"
+        elif latest < str(today - dt.timedelta(days=180)) or latest > str(today):
+            why, mode = "소개 근거와 확인일 재점검", "review"
         if why:
+            if recent_officer and mode=="review":
+                reports.insert(1 if reports else 0, recent_officer)
             fund = s.get("fund") or {}
             out.append({"ticker": t, "name": s.get("name"), "long_name": fund.get("long_name"), "why": why, "mode": mode,
                         "website": fund.get("website"), "reports": [{k: f.get(k) for k in ("form", "date", "url")} for f in reports[:3]],
                         "ai_file": f"data/ai/{t}.json"})
     # The external worker handles two entries per invocation. Avoid letting
     # a long list of existing quarterly reviews delay new companies.
+    clock = data.get("generated_at")
     def priority(row):
         item = research.get(row["ticker"]) or {}
-        return (row["mode"]!="new", item.get("deadline","9999"))
+        try:
+            deadline=dt.datetime.fromisoformat(item["deadline"])
+            active=deadline>=dt.datetime.fromisoformat(clock)
+            return (row["mode"]!="new", not active, deadline.timestamp())
+        except (ValueError,TypeError,KeyError):
+            return (row["mode"]!="new",True,float("inf"))
     out.sort(key=priority)
     return {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"), "count": len(out), "items": out,
             "instructions": "config/ai_tasks/profile_update.md"}

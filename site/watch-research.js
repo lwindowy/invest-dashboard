@@ -193,6 +193,8 @@ function createWatchResearch({esc,fmt,money,signed}) {
     body+=`<h4>현금과 부채</h4>`+stats([['현금 및 현금성 자산',m(q.cash)],['단기 금융자산',m(q.short_investments)],['총차입금',m(q.debt)],
       ['유동비율',multiple(f.currentRatio)],['영업현금흐름',m(q.ocf)],['설비투자',m(q.capex)],['설비투자 / 매출',rate(f.capexPct)],['연구개발 / 매출',rate(f.rndPct)]]);
     if (number(f.cashLessDebt) || number(f.currentDebt)) body+=stats([['현금 − 총차입금',m(f.cashLessDebt)],['1년 내 차입금',m(f.currentDebt)],['현금 / 단기 차입금',multiple(f.debtCoverage)]]);
+    if (number(f.equipment)) body+=`<p class="wr-foot">이번 분기 설비투자에 별도 장비 구입비 ${m(f.equipment)}를 포함했습니다.${f.kind==='public'?' 재가공 자료의 총부채는 차입금 범위가 달라 제외했습니다. 역산한 분기는 원공시의 반올림에 따라 차이가 날 수 있습니다.':''}</p>`;
+    if (f.equipmentPending) body+='<p class="wr-alert">공시에서 별도 장비 구입비를 확인할 때까지 설비투자와 잉여현금 계산을 보류합니다.</p>';
     if (f.overlap) body+='<p class="wr-alert">현금과 단기 금융자산을 더하면 유동자산을 초과합니다. 두 항목의 범위가 확인될 때까지 합산하지 않습니다.</p>';
     if (y.end) {
       body+=`<p>최근 네 분기 영업현금은 <b>${m(y.ocf)}</b>, 설비투자는 <b>${m(y.capex)}</b>, 잉여현금은 <b>${m(y.fcf)}</b>입니다.</p>`;
@@ -282,7 +284,7 @@ function createWatchResearch({esc,fmt,money,signed}) {
     const test=op.evidence?.question || i.asset?.test || i.test;
     const why=op.evidence?.read;
     return `<div class="wr-lead">
-      <p class="wr-label">${esc(i.name)}${b.outdated?' · 이전 기업 소개':''}</p>
+      <p class="wr-label">${esc(i.name)}${b.outdated?' · 이전 기업 소개':b.retained?' · '+date(b.checked)+' 기업 소개 유지':''}</p>
       ${basis?`<p class="wr-intro">${basis}</p>`:''}
       ${a.summary?.length?`<p>${esc(a.summary.join(' '))}</p>`:''}
       ${why?`<p>${esc(why)} ${link(op.evidence.url,'발표 근거')}</p>`:''}

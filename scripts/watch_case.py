@@ -101,6 +101,31 @@ def identity(item, stock, docs, today):
             ref = attributed(person, p.get("sources", []), cik, today)
             if ref and person.get("name") and person.get("role"):
                 people.append(dict(ref, name=person["name"], role=person["role"], asof=checked))
+    # A failed worker delivery must not erase a previously sourced introduction.
+    # seed() already discards any prior report on a registration/issuer change.
+    previous = item.get("report") or {}
+    saved = previous.get("identity") or {}
+    date = saved.get("checked")
+    if not p and valid_date(date, today, 365) and (cik or item.get("market") == "kr"):
+        for key in ("business", "edge", "risk"):
+            field = saved.get(key) or {}
+            if (
+                field.get("text")
+                and issuer_url(field.get("url"), cik)
+                and (not field.get("date") or valid_date(field["date"], today, 3650))
+            ):
+                result[key] = dict(field)
+        if result.get("business"):
+            result.update(
+                checked=date,
+                retained=True,
+                outdated=bool(saved.get("outdated") or latest > date or not valid_date(date, today, 180)),
+            )
+            people = [
+                dict(x)
+                for x in (previous.get("leadership") or {}).get("people", [])[:5]
+                if x.get("asof") == date and issuer_url(x.get("url"), cik) and x.get("name") and x.get("role")
+            ]
     if not people and valid_date(fund.get("fetched"), today, 30):
         for officer in fund.get("officers", [])[:5]:
             if officer.get("name") and officer.get("role"):
@@ -194,6 +219,10 @@ def leadership(item, data, row, people, docs, today):
     ):
         result["pay"] = dict(pay, url=evidence_link(cik, pay["acc"]))
     if people and any("5.02" in d["codes"] and d["date"] > people[0]["asof"] for d in docs):
+        result["verifyPeople"] = True
+    previous = (item.get("report") or {}).get("leadership") or {}
+    prior = previous.get("people") or []
+    if people and prior and previous.get("verifyPeople") and people[0]["asof"] <= prior[0]["asof"]:
         result["verifyPeople"] = True
     return result
 
