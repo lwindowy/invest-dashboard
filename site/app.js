@@ -4666,6 +4666,7 @@
     if (tab.id==='stocks') {
       if (state.stock) {
         if ($('view').querySelector('[data-stock-part]')) stockView.navigate();
+        watchResearch.mount();
         if (state.detail==='research') $('wr-note')?.scrollIntoView({block:'start'});
       }
       else stockView.mount(DATA);

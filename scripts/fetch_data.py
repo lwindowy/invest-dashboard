@@ -827,6 +827,14 @@ def fundamentals(ticker, old, today, quotes=None):
                   "date": day(pd.Timestamp(short_date, unit="s")) if short_date else None},
         "quarters": [], "earnings": {}, "debt_metrics": {},
     }
+    # Public corporate roles in the same Yahoo response. No personal contact data.
+    people = info.get("companyOfficers")
+    if isinstance(people, list):
+        fund["officers"] = [dict(name=x["name"][:90], role=x["title"][:120])
+                            for x in people if isinstance(x,dict)
+                            and isinstance(x.get("name"),str) and isinstance(x.get("title"),str)
+                            and x["name"].strip() and x["title"].strip()][:6]
+    bal = None
     try:  # 부채 지표: 개별 회사채 가격·CDS 대신 재무제표로 보는 신용 위험
         inc, bal = tk.quarterly_income_stmt, tk.quarterly_balance_sheet
         cols = sorted(inc.columns)[-4:]
@@ -858,6 +866,18 @@ def fundamentals(ticker, old, today, quotes=None):
                  "revenue": row(inc, "Total Revenue", col), "op_income": row(inc, "Operating Income", col),
                  "eps": row(inc, "Diluted EPS", col), "fcf": row(cf, "Free Cash Flow", col),
                  "capex": row(cf, "Capital Expenditure", col)}
+            for k, frame, name in [
+                ("net_income", inc, "Net Income"), ("gross_profit", inc, "Gross Profit"),
+                ("rnd", inc, "Research And Development"), ("ocf", cf, "Operating Cash Flow"),
+                ("sbc", cf, "Stock Based Compensation")
+            ]:
+                q[k] = row(frame, name, col)
+            for k, name in [("cash","Cash And Cash Equivalents"), ("short_investments","Other Short Term Investments"),
+                            ("debt","Total Debt"), ("debt_current","Current Debt"),
+                            ("current_assets","Current Assets"), ("current_liabilities","Current Liabilities"),
+                            ("inventory","Inventory"), ("receivables","Receivables")]:
+                if isinstance(bal, pd.DataFrame):
+                    q[k] = row(bal, name, col)
             if q["revenue"] is not None:
                 fund["quarters"].append(q)
     except Exception as exc:
@@ -1874,7 +1894,7 @@ def main():
         warn("검토 기업 가격", type(exc).__name__)
     scan = company_analysis(data, prev, universe, smap, scr, fin, review_day, ctx["quotes"], out.parent)
     try:
-        data["watchResearch"] = watch_research.build(config, prev, data, fin, scan or {}, warn=warn)
+        data["watchResearch"] = watch_research.build(config, prev, data, fin, scan or {}, screen=scr, warn=warn)
     except Exception as exc:
         warn("관심 기업 분석", type(exc).__name__)
     data["sourceHealth"] = source_health(ctx, data, fin, universe, fred_ids)

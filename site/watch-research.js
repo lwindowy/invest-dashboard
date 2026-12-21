@@ -2,7 +2,7 @@
 // Analysis is available even if the first price download failed.
 function createWatchResearch({esc,fmt,money,signed}) {
   const {icon}=DashboardUI;
-  const names={quarter:'매출 성장',cash:'현금흐름',shares:'주당 성장',years:'3개년 투자',value:'가치 지표',filings:'공시',profile:'기업 소개'};
+  const names={quarter:'매출 성장·이익률',cash:'현금·잉여현금',shares:'주당 성장',years:'3개년 현금',value:'가치 지표',filings:'공시',profile:'기업 소개',industry:'사업 분류',people:'경영진',operations:'사업 지표'};
   const kinds={sec:'SEC 원자료',public:'EDGAR 공개 재가공 자료',yahoo:'Yahoo Finance',retained:'이전 SEC 목록'};
   const number=Number.isFinite;
   const pct=v=>number(v)?signed(v,1,'%'):'–';
@@ -87,9 +87,227 @@ function createWatchResearch({esc,fmt,money,signed}) {
     if (!q) return '';
     return stats([['매출 전년비',pct(q.growth)],['주당 매출 전년비',pct(q.perGrowth)],['영업이익률',rate(q.margin)],['잉여현금흐름',money(q.fcf,f.currency)]]);
   }
+  function amount(v,f) {
+    if (!number(v)) return '–';
+    return Math.abs(v)<10000?fmt(v)+(f.currency==='USD'?' 달러':'원'):money(v,f.currency);
+  }
+  function measure(f,v) {
+    return number(v)?money(v,f.currency,true):'–';
+  }
+  function table(label,header,rows) {
+    if (!rows.length) return '';
+    return `<div class="wr-table ${header.length<=5?'wr-compact ':''}scroll-x" tabindex="0" role="group" aria-label="${esc(label)}">
+      <table><thead><tr>${header.map(s=>`<th scope="col">${s}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(cells=>'<tr><th scope="row"><span class="wr-key" aria-hidden="true">'+header[0]+'</span>'+cells[0]+'</th>'+cells.slice(1).map((s,i)=>'<td><span class="wr-key" aria-hidden="true">'+header[i+1]+'</span><span>'+s+'</span></td>').join('')+'</tr>').join('')}</tbody></table>
+    </div>`;
+  }
+  function periods(f,key,title) {
+    const rows=f[key];
+    if (!rows?.length) return '';
+    const head=['결산','매출','전년비','영업이익률','주당 매출 전년비','주식 수 전년비','영업현금','설비투자','잉여현금','주식 보상'];
+    return group(title+' · '+rows.length+(key==='years'?'년':'분기'),
+      `<p class="wr-foot">${kinds[key==='years'?f.yearKind || f.kind:f.kind]} · ${f.currency==='KRW'?'원':'달러'} 기준. 옆으로 밀어 보세요. ${rows.some(q=>q.derived)?'* 연간 매출과 4개 분기 합계가 일치하는 역산 분기.':''}</p>`+
+      table(title,head,[...rows].reverse().map(q=>[date(q.end)+(q.derived?' *':''), measure(f,q.revenue),pct(q.growth),rate(q.margin),
+        pct(q.perGrowth),pct(q.dilution),measure(f,q.ocf),measure(f,q.capex),measure(f,q.fcf),measure(f,q.sbc)])));
+  }
+  function financial(f) {
+    const q=f.quarters?.at(-1), a=f.capital || {}, y=f.ttm || {};
+    if (!q) return periods(f,'years','연간 실적');
+    const m=v=>amount(v,f);
+    let body=stats([['분기 매출',m(q.revenue)],['직전 분기 대비',pct(q.sequential)],['성장률 변화',number(q.acceleration)?signed(q.acceleration,1,'%p'):'–'],
+      ['연속 매출 성장',number(f.growthStreak)?f.growthStreak+'분기':'–'],['분기 영업이익',m(q.op_income)],['이익률 전년 차이',number(q.marginDelta)?signed(q.marginDelta,1,'%p'):'–'],
+      ['희석주식 수 전년비',pct(q.dilution)],['주식 보상 / 매출',rate(f.sbcPct)]]);
+    body+=`<p class="wr-foot">성장률 변화는 전년 동기 대비 성장률이 직전 분기보다 얼마나 바뀌었는지 나타냅니다. 주당 수치는 분할을 확인한 희석 가중평균 주식 수를 씁니다.</p>`;
+    body+=`<h4>현금과 부채</h4>`+stats([['현금 및 현금성 자산',m(q.cash)],['단기 금융자산',m(q.short_investments)],['총차입금',m(q.debt)],
+      ['유동비율',multiple(f.currentRatio)],['영업현금흐름',m(q.ocf)],['설비투자',m(q.capex)],['설비투자 / 매출',rate(f.capexPct)],['연구개발 / 매출',rate(f.rndPct)]]);
+    if (y.end) {
+      body+=`<p>최근 네 분기 영업현금은 <b>${m(y.ocf)}</b>, 설비투자는 <b>${m(y.capex)}</b>, 잉여현금은 <b>${m(y.fcf)}</b>입니다.</p>`;
+      if (number(y.afterSbc)) body+=`<p class="wr-foot">주식 보상도 비용으로 보면 잉여현금에서 ${m(y.sbc)}를 뺀 ${m(y.afterSbc)}입니다. 희석 영향을 비교하는 별도 지표입니다.</p>`;
+      if (number(f.months)) body+=`<p>최근 1년의 현금 유출 속도를 적용하면 보유 현금만으로 <b>${fmt(f.months,1)}개월</b>에 해당합니다.</p>
+        <p class="wr-foot">현금 ÷ 최근 네 분기의 잉여현금 유출액 × 12. 단기 금융자산, 이후 자금 조달, 투자 일정과 만기 상환은 제외했습니다. 실제 자금 고갈 시점은 달라질 수 있습니다.</p>`;
+    }
+    if (a.end) {
+      body+=`<h4>자본 배분 · ${date(a.start)} ~ ${date(a.end)} 결산</h4>`+
+        stats([['3년 영업현금',m(a.ocf)],['3년 설비투자',m(a.capex)],['3년 잉여현금',m(a.fcf)],['3년 주식 보상',m(a.sbc)],
+          ['3년 자사주 매입',m(a.buyback)],['3년 배당',m(a.dividends)],['매출 변화',pct(a.growth)],['주당 매출 변화',pct(a.perGrowth)]])+
+        `<p class="wr-foot">금액은 3개 연도의 합계입니다. 변화율은 첫해와 마지막 해를 비교합니다. ${number(a.dilution)?'이 기간 희석주식 수는 '+pct(a.dilution)+'입니다.':''}</p>`;
+    } else body+='<p>3개 연속 회계연도를 확보하면 누적 투자와 현금 창출을 비교합니다.</p>';
+    body+=periods(f,'quarters','분기별 실적')+periods(f,'years','연간 실적');
+    body+='<p class="wr-foot">잉여현금흐름은 영업현금흐름에서 설비투자를 뺍니다. 빈칸과 대시는 자료 미확인입니다. 누락액을 0으로 채우지 않습니다.</p>';
+    return group('성장·재무·자본 배분',body,false,'wr-fin');
+  }
+  function market(r) {
+    const v=r.valuation;
+    if (!v?.market_cap) return group('가치 비교와 3년 시나리오','<p>시가총액·재무 통화와 자료 기준일을 대조한 뒤 표시합니다.</p>');
+    let body=stats([['시가총액',amount(v.market_cap,v)],['선행 PER',v.forward_per>0?multiple(v.forward_per):'산출 불가'],
+      ['매출 배수',multiple(v.salesMultiple ?? v.psr)],['잉여현금 수익률',rate(v.cashYield)]]);
+    body+=`<p class="wr-foot">${v.source==='screen'?'미국 대형주 스크리너 · ':''}Yahoo Finance · ${date(v.fetched)} 수집${v.asof?' · '+date(v.asof)+' 시세':''}${v.retained?' · 이전 수집본':''}. 매출 배수는 ${number(v.salesMultiple)?'시가총액 ÷ 최근 네 분기 매출':'Yahoo 제공값'}, 현금 수익률은 최근 네 분기 잉여현금 ÷ 시가총액입니다.</p>`;
+    if (v.forward_per>100) body+='<p class="wr-alert">선행 PER이 100배를 넘습니다. 예상 이익이 조금만 달라져도 비교 결과가 크게 바뀔 수 있습니다.</p>';
+    const labels={forward_per:'선행 PER',psr:'매출 배수',screenYield:'현금 수익률'};
+    if (v.comparisons?.length) {
+      body+='<h4>비슷한 기업과 비교</h4>'+table('동종사 가치 비교',['지표','회사','중앙값','차이','비교 기업'],v.comparisons.map(c=>{
+        const cash=c.metric==='screenYield',format=cash?rate:multiple;
+        return [labels[c.metric],format(c.me),format(c.median),cash?signed(c.gap,1,'%p'):pct(c.gap),c.n+'개'];
+      }));
+      body+=`<p class="wr-foot">같은 날 가격이 있는 3곳 이상을 비교합니다. 이 표는 Yahoo 기준으로 통일해 위의 공시 기준 수치와 차이가 날 수 있습니다. 사업 구성과 회계 기준도 함께 살펴보세요.</p>`;
+      body+=group('비교 대상과 기준일',v.comparisons.map(c=>`<p class="wr-foot">${labels[c.metric]} · ${date(c.last)} · ${c.basis==='screen'?'미국 대형주 업종 ':'사업·업종 분류 '}${esc(c.group)}<br>${esc(c.peers.join(', '))}</p>`).join(''));
+    } else body+='<p class="wr-foot">같은 날 비교할 수 있는 기업이 3곳 미만이거나 가격 기준이 불분명합니다.</p>';
+    return group('가치 비교와 3년 시나리오',body+scenario(r.cases),false,'wr-value');
+  }
+  function scenario(s) {
+    if (!s?.examples?.length) return '<p>3년 시나리오 계산에 필요한 최근 연속 4개 분기 손익과 가격, 비교 가능성을 확인 중입니다.</p>';
+    const profit=s.method==='profit', key=profit?'순이익':'매출', mult=profit?'PER':'매출 배수';
+    const field=(id,label,v,lo,hi)=>`<label>${label}<input name="${id}" inputmode="decimal" type="number" min="${lo}" max="${hi}" step="any" required value="${v}"></label>`;
+    const a=s.examples[1];
+    return `<h4>3년 뒤 주당 가치 변화</h4><p>${profit?'최근 네 분기 순이익':'최근 네 분기 순손실 또는 손익분기 상태라 매출'}을 기준으로 계산합니다. 현재 ${mult}는 <b>${multiple(s.start)}</b>입니다.</p>
+      ${table('3년 가정별 주당 가치 변화',[key+' 성장','최종 배수','누적 변화','연 환산'],s.examples.map(z=>[pct(z.growth),multiple(z.multiple),pct(z.change),pct(z.annual)]))}
+      <p class="wr-foot">예시 가정입니다. ${key}의 연 성장률을 −5%, 10%, 25%로, 최종 배수를 현재의 70%, 100%, 130%로 뒀습니다. ${number(s.dilution)?'최근 희석주식 수 전년비 '+pct(s.dilution)+'를 0~30% 범위에 맞춰 적용했습니다.':'주식 수 자료가 없어 연 희석률을 0%로 가정했습니다.'}</p>
+      <p class="wr-foot">세 경우 모두 연 주식 수 변화율은 ${rate(a.dilution)}입니다.</p>
+      <fieldset class="wr-calc" data-base="${s.start}">
+        <legend>내 가정으로 계산</legend>
+        ${field('growth',key+' 연 성장률 (%)',a.growth,-99,300)}
+        ${field('dilution','연 주식 수 변화 (%)',a.dilution,-50,200)}
+        ${field('multiple','3년 후 '+mult,a.multiple,.0001,3000)}
+        <output aria-live="polite"></output>
+      </fieldset>
+      <p class="wr-foot">주당 가치 배율은 [(1 + 성장률) ÷ (1 + 주식 수 변화율)]³ × 최종 배수 ÷ 현재 배수입니다. 배당·세금·환율과 추가 조달 조건은 제외했습니다. ${profit?'비경상 이익은 별도 조정하지 않았습니다.':'매출 증가가 수익성과 현금 확보로 이어질지는 따로 확인해야 합니다.'} 입력은 이 화면에서만 사용합니다.</p>`;
+  }
+  function mount() {
+    const calc=document.querySelector('#wr-note .wr-calc');
+    if (!calc) return;
+    function update() {
+      const out=calc.querySelector('output');
+      const fields=[...calc.querySelectorAll('input')];
+      if (fields.some(e=>!e.validity.valid)) {
+        out.textContent='각 입력란에 허용 범위 안의 숫자를 적어 주세요.';
+        return;
+      }
+      const [g,d,m]=fields.map(e=>e.valueAsNumber);
+      const start=Number(calc.dataset.base);
+      const annual=(1+g/100)/(1+d/100)*Math.cbrt(m/start);
+      const need=110*(1+d/100)*Math.cbrt(start/m)-100;
+      out.textContent='3년 누적 '+pct(100*(annual**3-1))+' · 연 환산 '+pct(100*(annual-1))+' · 연 10% 수익에 필요한 연 성장률 '+pct(need);
+    }
+    calc.oninput=update;
+    update();
+  }
+  function facts(list,cls='') {
+    return list?.length?`<ul class="wr-facts ${cls}">${list.map(text=>`<li>${esc(text)}</li>`).join('')}</ul>`:'';
+  }
+  function cited(x) {
+    return x?.text?`${esc(x.text)} ${link(x.url,x.date?date(x.date):'근거')}`:'';
+  }
+  function lines(rows) {
+    const entries=rows.filter(([,v])=>v);
+    return !entries.length?'':`<dl class="wr-lines">${entries.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+  }
+  function thesis(r) {
+    const a=r.reading || {}, i=r.industry || {}, op=r.operations || {}, b=r.identity || {};
+    if (r.state==='hold') return '';
+    const basis=b.business?cited(b.business):[b.name,b.industry].filter(Boolean).map(esc).join(' · ');
+    const test=op.evidence?.question || i.asset?.test || i.test;
+    const why=op.evidence?.read;
+    return `<div class="wr-lead">
+      <p class="wr-label">${esc(i.name)}${b.outdated?' · 이전 기업 소개':''}</p>
+      ${basis?`<p class="wr-intro">${basis}</p>`:''}
+      ${a.summary?.length?`<p>${esc(a.summary.join(' '))}</p>`:''}
+      ${why?`<p>${esc(why)} ${link(op.evidence.url,'발표 근거')}</p>`:''}
+      ${a.challenges?.length?`<p class="wr-counter"><strong>주의할 점</strong> ${esc(a.challenges[0])}</p>`:''}
+      ${test?`<p><strong>핵심 질문</strong> ${esc(test)}</p>`:''}
+    </div>`;
+  }
+  function industry(r) {
+    const i=r.industry, b=r.identity || {}, f=r.financial || {};
+    if (!i || r.state==='hold') return '';
+    const op=r.operations || {}, rel=op.release || {}, review=op.review || {};
+    const stamped=x=>link(x.url,date(x.issued)+' 회사 발표');
+    const m=v=>amount(v,f);
+    const examples=review.metrics?.length;
+    const metrics=rel.measures || [];
+    const historical=review.archived || op.newRelease && op.newRelease.date>review.issued;
+    const numbers=(pairs)=>`<div class="wr-indicators">${pairs.map(([k,label,value,hint])=>`<div>
+      <span>${label.startsWith(k)?'':esc(k)+' · '}${esc(label)}</span><b>${esc(value)}</b>${hint?'<small>'+esc(hint)+'</small>':''}
+    </div>`).join('')}</div>`;
+    let body=`<p class="wr-chain">${esc(i.chain)}</p>`+lines([
+      ['분석 기준',esc(i.name)+' · '+esc(i.classification)],
+      ['주요 사업',i.asset?.asset?esc(i.asset.asset)+' '+link(i.asset.url,'근거'):null],
+      ['현재 병목',esc(i.bottleneck)],['다음 병목',esc(i.next)],['경쟁우위 근거',cited(b.edge)],['검증할 가설',esc(i.asset?.edge || i.edge)],
+      ['위험 요인',cited(b.risk)],['반대 근거',esc(i.stop)]]);
+    const breadth=i.breadth;
+    if (breadth) body+=`<p class="wr-foot">${esc(i.topic)} · ${date(breadth.start)}~${date(breadth.end)} 결산. 자료가 있는 ${breadth.n}곳 중 ${breadth.growing}곳에서 매출이 늘었습니다. 전년 동기 대비 증가율 중앙값은 ${pct(breadth.growth)}입니다.</p>`;
+    if (op.newRelease) body+=`<p class="wr-alert">${link(op.newRelease.url,date(op.newRelease.date)+' 새 실적 발표')} · 원문 수치 대조 전입니다.</p>`;
+    if (examples) {
+      const data=review.metrics.map(([type,k,v,unit,hint])=>[type,k,v.toLocaleString('ko-KR',{maximumFractionDigits:4})+unit,hint]);
+      body+=`<h4>${historical?'이전 발표':'사업 지표'} · ${date(review.end)} 결산</h4>${numbers(data)}<p>${esc(review.note)}</p><p class="wr-foot">${stamped(review)}</p>`;
+    }
+    if (metrics.length) {
+      const data=metrics.map(x=>[x.stage,x.label,x.unit==='USD'?amount(x.value,{currency:'USD'}):x.value.toLocaleString('ko-KR',{maximumFractionDigits:4})+x.unit]);
+      const block=numbers(data)+`<p class="wr-foot">${stamped(rel)} · 발표 문구에서 단위와 수치를 대조했습니다. 계약·시연과 매출 인식은 시점이 다를 수 있습니다.</p>`;
+      const title=rel.archived?'이전 발표에서 확인한 수치':'실적 발표에서 읽은 수치';
+      body+=examples?group(title,block):`<h4>${title}</h4>${block}`;
+    }
+    if (!examples && !metrics.length && !op.drivers) body+='<p class="wr-foot">이 회사의 출하·가동·고객 지표는 아직 확인하지 못했습니다. 위의 업종별 항목은 다음 공시에서 검증할 가설입니다.</p>';
+    if (op.drivers?.lines?.length) {
+      const x=op.drivers;
+      body+=`<h4>무엇이 매출을 바꿨나</h4>`+
+        table('사업별 매출 기여도',[esc(x.axis),'매출','비중','전년 동기','성장 기여'],x.lines.map(s=>[esc(s.name),m(s.now),rate(s.weight),m(s.prior),signed(s.points,1,'%p')]))+
+        `<p class="wr-foot">${date(x.filed)} 공시 · 두 기간의 부문 합계를 연결 매출과 대조했습니다. 기여도는 부문 매출 증감액 ÷ 전년 동기 전체 매출입니다.</p>`;
+    }
+    const a=op.deferred, bkg=op.orders;
+    if (a) body+=`<h4>먼저 받은 대금과 매출</h4><p>유동 계약부채는 ${m(a.amount)}로 전년 동기 대비 ${pct(a.rate)}입니다. 계약 시점과 결제 조건에 따라 달라지므로 다음 분기 매출 인식액을 함께 보세요.</p>`;
+    if (bkg) body+=`<p>미이행 계약액은 ${m(bkg.now)}로 전년 동기 대비 ${pct(bkg.rate)}입니다. 계약이 취소되거나 늦어질 수 있습니다.</p>`;
+    return group('사업 경쟁력과 수요',body,false,'wr-business');
+  }
+  function targets(kind,b) {
+    if (!b?.summary) return '';
+    const a=b.summary;
+    const state={inside:'범위 내',above:'상단 초과',below:'하단 미달',unknown:'실적 미확인',pending:'기한 전'};
+    const millions=v=>number(v)?fmt(v,2):'–';
+    let notes=a.n?`<p>${a.n}건 중 최초 목표 범위 안에 ${a.inside}건, 상단 초과 ${a.above}건, 하단 미달 ${a.below}건입니다. 하단 이상 달성률은 <b>${rate(100*(a.n-a.below)/a.n)}</b>입니다.</p>`:'';
+    const rows=b.latest.map(x=>[link(x.url,date(x.end)),millions(x.low)+'~'+millions(x.high),millions(x.actual),state[x.state] || '대조 대기']);
+    notes+=table('최초 매출 목표와 실제 매출',['대상 결산','최초 범위','실제 매출','결과'],rows);
+    const changed=b.latest.flatMap(x=>(x.revisions||[]).map(y=>`<p class="wr-foot">${link(y.url,date(y.issued)+' 수정')} · ${date(x.end)} 전망 ${millions(y.low)}~${millions(y.high)}백만 달러</p>`));
+    return `<h4>${kind} 매출 전망 · 백만 달러</h4>${notes}${changed.join('')}
+      <p class="wr-foot">공시 원문과 연결한 전망 중 최근 ${rows.length}건을 표시합니다. 기한 전 ${a.pending}건과 실적 미확인 ${a.missing}건은 달성률에서 제외했습니다. ${a.changed}건 수정 중 ${a.cuts}건 하향. ${b.mirror?'실적 대조에 공개 재가공 자료를 포함했습니다.':''}</p>`;
+  }
+  function team(r) {
+    const mg=r.leadership || {}, g=r.goals || {}, insider=mg.insider, p=mg.pay;
+    let body=mg.verifyPeople?'<p class="wr-alert">최근 임원·보상 관련 공시가 있습니다. 아래 명단은 그 전 자료입니다.</p>':'';
+    if (mg.people?.length) {
+      body+=lines(mg.people.map(x=>[x.role,link(x.url,x.name)+' · '+date(x.asof)]));
+    } else body+='<p>현재 경영진 명단을 확인 중입니다.</p>';
+    body+=targets('분기',g.quarter)+targets('연간',g.year);
+    const fresh=(g.recent||[]).filter(x=>!g[x.kind]?.latest?.some(z=>z.issued===x.issued && z.end===x.end));
+    for (const x of fresh) body+=`<p>${link(x.url,date(x.issued)+' 매출 전망')} · ${date(x.end)} 결산 ${fmt(x.low,2)}~${fmt(x.high,2)}백만 달러</p>`;
+    if (!g.quarter && !g.year) body+='<p class="wr-foot">비교 가능한 최초 매출 목표와 실적 기록이 부족해 달성률을 계산하지 않았습니다.</p>';
+    body+='<h4>보상과 내부자 거래</h4>';
+    if (p) body+=`<p>${esc(p.name)} · ${date(p.end)} 기준 총보상 ${money(p.total,'USD')}${p.metric?' · 성과 지표 '+esc(p.metric):''}. ${link(p.url,'위임장 공시')}</p>`;
+    else body+='<p class="wr-foot">경영진 개인별 보상 근거는 아직 확보하지 못했습니다. 전사 주식 보상은 자본 배분에서 확인할 수 있습니다.</p>';
+    if (insider) body+=`<p>최근 90일에 확인한 매수 ${insider.buy}건, 매도 ${insider.sell}건입니다. 매도 중 계획 표시 신고서는 ${insider.plan}건입니다.</p>
+        <p class="wr-foot">${date(insider.fetched)} 수집 · SEC Form 4의 매수·매도 거래 일부입니다. 계획 표시는 신고서 단위입니다.</p>`;
+    else if (r.financial?.currency!=='KRW') body+='<p class="wr-foot">최근 90일 내부자 거래를 확인할 수 있는 매수·매도 기록이 부족합니다.</p>';
+    return group('경영진·목표 달성·보상',body,false,'wr-team');
+  }
+  function follow(r) {
+    const a=r.reading || {}, mg=r.leadership || {};
+    let body='';
+    if (mg.events?.length) {
+      body+='<h4>최근 120일 주요 공시</h4>'+mg.events.slice(0,5).map(x=>`<div class="wr-event">
+        ${link(x.url,date(x.date)+' '+x.form)} <b>${esc(x.labels.join(' · '))}</b>${facts(x.checks)}</div>`).join('');
+    }
+    if (r.dates?.length) body+='<h4>일정과 회사 계획</h4>'+lines(r.dates.map(x=>[
+       x.date?date(x.date)+(x.kst?' 한국':''):x.when,
+       link(x.url,x.text)+(x.status?' · '+esc(x.status)+' ('+date(x.asof)+' 기준)':'')]));
+    if (r.dates?.some(x=>x.kind==='milestone')) body+='<p class="wr-foot">계획은 당시 회사가 제시한 일정입니다. 기한이 지나도 이행 근거가 나오기 전까지 완료로 처리하지 않습니다.</p>';
+    if (a.challenges?.length>1) body+='<h4>함께 볼 위험</h4>'+facts(a.challenges.slice(1));
+    if (a.tests?.length) body+='<h4>다음 실적에서 확인할 것</h4>'+facts(a.tests);
+    if (!body) return '';
+    return group('투자 가설 점검과 다음 일정',body,false,'wr-follow');
+  }
   function filings(r) {
-    if (!r.filings?.length) return '';
-    return group('최근 공시 원문',r.filings.map(d=>`<p class="wr-row">${date(d.date)} ${link(d.url,d.form)} ${esc(d.codes?.join(' · '))}</p>`).join(''));
+    const documents=(r.filings||[]).map(d=>`<p class="wr-row">${date(d.date)} ${link(d.url,d.form)} ${esc(d.labels?.join(' · ') || d.codes?.join(' · '))}</p>`).join('');
+    const news=(r.articles||[]).map(d=>`<p class="wr-row">${link(d.url,d.title)}<small>${esc(d.publisher)} · ${time(d.at)}</small></p>`).join('');
+    return group('공시 원문과 관련 기사',documents+(news?'<h4>최근 일주일 기사 · 추가 확인용</h4>'+news:''));
   }
   function card(data,s,open) {
     const x=find(data,s);
@@ -101,9 +319,9 @@ function createWatchResearch({esc,fmt,money,signed}) {
       <summary><strong>기업 심층 분석</strong>${status(x,data.generated_at)}${icon('down',18)}
       <small>${f.end?date(f.end)+' 결산':'첫 분석 목표 '+time(x.deadline)}${progressText}</small></summary>
       <div class="wr-body">
-        ${alerts(x,f)}${summary(f)}${receipt(f)}
-        ${progress(x,r)}${filings(r)}
+        ${alerts(x,f)}${thesis(r)}${summary(f)}${receipt(f)}
+        ${industry(r)}${financial(f)}${team(r)}${market(r)}${follow(r)}${progress(x,r)}${filings(r)}
       </div></details>`;
   }
-  return {queue,card};
+  return {queue,card,mount};
 }
