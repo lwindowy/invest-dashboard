@@ -11,13 +11,13 @@ permissions:
   issues: write
   actions: write
 
-concurrency:
-  group: watchlist
-  cancel-in-progress: false
-
 jobs:
   apply:
     if: github.event.issue.user.login == github.repository_owner && startsWith(github.event.issue.title, '종목 ')
+    # Keep every accepted request when several stocks are added together.
+    concurrency:
+      group: watchlist
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -43,7 +43,7 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: python scripts/watchlist.py
 
-      - name: 저장하고 다시 배포
+      - name: 관심 목록 저장
         run: |
           if [ -f commit.txt ]; then
             git config user.name "github-actions[bot]"
@@ -51,6 +51,12 @@ jobs:
             git add config/dashboard.json
             git commit -F commit.txt
             git push origin HEAD:main
+          fi
+
+      - name: 배포 요청
+        id: dispatch
+        run: |
+          if [ -f commit.txt ]; then
             # 종목을 넣었으면 갱신이 끝난 뒤 회사 소개를 바로 쓰도록 티커를 넘긴다
             if [ -f added.txt ]; then
               gh workflow run update.yml --ref main -f new_stock="$(head -c 20 added.txt | tr -cd 'A-Za-z0-9.-')"
@@ -59,9 +65,17 @@ jobs:
             fi
           fi
 
-      - name: 결과 알리고 요청 닫기
+      - name: 처리 결과 알리고 저장한 요청 닫기
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          DISPATCH_STATUS: ${{ steps.dispatch.outcome }}
         run: |
-          [ -f result.md ] || echo "처리 중 오류가 났습니다. Actions 탭의 실행 기록을 확인해 주세요." > result.md
+          if [ "$DISPATCH_STATUS" = failure ]; then
+            echo "관심 목록을 저장했습니다. 즉시 갱신 요청에 실패해 다음 정기 수집 때 반영됩니다." > result.md
+          elif [ "$JOB_STATUS" != success ] || [ ! -f result.md ]; then
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "처리 도중 오류가 발생해 저장을 확인하지 못했습니다. 요청은 열린 상태로 유지합니다."
+            exit 1
+          fi
           gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file result.md
           gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY"
