@@ -263,44 +263,26 @@ function createWatchResearch({esc,fmt,money,signed}) {
       body+=group('비교 대상과 기준일',v.comparisons.map(c=>`<p class="wr-foot">${labels[c.metric]} · ${date(c.last)} · ${c.basis==='screen'?'나스닥 100·관심 종목 업종 ':'사업·업종 분류 '}${esc(c.group)}<br>${esc(c.peers.join(', '))}</p>`).join(''));
     } else body+='<p class="wr-foot">같은 날 비교할 수 있는 기업이 3곳 미만이거나 가격 기준이 불분명합니다.</p>';
     if (number(v.priceBook)) body+=`<p>시가총액 ÷ 기말 자기자본 ${multiple(v.priceBook)} · ${date(r.financial.end)} 결산 장부가 기준입니다. 우선주를 별도로 차감하지 않았습니다.</p>`;
-    return group(title,body+(special?explanation:scenario(r.cases)),false,'wr-value');
+    return group(title,body+(special?explanation:scenario(r.cases,v)),false,'wr-value');
   }
-  function scenario(s) {
+  function scenario(s,v) {
     if (!s?.examples?.length) return '<p>3년 시나리오 계산에 필요한 최근 연속 4개 분기 손익과 가격, 비교 가능성을 확인 중입니다.</p>';
     const profit=s.method==='profit', key=profit?'순이익':'매출', mult=profit?'PER':'매출 배수';
-    const field=(id,label,v,lo,hi)=>`<label>${label}<input name="${id}" inputmode="decimal" type="number" min="${lo}" max="${hi}" step="any" required value="${v}"></label>`;
-    const a=s.examples[1];
+    const price=v.currency==='USD' && !v.retained && v.asof && v.price>0?v.price:null;
+    const a=s.examples[1], model={...a,start:s.start,mode:s.method,price};
+    const margin=profit?'':`<details><summary>흑자 전환에 필요한 이익률</summary>
+      <p>최근 순이익률은 ${rate(s.currentMargin)}입니다. 매출이 늘어도 이익을 남기지 못할 수 있습니다. 3년 뒤 순이익률 10%, PER 20배를 예시로 시작합니다. 아래 가정은 위 계산과 독립적입니다.</p>
+      ${ReturnBridge.form({...model,mode:'margin',multiple:20,margin:10})}</details>`;
     return `<h4>3년 뒤 주당 가치 변화</h4><p>${profit?'최근 네 분기 순이익':'최근 네 분기 순손실 또는 손익분기 상태라 매출'}을 기준으로 계산합니다. 현재 ${mult}는 <b>${multiple(s.start)}</b>입니다.</p>
       ${table('3년 가정별 주당 가치 변화',[key+' 성장','최종 배수','누적 변화','연 환산'],s.examples.map(z=>[pct(z.growth),multiple(z.multiple),pct(z.change),pct(z.annual)]))}
       <p class="wr-foot">예시 가정입니다. ${key}의 연 성장률을 −5%, 10%, 25%로, 최종 배수를 현재의 70%, 100%, 130%로 뒀습니다. ${number(s.dilution)?'최근 희석주식 수 전년비 '+pct(s.dilution)+'를 0~30% 범위에 맞춰 적용했습니다.':'주식 수 자료가 없어 연 희석률을 0%로 가정했습니다.'}</p>
       <p class="wr-foot">세 경우 모두 연 주식 수 변화율은 ${rate(a.dilution)}입니다.</p>
-      <fieldset class="wr-calc" data-base="${s.start}">
-        <legend>내 가정으로 계산</legend>
-        ${field('growth',key+' 연 성장률 (%)',a.growth,-99,300)}
-        ${field('dilution','연 주식 수 변화 (%)',a.dilution,-50,200)}
-        ${field('multiple','3년 후 '+mult,a.multiple,.0001,3000)}
-        <output aria-live="polite"></output>
-      </fieldset>
+      ${ReturnBridge.form(model,true)}
+      ${margin}
       <p class="wr-foot">주당 가치 배율은 [(1 + 성장률) ÷ (1 + 주식 수 변화율)]³ × 최종 배수 ÷ 현재 배수입니다. 배당·세금·환율과 추가 조달 조건은 제외했습니다. ${profit?'비경상 이익은 별도 조정하지 않았습니다.':'매출 증가가 수익성과 현금 확보로 이어질지는 따로 확인해야 합니다.'} 입력은 이 화면에서만 사용합니다.</p>`;
   }
   function mount() {
-    const calc=document.querySelector('#wr-note .wr-calc');
-    if (!calc) return;
-    function update() {
-      const out=calc.querySelector('output');
-      const fields=[...calc.querySelectorAll('input')];
-      if (fields.some(e=>!e.validity.valid)) {
-        out.textContent='각 입력란에 허용 범위 안의 숫자를 적어 주세요.';
-        return;
-      }
-      const [g,d,m]=fields.map(e=>e.valueAsNumber);
-      const start=Number(calc.dataset.base);
-      const annual=(1+g/100)/(1+d/100)*Math.cbrt(m/start);
-      const need=110*(1+d/100)*Math.cbrt(start/m)-100;
-      out.textContent='3년 누적 '+pct(100*(annual**3-1))+' · 연 환산 '+pct(100*(annual-1))+' · 연 10% 수익에 필요한 연 성장률 '+pct(need);
-    }
-    calc.oninput=update;
-    update();
+    ReturnBridge.mount(document.getElementById('wr-note'));
   }
   function facts(list,cls='') {
     return list?.length?`<ul class="wr-facts ${cls}">${list.map(text=>`<li>${esc(text)}</li>`).join('')}</ul>`:'';
