@@ -100,9 +100,23 @@ def analyze(item, data, fin, rows, now, pool, extras=None, dart=None):
     markets.context(value, quote, row, rows, pool, today, (data.get("reviewPrices") or {}).get("quotes", {}))
     identity, people = case.identity(item, stock, docs, today)
     industry = watch_sectors.industry(item, stock, data, row, today)
-    if industry["key"] in ("finance", "reit"):
+    special = industry["key"] in ("finance", "reit")
+    quality = numbers.capital_quality(picture, special=special)
+    if quality:
+        picture["quality"] = quality
+        if (
+            value
+            and quality.get("equity")
+            and value.get("currency") == picture.get("currency")
+            and not any(picture.get(k) for k in ("waiting", "mismatch", "newer", "aged"))
+        ):
+            value["priceBook"] = numbers.ratio(value["market_cap"], quality["equity"], 1)
+    if special:
         picture.pop("efficiency", None)
         picture.pop("months", None)
+        value.pop("cashYield", None)
+        if value.get("comparisons"):
+            value["comparisons"] = [x for x in value["comparisons"] if x["metric"] != "screenYield"]
     operations = watch_evidence.operating(item, data, row, company, picture, docs, today)
     balances = watch_disclosures.comparable(item, company, picture, docs, today)
     if balances and not balances["previous"]:
@@ -146,7 +160,7 @@ def analyze(item, data, fin, rows, now, pool, extras=None, dart=None):
         dates=case.calendar(item, stock, docs, operations, goals, now),
         articles=[] if item.get("conflict") else case.articles(stock, now),
     )
-    note["cases"] = markets.cases(picture, value, special=industry["key"] in ("finance", "reit"))
+    note["cases"] = markets.cases(picture, value, special=special)
     note["reading"] = case.reading(note)
     note["coverage"] = coverage(note, today)
     note["state"] = state(note, item)

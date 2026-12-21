@@ -213,6 +213,14 @@ class Business(TestCase):
             ("Banks - Regional", "finance"),
             ("REIT - Specialty", "reit"),
             ("Biotechnology", "drug"),
+            ("Hospital & Medical Service Plans", "finance"),
+            ("Electrical Machinery & Equipment", "industrial"),
+            ("Aerospace & Defense", "aerospace"),
+            ("Medical Care Facilities", "provider"),
+            ("Entertainment", "media"),
+            ("Business Services", "services"),
+            ("Telecom Services", "carrier"),
+            ("Oil & Gas Exploration", "petroleum"),
             ("Unknown", "other"),
         ]:
             identity = dict(ticker="NEW", cik=42, market="us")
@@ -220,7 +228,10 @@ class Business(TestCase):
             self.assertEqual(
                 sectors.classify(dict(identity, conflict=True), dict(industry=group), {}, [])[0], "other"
             )
-        self.assertEqual(len(sectors.PLAYBOOK), 20)
+        self.assertEqual(len(sectors.PLAYBOOK), 26)
+        insurer = dict(ticker="TEST", cik=999, market="us", feed=dict(sic="6324"))
+        self.assertEqual(sectors.classify(insurer, dict(industry="Medical Devices"), {}, [])[0], "finance")
+        self.assertEqual(sectors.classify(dict(insurer, feed=dict(sic="6798")), {}, {}, [])[0], "reit")
 
     def test_sources_and_officers_without_speculation(self):
         item = dict(ticker=T, cik=CIK, market="us")

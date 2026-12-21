@@ -201,6 +201,10 @@ FIELDS = dict(
     inventory="inventory",
     receivables="receivables",
     interest_expense="interest_expense",
+    total_assets="total_assets",
+    total_liabilities="total_liabilities",
+    equity="total_equity_parent",
+    equity_total="total_equity_incl_nci",
     debt_due_1y="debt_due_1y",
     debt_current="debt_current",
 )
@@ -308,6 +312,7 @@ def statements(payload, ticker, cik, docs, today):
                 "rnd",
                 "buyback",
                 "dividends",
+                "interest_expense",
             ):
                 if (
                     field not in year

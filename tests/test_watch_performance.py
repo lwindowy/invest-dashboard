@@ -129,3 +129,64 @@ class Numbers(unittest.TestCase):
         self.assertEqual(result["peers"][0]["t"], "CRWV")
         self.assertNotIn("median", result)
         self.assertTrue(result["curated"])
+
+
+class CapitalQuality(unittest.TestCase):
+    def series(self):
+        q = [
+            dict(
+                end=day,
+                revenue=100,
+                op_income=6,
+                net_income=5,
+                ocf=3,
+                capex=4,
+                cash=10 + i,
+                debt=20 + 2 * i,
+                total_assets=100 + 5 * i,
+                total_liabilities=60 + 5 * i,
+                equity=40,
+                interest_expense=2,
+            )
+            for i, day in enumerate(("2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"))
+        ]
+        rows = numbers.dated_rows(q, TODAY, "quarter")
+        return numbers.financial_picture(rows, [], TODAY)
+
+    def test_separate_funding_and_operating_cash_and_book_value(self):
+        f = self.series()
+        q = numbers.capital_quality(f)
+        self.assertEqual(q["roa"], 18.18)
+        self.assertEqual(q["roe"], 50)
+        self.assertEqual(q["turnover"], 3.64)
+        self.assertEqual(q["equityPct"], 33.33)
+        self.assertEqual(q["coverage"], 3)
+        self.assertEqual(q["interest"], 8)
+        self.assertEqual((q["cashChange"], q["free"], q["other"], q["debtChange"]), (4, -4, 8, 8))
+        bank = numbers.capital_quality(f, special=True)
+        self.assertFalse(
+            any(k in bank for k in ("coverage", "turnover", "cashChange", "debtChange", "free", "other"))
+        )
+        self.assertEqual(bank["roe"], q["roe"])
+
+    def test_inconsistent_balance_minority_interest_missing_quarter_or_expense(self):
+        f = self.series()
+        f["quarters"][0]["equity_total"] = 44
+        result = numbers.capital_quality(f)
+        self.assertNotIn("equity", result)
+        self.assertNotIn("roa", result)
+        f["quarters"][0]["total_liabilities"] = 56
+        result = numbers.capital_quality(f)
+        self.assertIn("roa", result)
+        self.assertNotIn("roe", result)
+        del f["quarters"][-2]["interest_expense"]
+        self.assertNotIn("coverage", numbers.capital_quality(f))
+        del f["quarters"][2]
+        self.assertFalse(numbers.capital_quality(f))
+
+    def test_sic_health_insurance_gets_funding_and_loss_ratio_questions(self):
+        item = dict(ticker="SAMP", cik=999, market="us", feed=dict(sic="6324"))
+        sector = sectors.industry(item, {}, {}, {}, TODAY)
+        self.assertEqual(sector["key"], "finance")
+        self.assertIn("의료비", sector["chain"])
+        self.assertIn("손해율", sector["stop"])

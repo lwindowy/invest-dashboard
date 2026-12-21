@@ -182,6 +182,29 @@ function createWatchResearch({esc,fmt,money,signed}) {
     const basis=a.rows.some(days)?'<p class="wr-foot">회수일은 기초·기말 평균 매출채권을 분기 매출로 나눈 뒤 분기 일수를 곱한 추정치입니다. 재고일은 평균 재고와 매출원가를 사용합니다. 계약 조건이나 계절성도 영향을 줍니다.</p>':'';
     return group('이익률·투자와 현금 회수',table('전년 동기와 영업 지표 대조',['항목',date(a.base),date(a.end),'차이'],rows)+basis,false,'wr-efficiency');
   }
+  function capitalQuality(f) {
+    const a=f.quality;
+    if (!a) return '';
+    const delta=x=>number(x)?(x>0?'+':'')+amount(x,f):'';
+    const pairs=[
+      ['총자산 변화',number(a.assetGrowth)?pct(a.assetGrowth):''],
+      ['자기자본 비율',number(a.equityPct)?rate(a.equityPct):''],
+      ['자기자본이익률',number(a.roe)?rate(a.roe):''],
+      ['총자산이익률',number(a.roa)?rate(a.roa):''],
+      ['총자산 회전율',number(a.turnover)?fmt(a.turnover,2)+'회':''],
+      ['이자보상배율',number(a.coverage)?multiple(a.coverage):'']
+    ].filter(([,v])=>v);
+    const cash=[['현금 잔액 변화',delta(a.cashChange)],['잉여현금',delta(a.free)],
+      ['나머지 현금 변동',delta(a.other)],['차입금 변화',delta(a.debtChange)]].filter(([,v])=>v);
+    let body=`<p class="wr-foot">${date(a.start)} → ${date(a.end)} · 동일 출처의 연속 네 분기와 기초 잔액을 대조했습니다.</p>`;
+    if (pairs.length) body+=stats(pairs);
+    if (number(a.roa) || number(a.roe) || number(a.turnover)) body+='<p class="wr-foot">최근 1년 순이익을 기초와 기말의 평균 자기자본 또는 총자산으로 나눴습니다. 자산 회전율은 같은 기간 매출을 평균 총자산으로 나눈 값입니다. 자기자본 비율은 기말 장부 기준입니다.</p>';
+    if (number(a.coverage)) body+=`<p class="wr-foot">영업이익 ÷ 이자비용 ${amount(a.interest,f)}. 1배보다 작으면 영업이익이 이자비용에 못 미칩니다.</p>`;
+    if (cash.length) body+=stats(cash);
+    if (number(a.other)) body+='<p class="wr-foot">나머지 현금 변동은 현금 잔액 변화에서 잉여현금을 뺀 값입니다. 투자자산 매매, 인수, 자금 조달, 주주 환원과 환율 효과 등이 섞입니다. 차입금 변화는 두 시점의 잔액 차이입니다.</p>';
+    if (a.special) body+='<p class="wr-foot">금융·부동산 기업의 장부상 자기자본은 규제자본이나 보유 자산의 시가와 다를 수 있습니다.</p>';
+    return group(a.special?'자본 구조와 수익성':'자본 효율과 현금 변동',body,false,'wr-quality');
+  }
   function financial(f) {
     const q=f.quarters?.at(-1), a=f.capital || {}, y=f.ttm || {};
     if (!q) return periods(f,'years','연간 실적');
@@ -208,15 +231,19 @@ function createWatchResearch({esc,fmt,money,signed}) {
           ['3년 자사주 매입',m(a.buyback)],['3년 배당',m(a.dividends)],['매출 변화',pct(a.growth)],['주당 매출 변화',pct(a.perGrowth)]])+
         `<p class="wr-foot">금액은 3개 연도의 합계입니다. 변화율은 첫해와 마지막 해를 비교합니다. ${number(a.dilution)?'이 기간 희석주식 수는 '+pct(a.dilution)+'입니다.':''}</p>`;
     } else body+='<p>3개 연속 회계연도를 확보하면 누적 투자와 현금 창출을 비교합니다.</p>';
-    body+=efficiency(f)+periods(f,'quarters','분기별 실적')+periods(f,'years','연간 실적');
+    body+=capitalQuality(f)+efficiency(f)+periods(f,'quarters','분기별 실적')+periods(f,'years','연간 실적');
     body+='<p class="wr-foot">잉여현금흐름은 영업현금흐름에서 설비투자를 뺍니다. 빈칸과 대시는 자료 미확인입니다. 누락액을 0으로 채우지 않습니다.</p>';
     return group('성장·재무·자본 배분',body,false,'wr-fin');
   }
   function market(r) {
     const v=r.valuation;
-    if (!v?.market_cap) return group('가치 비교와 3년 시나리오','<p>시가총액·재무 통화와 자료 기준일을 대조한 뒤 표시합니다.</p>');
+    const special=['finance','reit'].includes(r.industry?.key);
+    const title=special?'가치 비교':'가치 비교와 3년 시나리오';
+    const reason=r.industry?.key==='finance'?'조달·대출과 보험 지급이 영업현금에 섞입니다. 자본 비율과 자산 건전성을 함께 보세요.':'회계상 감가상각과 임대 수익의 차이가 큽니다. 보유 자산 가치와 임대 현금흐름을 함께 보세요.';
+    const explanation=special?`<p>${reason} 일반 기업용 현금 수익률과 3년 배수 계산은 제외했습니다.</p>`:'';
+    if (!v?.market_cap) return group(title,'<p>시가총액·재무 통화와 자료 기준일을 대조한 뒤 표시합니다.</p>'+explanation,false,'wr-value');
     let body=stats([['시가총액',amount(v.market_cap,v)],['선행 PER',v.forward_per>0?multiple(v.forward_per):'산출 불가'],
-      ['매출 배수',multiple(v.salesMultiple ?? v.psr)],['잉여현금 수익률',rate(v.cashYield)]]);
+      ['매출 배수',multiple(v.salesMultiple ?? v.psr)],special?['시가총액 / 자기자본',multiple(v.priceBook)]:['잉여현금 수익률',rate(v.cashYield)]]);
     body+=`<p class="wr-foot">${v.source==='screen'?'미국 종목 스크리너 · ':''}Yahoo Finance · ${date(v.fetched)} 수집${v.asof?' · '+date(v.asof)+' 시세':''}${v.retained?' · 이전 수집본':''}. 매출 배수는 ${number(v.salesMultiple)?'시가총액 ÷ 최근 네 분기 매출':'Yahoo 제공값'}, 현금 수익률은 최근 네 분기 잉여현금 ÷ 시가총액입니다.</p>`;
     if (v.forward_per>100) body+='<p class="wr-alert">선행 PER이 100배를 넘습니다. 예상 이익이 조금만 달라져도 비교 결과가 크게 바뀔 수 있습니다.</p>';
     const labels={forward_per:'선행 PER',psr:'매출 배수',screenYield:'현금 수익률'};
@@ -228,7 +255,8 @@ function createWatchResearch({esc,fmt,money,signed}) {
       body+=`<p class="wr-foot">같은 날 가격이 있는 3곳 이상을 비교합니다. 이 표는 Yahoo 기준으로 통일해 위의 공시 기준 수치와 차이가 날 수 있습니다. 사업 구성과 회계 기준도 함께 살펴보세요.</p>`;
       body+=group('비교 대상과 기준일',v.comparisons.map(c=>`<p class="wr-foot">${labels[c.metric]} · ${date(c.last)} · ${c.basis==='screen'?'나스닥 100·관심 종목 업종 ':'사업·업종 분류 '}${esc(c.group)}<br>${esc(c.peers.join(', '))}</p>`).join(''));
     } else body+='<p class="wr-foot">같은 날 비교할 수 있는 기업이 3곳 미만이거나 가격 기준이 불분명합니다.</p>';
-    return group('가치 비교와 3년 시나리오',body+scenario(r.cases),false,'wr-value');
+    if (number(v.priceBook)) body+=`<p>시가총액 ÷ 기말 자기자본 ${multiple(v.priceBook)} · ${date(r.financial.end)} 결산 장부가 기준입니다. 우선주를 별도로 차감하지 않았습니다.</p>`;
+    return group(title,body+(special?explanation:scenario(r.cases)),false,'wr-value');
   }
   function scenario(s) {
     if (!s?.examples?.length) return '<p>3년 시나리오 계산에 필요한 최근 연속 4개 분기 손익과 가격, 비교 가능성을 확인 중입니다.</p>';

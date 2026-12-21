@@ -123,6 +123,42 @@ PLAYBOOK = {
         "노선 밀도와 물동량 증가로 단위 운송비를 낮추는지 봅니다.",
         "신규 공급과 연료비 증가가 운임·적재율을 동시에 압박하는지 확인합니다.",
     ),
+    "aerospace": (
+        "항공·방산",
+        "예산·기종 채택 → 확정 계약 → 납품·검수 → 정비·교체",
+        "신규 주문과 계약 잔액에서 실제로 예산이 배정된 몫, 설치 기반에서 나오는 정비 수익을 봅니다.",
+        "부품 공급 지연과 고정가 계약의 원가 초과, 특정 고객의 예산 삭감을 확인합니다.",
+    ),
+    "services": (
+        "기업 서비스·정보 제공",
+        "신규 고객 → 계약 단가 → 갱신 → 청구·회수",
+        "독점 데이터와 업무 연동이 고객의 해지율을 낮추고 단가를 높이는지 봅니다.",
+        "인수 효과를 제외한 매출과 계약 갱신이 둔화하거나 외상매출 회수가 지연되는지 봅니다.",
+    ),
+    "media": (
+        "미디어·디지털 콘텐츠",
+        "신규 작품·서비스 → 이용 시간 → 유료 전환 → 결제·광고 수익",
+        "콘텐츠 투자 대비 유료 고객 유지율과 광고 단가가 개선되는지 봅니다.",
+        "활성 이용자는 늘어도 유료 전환이 멈추거나 제작비와 유통 수수료가 빠르게 늘어나는지 봅니다.",
+    ),
+    "carrier": (
+        "통신 서비스",
+        "망 투자 → 서비스 가능 지역 → 신규 가입 → 가입자당 수익",
+        "해지율과 고객 유치 비용이 함께 낮아지고 기존 망을 활용한 수익이 늘어나는지 확인합니다.",
+        "가입자 확대보다 보조금과 주파수·설비 지출이 빠르게 늘어나는지 봅니다.",
+    ),
+    "provider": (
+        "병원·의료 서비스",
+        "진료 수요 → 병상·인력 가동 → 수가·청구 → 보험금 회수",
+        "환자 수와 건당 수익이 인건비보다 빠르게 늘고 청구 거절이 줄어드는지 확인합니다.",
+        "보험 수가 인하, 인력 부족과 미수금 증가로 현금 회수가 늦어지는지 살핍니다.",
+    ),
+    "petroleum": (
+        "석유·가스",
+        "수요·재고 → 실현 판매 가격 → 생산·정제 비용 → 현금 회수",
+        "낮은 생산 원가, 장기 판매 계약, 운송 능력이 가격 변동을 완충하는지 봅니다.",
+        "가격 하락과 생산량 감소, 유지 투자 증가가 겹쳐 현금 창출력이 약해지는지 확인합니다.",
+    ),
     "other": (
         "사업 구조 확인",
         "고객 주문 → 인도·사용 → 매출 인식 → 현금 회수",
@@ -150,6 +186,12 @@ ISSUER = {
     320193: "device",
     723125: "memory",
     1713445: "network",
+    1326801: "network",  # Meta
+    1652044: "network",  # Alphabet
+    1315098: "media",  # Roblox
+    1065280: "media",  # Netflix
+    40545: "aerospace",  # GE Aerospace
+    704532: "silicon",  # Onto Innovation
 }
 TOPICS = {
     "AI 반도체·메모리·네트워크": "silicon",
@@ -164,20 +206,29 @@ TOPICS = {
     "차세대 발전·에너지 저장": "energy",
 }
 INDUSTRY = [
-    ("finance", r"bank|insurance|credit services|capital markets|financial services|asset management"),
+    (
+        "finance",
+        r"\bbanks?\b|insurance|credit services|capital markets|financial services|asset management|healthcare plans|medical service plans",
+    ),
     ("reit", r"reit|real estate"),
+    ("media", r"entertainment|video tape rental|electronic gaming|digital content|broadcasting"),
+    ("network", r"advertising|internet content|interactive media"),
+    ("carrier", r"telecom services|telephone communications|wireless telecommunications"),
+    ("provider", r"healthcare facilities|medical care facilities|hospitals|medical services"),
     ("software", r"software|information technology services"),
     ("drug", r"biotechnolog|pharma|drug manufacturers"),
-    ("medtech", r"diagnostic|medical|health"),
+    ("medtech", r"diagnostic|medical devices|medical instruments|medical equipment|surgical"),
     ("silicon", r"semiconductor|communication equipment"),
     ("device", r"hardware|electronics"),
-    ("network", r"advertising|internet content|interactive media"),
     ("auto", r"auto manuf|auto parts"),
     ("mining", r"mining|materials|gold|copper|aluminum|steel|metals"),
     ("transport", r"trucking|shipping|railroad|airlines?|freight"),
-    ("energy", r"utilities|energy|oil & gas|electric"),
+    ("petroleum", r"oil & gas|oil and gas|petroleum|crude oil"),
+    ("aerospace", r"aerospace|aircraft|aeronautical|ordnance|defense"),
+    ("services", r"business services|information services|consulting services"),
+    ("industrial", r"industrial|machinery|electrical equipment|measuring & controlling|electrical components"),
+    ("energy", r"utilities|\benergy\b|\belectric\b|power generation"),
     ("retail", r"consumer|retail|apparel|restaurant|discount stores"),
-    ("industrial", r"industrial|machinery|aerospace"),
 ]
 
 
@@ -190,8 +241,21 @@ def classify(item, fund, row, topics):
     if item.get("cik") in ISSUER:
         return ISSUER[item["cik"]], "공시 기업별 기준"
     feed = item.get("feed") or {}
-    industry = " ".join(filter(None, (fund.get("industry"), feed.get("industry"))))
-    mapped = next((key for key, pattern in INDUSTRY if re.search(pattern, industry, re.IGNORECASE)), None)
+    mapped = next(
+        (
+            key
+            for industry in (fund.get("industry"), feed.get("industry"))
+            if industry
+            for key, pattern in INDUSTRY
+            if re.search(pattern, industry, re.IGNORECASE)
+        ),
+        None,
+    )
+    sic = str(row.get("sic") or feed.get("sic") or "")
+    if re.fullmatch(r"6[0-4][0-9]{2}", sic):
+        return "finance", "공시 업종 코드"
+    if sic == "6798":
+        return "reit", "공시 업종 코드"
     theme = next((TOPICS[s["name"]] for s in topics if s["name"] in TOPICS), None)
     if mapped in ("finance", "reit"):
         return mapped, "업종 분류"
@@ -199,7 +263,6 @@ def classify(item, fund, row, topics):
         return theme, "산업 목록"
     if mapped:
         return mapped, "업종 분류"
-    sic = str(row.get("sic") or feed.get("sic") or "")
     if len(sic) == 4 and sic.isdigit():
         code = int(sic)
         for low, high, key in [
@@ -207,14 +270,26 @@ def classify(item, fund, row, topics):
             (6500, 6599, "reit"),
             (6700, 6799, "finance"),
             (1000, 1099, "mining"),
+            (1300, 1399, "petroleum"),
+            (2900, 2999, "petroleum"),
             (2830, 2839, "drug"),
             (3670, 3679, "silicon"),
             (3840, 3859, "medtech"),
             (7370, 7379, "software"),
+            (7380, 7389, "services"),
+            (7800, 7899, "media"),
+            (8000, 8099, "provider"),
+            (4800, 4829, "carrier"),
+            (4830, 4849, "media"),
+            (3480, 3489, "aerospace"),
+            (3720, 3729, "aerospace"),
+            (3812, 3812, "aerospace"),
+            (3820, 3829, "industrial"),
             (4000, 4799, "transport"),
             (4900, 4999, "energy"),
             (5200, 5999, "retail"),
             (3500, 3599, "industrial"),
+            (3600, 3699, "industrial"),
         ]:
             if low <= code <= high:
                 return key, "공시 업종 코드"
@@ -338,6 +413,11 @@ def industry(item, stock, data, row, today):
     themes = [] if item.get("conflict") else [s for s in data.get("sectors", []) if t in s.get("pool", [])]
     key, source = classify(item, stock.get("fund") or {}, row, themes)
     name, chain, edge, stop = PLAYBOOK[key]
+    if key == "finance" and str(row.get("sic") or (item.get("feed") or {}).get("sic")) in ("6321", "6324"):
+        name = "건강보험·의료 보장"
+        chain = "가입자 수 → 가입자당 보험료 → 의료비 지급률 → 지급여력"
+        edge = "계약 갱신과 의료기관 협상으로 보험료 대비 의료비 지급 비율을 안정적으로 관리하는지 확인합니다."
+        stop = "진료 이용이 늘거나 보험료 인상이 늦어져 손해율이 악화되는지 봅니다. 준비금 적립과 감독 규제도 점검합니다."
     result = dict(key=key, name=name, classification=source, chain=chain, edge=edge, stop=stop)
     group = next((s for s in themes if TOPICS.get(s["name"]) == key), None)
     if not group and key in ("satellite", "memory"):

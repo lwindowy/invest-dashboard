@@ -93,3 +93,16 @@ test('a comparison with the growth threshold stays separate from management guid
   assert.match(html,/기준 대비 26.67/);
   assert.doesNotMatch(html,/잉여현금|undefined|NaN/);
 });
+
+test('finance views explain the omitted cash yield and multiple-based valuation even before prices return',()=>{
+  const {data,item}=snapshot();
+  item.report.industry={key:'finance',name:'금융·보험'};
+  item.report.state='partial';
+  let html=research.card(data,row,true);
+  assert.match(html,/자산 건전성/);
+  assert.doesNotMatch(html,/가치 비교와 3년 시나리오/);
+  item.report.valuation={currency:'USD',asof:'2026-12-18',market_cap:100,priceBook:1.23};
+  html=research.card(data,row,true);
+  assert.match(html,/시가총액 \/ 자기자본/);
+  assert.doesNotMatch(html,/잉여현금 수익률|undefined|NaN/);
+});

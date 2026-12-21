@@ -474,6 +474,13 @@ def reading(note):
             f"매출이 늘었지만 영업이익률은 {abs(q['marginDelta']):.1f}%p 낮아졌습니다. 원가와 고정비를 점검하세요."
         )
     if industry["key"] not in ("finance", "reit"):
+        quality = f.get("quality") or {}
+        if quality.get("cashChange", 0) > 0 and quality.get("free", 0) < 0:
+            risk.append(
+                f"최근 1년 잉여현금은 {amount(quality['free'], unit)}인데 현금 잔액은 {amount(quality['cashChange'], unit)} 늘었습니다. 증자·차입·자산 매각 내역을 확인하세요."
+            )
+        if finite(quality.get("coverage")) and quality["coverage"] < 1:
+            risk.append("최근 1년 영업이익으로 이자비용을 충당하지 못했습니다. 현금과 차환 일정을 확인하세요.")
         if q.get("fcf", 0) < 0:
             why = (
                 "영업현금보다 설비투자가 컸습니다."

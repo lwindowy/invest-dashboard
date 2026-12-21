@@ -20,6 +20,7 @@ SERIES = (
     "rnd",
     "shares_diluted",
     "gross_profit",
+    "interest_expense",
 )
 BALANCE = (
     "cash",
@@ -31,6 +32,10 @@ BALANCE = (
     "receivables",
     "debt_due_1y",
     "debt_current",
+    "total_assets",
+    "total_liabilities",
+    "equity",
+    "equity_total",
 )
 
 
@@ -87,7 +92,7 @@ def dated_rows(items, today, kind, *, shares=False, yahoo=False):
             out["fcf"] = out["ocf"] - out["capex"]
         if not shares or not positive(out.get("shares_diluted")):
             out.pop("shares_diluted", None)
-        for k in BALANCE + ("buyback", "dividends", "rnd", "sbc"):
+        for k in BALANCE + ("buyback", "dividends", "rnd", "sbc", "interest_expense"):
             if out.get(k, 0) < 0:
                 out.pop(k)
         out.update(
@@ -303,6 +308,67 @@ def equipment_basis(book, today):
             fixed.append(x)
         verified[kind] = fixed
     return verified if set(scope.CONSOLIDATED) <= observed else {}
+
+
+def capital_quality(f, *, special=False):
+    """Use one series, a full year of flows and matching opening/closing balances."""
+    qs = f.get("quarters", [])[-5:]
+    flows = f.get("ttm") or {}
+    if not consecutive(qs, 5) or flows.get("end") != qs[-1]["end"] or qs[-1].get("base") != qs[0]["end"]:
+        return {}
+    start, end = qs[0], qs[-1]
+    if not 355 <= period_gap(end["end"], start["end"]) <= 375:
+        return {}
+    result = {}
+
+    # The sum of liabilities and consolidated equity must reconcile at
+    # both dates. A minority interest cannot support a parent P/B or ROE.
+    def reconciled(q):
+        assets = q.get("total_assets")
+        owed = q.get("total_liabilities")
+        eq = q.get("equity_total", q.get("equity"))
+        return (
+            positive(assets)
+            and finite(owed)
+            and owed >= 0
+            and positive(eq)
+            and eq <= assets
+            and abs(assets - owed - eq) <= assets * 0.001
+        )
+
+    if reconciled(start) and reconciled(end):
+        assets = (start["total_assets"] + end["total_assets"]) / 2
+        result.update(
+            assetGrowth=growth(end["total_assets"], start["total_assets"]),
+            roa=ratio(flows.get("net_income"), assets),
+        )
+        if not special:
+            result["turnover"] = ratio(flows.get("revenue"), assets, 1)
+        if all(
+            positive(q.get("equity")) and q.get("equity_total", q["equity"]) == q["equity"]
+            for q in (start, end)
+        ):
+            result.update(
+                equity=end["equity"],
+                equityPct=ratio(end["equity"], end["total_assets"]),
+                roe=ratio(flows.get("net_income"), (start["equity"] + end["equity"]) / 2),
+            )
+    if not special:
+        interest = sum_known(qs[1:], "interest_expense")
+        if positive(interest) and finite(flows.get("op_income")):
+            result.update(interest=interest, coverage=ratio(flows["op_income"], interest, 1))
+        for key in ("cash", "debt"):
+            if finite(end.get(key)) and finite(start.get(key)):
+                result[key + "Change"] = end[key] - start[key]
+        if (
+            "cashChange" in result
+            and finite(flows.get("ocf"))
+            and finite(flows.get("capex"))
+            and flows.get("fcf") == flows["ocf"] - flows["capex"]
+        ):
+            result.update(free=flows["fcf"], other=result["cashChange"] - flows["fcf"])
+    result = compact(result)
+    return dict(result, start=start["end"], end=end["end"], special=special) if result else {}
 
 
 def financials(item, stock, company, fetched, today):
