@@ -44,6 +44,9 @@ import review_prices
 import industry_inputs
 import industry_history
 import industry_scan
+import filing_backup
+import sector_demand
+import management_review
 import research_profiles
 import kr_peers
 from refresh_check import load_dashboard, reuse_charts
@@ -1530,6 +1533,54 @@ def build_series(ctx, series):
     return out_series, history
 
 
+def company_analysis(data, prev, universe, smap, scr, fin, review_day, quotes, folder):
+    """Enrich only after public decisions. An unavailable source must not erase other evidence."""
+    prev, smap, scr = prev or {}, smap or {}, scr or {}
+    # The wider scan is independent of public approval and is loaded only on demand.
+    data["industryCache"] = prev.get("industryCache", {})
+    data["industryHistory"] = prev.get("industryHistory", {})
+    data["outlookReceipts"] = prev.get("outlookReceipts", {})
+    data["guidanceUpdates"] = prev.get("guidanceUpdates", {})
+    try:
+        data["guidanceUpdates"] = management_review.refresh(data["guidanceUpdates"], fin, review_day)
+    except Exception as exc:
+        warn("기업별 매출 전망", type(exc).__name__)
+    prepared, scan_result = None, {}
+    try:
+        prepared = industry_scan.context(universe, smap, review_day)
+    except Exception as exc:
+        warn("비교 대상 기업 확인", type(exc).__name__)
+    try:
+        needed = (not prepared or not industry_scan.current(data, universe, review_day) or bool(sec.stopped())
+                  or any(s.get("stale") or s.get("fetched") != str(review_day) for s in (fin, data.get("sec") or {})))
+        data["filingBackup"] = filing_backup.build(data, fin, prepared[1] if prepared else {},
+                                                   prev.get("filingBackup") or {}, review_day, needed)
+    except Exception as exc:
+        warn("보조 재무·공시", type(exc).__name__)
+    if prepared and industry_scan.current(data, universe, review_day):
+        try:
+            industry_inputs.expand(data, prev, scr, review_day, prepared, quotes)
+        except Exception as exc:
+            warn("산업별 보충 자료", type(exc).__name__)
+        try:
+            import research_receipts
+            data["outlookReceipts"] = research_receipts.refresh(data["outlookReceipts"], review_day)
+            research_receipts.follow(data["guidanceUpdates"], data["outlookReceipts"], prepared[1], fin, review_day)
+        except Exception as exc:
+            warn("매출 전망 공시 대조", type(exc).__name__)
+    if prepared:
+        try:
+            scan_result = industry_scan.build(data, universe, smap, scr, review_day, prepared, fin)
+            data["industryScan"] = industry_scan.save(folder, scan_result)
+            data["industryHistory"] = industry_history.observe(data["industryHistory"], scan_result, prepared[1], review_day)
+        except Exception as exc:
+            warn("산업별 가치·성장 분석", type(exc).__name__)
+    try:
+        data["sectorDemand"] = sector_demand.build(data, scan_result, fin, review_day)
+    except Exception as exc:
+        warn("산업별 수요 근거", type(exc).__name__)
+
+
 def source_health(ctx, data, fin, universe, fred_ids):
     day = str(ctx["today"])
     prior = (ctx.get("prev") or {}).get("sourceHealth", {})
@@ -1565,6 +1616,8 @@ def source_health(ctx, data, fin, universe, fred_ids):
             and (status["lastReviewAt"] or "")[:10] != day):
         status["lastReviewAt"] = ctx.get("review_at")
     status["lastUniverseAt"] = universe.get("checkedAt") or last_sec.get("lastUniverseAt")
+    if data.get("filingBackup"):
+        status["backup"] = filing_backup.summary(data["filingBackup"])
     return {"fred": fred, "sec": status}
 
 
@@ -1817,24 +1870,7 @@ def main():
                                                    review_day, ctx["quotes"])
     except Exception as exc:
         warn("검토 기업 가격", type(exc).__name__)
-    # The wider scan is independent of public approval and is loaded only on demand.
-    data["industryCache"] = (prev or {}).get("industryCache", {})
-    data["industryHistory"] = (prev or {}).get("industryHistory", {})
-    data["outlookReceipts"] = (prev or {}).get("outlookReceipts", {})
-    try:
-        prepared = industry_scan.context(universe, smap or {}, review_day)
-        if industry_scan.current(data, universe, review_day):
-            industry_inputs.expand(data, prev or {}, scr or {}, review_day, prepared, ctx["quotes"])
-            try:
-                import research_receipts
-                data["outlookReceipts"] = research_receipts.refresh(data["outlookReceipts"], review_day)
-            except Exception as exc:
-                warn("과거 매출 전망 대조", type(exc).__name__)
-        result = industry_scan.build(data, universe, smap or {}, scr or {}, review_day, prepared, fin)
-        data["industryScan"] = industry_scan.save(out.parent, result)
-        data["industryHistory"] = industry_history.observe(data["industryHistory"], result, prepared[1], review_day)
-    except Exception as exc:
-        warn("산업별 가치·성장 분석", type(exc).__name__)
+    company_analysis(data, prev, universe, smap, scr, fin, review_day, ctx["quotes"], out.parent)
     data["sourceHealth"] = source_health(ctx, data, fin, universe, fred_ids)
     try:
         n_ai = ai_export.write(data, fin, out.parent / "ai")

@@ -7,8 +7,6 @@ from pathlib import Path
 from statistics import median
 import sys
 
-from industry_scan import industry
-
 
 def collect(compact, cash):
     import duckdb
@@ -44,7 +42,7 @@ def collect(compact, cash):
       GROUP BY a.cik,a.sic,a.ending,a.submitted,a.amount,a.old,a.rev,a.base""").fetchall()
 
 
-def matched(group):
+def match_pairs(group):
     # Match without seeing the outcomes. Each control is used once within this comparison.
     bins = defaultdict(list)
     for r in group:
@@ -58,13 +56,20 @@ def matched(group):
             if eligible:
                 peer = min(eligible,key=lambda x:(abs(x[6]-row[6]),x[0]))
                 controls.remove(peer)
-                pairs.append((row[4],peer[4]))
-    differences = [a-b for a,b in pairs if a is not None and b is not None]
+                pairs.append((row,peer))
+    return pairs
+
+
+def matched(group):
+    pairs = match_pairs(group)
+    differences = [a[4]-b[4] for a,b in pairs if a[4] is not None and b[4] is not None]
     return dict(total=len(pairs), n=len(differences), ahead=sum(x>0 for x in differences),
                 median=round(median(differences),2) if differences else None)
 
 
 def compare(rows):
+    from industry_scan import industry
+
     def stats(group):
         known = [x[4] for x in group if x[4] is not None]
         return dict(total=len(group), n=len(known), issuers=len({x[0] for x in group}),

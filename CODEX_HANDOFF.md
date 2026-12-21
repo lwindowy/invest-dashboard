@@ -1,17 +1,22 @@
 # 투자 대시보드 | Codex Cloud 개발 인수인계
 
-2026-12-20 한국 시간 수집본 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [PR #64](https://github.com/lwindowy/invest-dashboard/pull/64)
+2026-12-21 한국 시간 수집본 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [PR #65](https://github.com/lwindowy/invest-dashboard/pull/65)
 
-> **기준 시점 기록** · 투자 대시보드의 설계와 검증을 이어가기 위한 문서다. 현재 요청과 관련된 항목을 확인하고, 개발에 앞서 최신 브랜치와 PR 상태를 대조한다.
+> 문서는 확인 시점의 기록이다. 새 작업 전 현재 브랜치와 PR 병합, 실제 배포 시각을 따로 확인한다.
 
-## 지금 이어갈 곳 · 초기 기업 발굴과 일곱 가지 분석
+## 지금 이어갈 곳 · SEC 대체 자료와 기업 분석
 
-[작업 보고서와 재현 절차](docs/research-method.md) → [산업별 가치·성장](docs/industry-scan.md) → [기회 발굴](docs/opportunities.md) → [여섯 탭 사용법](docs/research-workflow.md). PR #64가 `138d4fc`로 병합되고 [배포](https://github.com/lwindowy/invest-dashboard/actions/runs/50606714319)가 완료됐다. [feature/industry-value-growth](https://github.com/lwindowy/invest-dashboard/compare/main...feature/industry-value-growth)의 산업별 탐색과 아래 변경은 아직 운영 배포 전이다. [재무 범위 보정](https://github.com/lwindowy/invest-dashboard/commit/0df1b91)과 [기업 분석 및 검증](https://github.com/lwindowy/invest-dashboard/commit/5dbf370)을 나눠 올렸다. [PR #65](https://github.com/lwindowy/invest-dashboard/pull/65)를 열었다. 병합은 사용자가 한다.
+[작업 보고서와 재현 절차](docs/research-method.md) → [산업별 가치·성장](docs/industry-scan.md) → [기회 발굴](docs/opportunities.md) → [여섯 탭 사용법](docs/research-workflow.md). PR #65가 `59b2943`으로 병합됐고 [14시 31분](https://github.com/lwindowy/invest-dashboard/actions/runs/50735703858)·[15시 1분](https://github.com/lwindowy/invest-dashboard/actions/runs/50739467332) 운영 수집본에서 확인했다. 아래는 [feature/resilient-company-analysis](https://github.com/lwindowy/invest-dashboard/compare/main...feature/resilient-company-analysis)의 후속 작업으로 운영 반영 전이다. 사용자가 PR을 요청하면 생성하고 병합은 사용자가 한다.
 
-- **12월 21일 추가 작업** · 기회 발굴 → 기업 분석(`#opportunities/explore/value/view/brief`)에서 기업 보고서와 조건별 바로가기를 연다. [재현 절차](docs/research-method.md)에 수요·목표·156주 가격 분석을 추가했다. 20개 업종, 선수 대금 비교 685곳, 과거 738쌍 중 448쌍이 다음 분기 성장률 변화 우세다. 종목 4번에서 선수 대금과 관련 산업을, 5번에서 매출 목표를 확인한다.
-- **다음 대조** · RKLB 5개 완료 분기와 미래 전망을 구분한다. NVDA·PLTR 27개 과거 전망은 원문 재대조 전 참고값이다. 정상 갱신일에 하루 한 건씩 `outlookReceipts`를 확인한다. SEC 직접 재시도는 연결 거절로 실패했다. 2023년 6·9월 두 표본은 시작가 1,239곳과 1,205곳 중 646곳과 635곳을 계산했다. 상장 종료 24·20건은 미검증 정산 가정이며 다른 기간과 중복된다. 최종 가격 통과 0건으로 전략 우위는 판정할 수 없다.
-- **추가 검증** · Python 311개, Node.js 76개, 전체 화면 1280·390px, 접근성 75·78개 상태 통과. 320·390·820·1280px에서 업종 필터, PLTR·IREN 수요 및 NVDA·RKLB 전망 보고서, 156주 CSV를 확인했다.
+1. **SEC 대체 경로** · 두 수집본 모두 직접 SEC 요청이 HTTP 403으로 중단됐다. `fetch_data.company_analysis`는 기존 심사 뒤 `filing_backup.py`로 야후 13곳의 재무 대조와 12월 20일 공개 목록을 연결했다. 2,814곳 중 2,790곳이 목록에 연결됐고 ACN·BB·GIS·ORCL·SCHL 5곳에는 새 10-Q 금액이 있다. IREN·SPCX·MP는 금액 차이를 별도 표시한다. 보조 자료는 `filingBackup`과 `sourceHealth.sec.backup`에만 담고 등급·가격·심사·알림과 분리한다. 신규 조사 가능 0곳이다. FRED 개선은 후순위로 미뤘다.
+2. **산업별 수요** · `#opportunities/explore/sectors`의 수요 점검과 회사 분석 4번에 10개 산업·18개사·19개 사례·41개 지표를 연결했다. 산업 사례는 `config/sector_demand.json`과 원문 대조가 필요하다. `sectorDemand`는 새 결산과 발표, 120일 초과를 과거 자료로 처리하고 210일이 지나면 숨긴다. 미이행 계약액은 전년 비교 128곳, 매출 대조 111곳, 후속 확인 383건이다. 비슷한 성장률과 같은 업종 등으로 좁히면 45쌍 중 후속 확인 26쌍에서 13쌍만 계약 증가율 우세 쪽이 앞섰다. 점수화하지 않는다.
+3. **경영진과 자본 배분** · `#opportunities/explore/value/view/brief`에서 34곳을 미달·하향·연간·미확인으로 조회하고 `#opportunities/explore/value/RKLB/execution`에서 첫 범위와 수정 발표를 확인한다. 원문과 연결한 전망 548건을 기간별로 합쳐 분기 349건·연간 48건을 실적과 대조했다. 기한 전 21건과 ADBE 미확인 2건은 제외했다. 보관한 전망보다 늦은 발표가 29곳에 있어 링크만 표시했다. 미대조 NVDA 6건·PLTR 3건은 `outlookReceipts`, 새 전망과 실적은 `guidanceUpdates`로 관리한다. SEC를 정상 수신한 날에 추가 조회는 두 경로를 합쳐 한 곳, 세 요청 이내다. 6번에서 누적 FCF 883곳과 분할을 보정한 주당 비교 10곳을 확인했다.
+4. **검증** · 위 운영 수집본 2개에 각각 적용해 기존 2,814곳의 선별·가격·기존 근거 불변을 확인했다. 실제 보조 자료 6회 조회 후 당일 재수집은 추가 호출 0회였다. [보관본 목록](docs/filing-sources.csv)의 455개 파일에서 계약 잔액과 매출 전망을 재생성했다. `tests/verify_guidance.py`로 연간보고서 96건에서 연간 48건과 4분기 86건의 금액·공시를 대조했다. Python 3.12·3.13 각각 355개, Node.js 82개, 11단계 후처리와 다음 월요일 장애, PC 1280px·휴대폰 390px 전 메뉴와 관심 종목 15개, 320·390·820·1280px 새 기능, axe-core 78·81개 상태를 통과했다. SEC 정상 응답 경로는 보관 공시와 시험 응답으로 확인했다.
+5. **남은 확인** · 병합 뒤 배포 시각·보조 목록과 원문 날짜를 확인한다. 첫 정상일에 직접 수신과 전망·연간 실적 대조가 이어지는지, 이전 심사와 주간 기록이 보존되는지 확인한다. 단순 배포 성공을 SEC 정상 수신으로 판단하지 않는다. 산업별 사업 지표와 전망 양식, 증권별 상장 종료·대가·배당은 계속 보완해야 한다.
 
+## 이전 작업 · PR #65의 초기 기업 발굴과 일곱 가지 분석
+
+- **선행 수요와 장기 비교** · 기존 20개 업종, 선수 대금 비교 685곳과 과거 738쌍 중 448쌍이 성장률 변화 우세인 결과는 추가한 계약 잔액과 별개다. 2023년 6·9월 156주 가격 표본은 시작가 1,239곳과 1,205곳 중 646곳과 635곳을 계산했다. 상장 종료 24·20건은 미검증 정산 가정이며 다른 기간과 겹친다. 최종 가격 통과 0건으로 전략 우위는 판정할 수 없다.
 - **사용 흐름** · 기회 발굴 → 직접 탐색 → 가치·성장. `#opportunities/explore/value`에서 선행 PER, 뒤에 `/view/early`를 붙이면 초기 실적 변화, `/view/relative`는 재무와 공시 기준 가격, `/view/past`는 과거 검증과 실제 관찰이다. `/IREN`처럼 종목을 붙이면 성장, 가격, 재무, 경쟁력, 경영진, 자본 배분, 3년 시나리오가 열린다. 보고서 저장과 CSV에는 공개 자료와 입력한 가정만 넣는다. 개인 일지와 공개 주간 승인은 별도다.
 - **수집 범위** · [12월 20일 22시 1분](https://github.com/lwindowy/invest-dashboard/actions/runs/50628366442)과 [23시 31분](https://github.com/lwindowy/invest-dashboard/actions/runs/50637689752) 자료로 2,814곳을 재계산해 기업별 결과가 일치했다. 12월 18일 시세, 19일 SEC 자료다. 기존 성장 306곳 중 선행 PER 대조 30곳, 20% 이상 할인 10곳, 비교사를 한 곳씩 빼도 유지 6곳이다. 초기 변화 326곳 중 재무 8개 충족 51곳, 가격 5개 비교 가능 19곳, 가격 충족 5곳, 한 곳씩 빼도 유지 3곳이다. SEC 수집이 지연돼 **신규 조사 가능 판정과 실제 첫 관찰은 0건**이다.
 - **근거의 한계** · 제품별 매출 617곳, 3개년 자본 배분 1,185곳, 위임장 링크 2,574곳, 개인 보상 대조 262곳, 주식 수 변동 296곳을 연결했다. 9곳에 사업 근거와 반론을 넣었다. 5곳의 분석은 해당 10-Q가 바뀌면 숨긴다. `config`의 보관본은 갱신 기한과 발행사·접수번호를 확인하고 쓴다. 보관 자료로 신규 승인을 만들지 않는다.
@@ -64,8 +69,9 @@
 
 | 대상 | 확인 시점의 상태 | 인수자가 할 일 |
 |---|---|---|
-| [main](https://github.com/lwindowy/invest-dashboard/tree/306b11af6b4af456155fe2d1e6d746a58cd6ef86) | 306b11a · #63 병합 | 최신 HEAD와 Pages 배포 결과를 따로 확인 |
-| [여섯 탭과 기업 검토](https://github.com/lwindowy/invest-dashboard/compare/main...feature/market-research) | 1~3순위 구현과 로컬 검증 | PR과 병합 상태 확인 후 실제 수신·후보·개인 기록·이전 주소 대조 |
+| [main](https://github.com/lwindowy/invest-dashboard/tree/59b2943dd9d32ef4edf7283f0301d7eb9c52cd35) | `59b2943` · #65 병합 | 최신 HEAD와 Pages 배포 결과를 따로 확인 |
+| [SEC 대체와 수요·전망](https://github.com/lwindowy/invest-dashboard/compare/main...feature/resilient-company-analysis) | 작업 브랜치에서 개발 및 검증 | 요청 시 PR 생성. 병합 후 보조 자료와 SEC 정상 수집일의 이력 확인 |
+| [여섯 탭과 기업 검토](https://github.com/lwindowy/invest-dashboard/pull/64) | `138d4fc` · #64 병합 | 기존 주소와 개인 기록, 자료별 기준일 유지 |
 | [문서 PR #61](https://github.com/lwindowy/invest-dashboard/pull/61) | d24b07c · 확장본 병합 | 인수인계 갱신 유지 |
 | [통합 PR #62](https://github.com/lwindowy/invest-dashboard/pull/62) | 병합과 Pages 배포 확인. 18-7차 후속 검증·수집·재무·개인 기록 통합 | 원천별 이전 값과 다음 주 전환 확인. 운영 점검 순서는 12절 참고 |
 | [ai-results](https://github.com/lwindowy/invest-dashboard/tree/ai-results) | `e6d1284` · 뉴스 분류 결과 커밋 | 결과 전용 브랜치. 코드 개발 기준으로 쓰거나 main과 일괄 병합하지 않기 |
@@ -252,7 +258,7 @@ ai-results의 커밋은 과거 결과만 보여 준다. 외부 작업의 활성 
 
 | 우선순위 | 확인할 것 | 완료 기준 |
 |---|---|---|
-| 1 | 여섯 탭과 수집 변경의 운영 확인 | Pages JS·CSS 31개, 메뉴와 기존 주소, 가격별 대기 수, 주간 결정·가설·보관함과 내보내기 확인. FRED·SEC 실제 수신과 월요일 구분 확인 |
+| 1 | 보조 자료와 본 수집의 운영 확인 | 새 배포에서 대체 자료와 출처별 차이, 산업별 수요와 전망 표 확인. SEC 정상일에 자료·심사·주간 이력의 연결을 대조. FRED 개선은 후순위 |
 | 2 | 새 원천 검증 | SEC 13F 정정과 N-PORT, 발사 일정, 선택한 한국 자료, 실제 TradingView를 확인. 13F 추정 단위와 미확인 Form 4 두 건은 원문 대조 |
 | 3 | 과거 검증의 표본과 날짜 | 국내 두 종목의 시세 차이와 DART 원문 시각, KRX 수정주가·정지·폐지 대가, 미국 당시 증권별 상장 이력을 검증. 18-7-3은 현재 파일 대조 단계 |
 | 4 | 18-7-5 장기 관측 | 완전한 주의 동일한 대상군에서 두 방식 모두 최대 3곳으로 비교. 첫 평가일 이후만 후속 매출·분모·결측·겹침을 보고 |

@@ -93,6 +93,9 @@ const IndustryScan = (() => {
     const filing=r=>`https://www.sec.gov/Archives/edgar/data/${r.cik}/${r.acc.replaceAll('-','')}/${r.acc}-index.html`;
     const tools={esc,fmt,pct,mult,usd,li,external,csvBtn};
     const book=ResearchBook.create(tools);
+    const backup=FilingBackup.create({...tools,today});
+    const demandUI=SectorDemand.create(tools);
+    const leaders=ManagementReview.create(tools);
     function prices(r,q,g) {
       const v=r.value, peers=v.peers, trial=r.quarterValue;
       return `<details class="rb-step" data-lens="2"><summary>2　가격과 비교 기업 <span>${Number.isFinite(v.median)?'선행 PER '+mult(q.fpe):r.book?.relative?'매출 배수 '+r.book.relative.peers.length+'곳':'선행 PER 대기'}</span></summary>
@@ -126,9 +129,13 @@ const IndustryScan = (() => {
     }
     function management(r,d) {
       const m=r.management;
-      return `<details class="rb-step" data-lens="5"><summary>5　경영진과 공시 <span>${m.people?.length?'명단 '+m.people.length+'명':'명단 미확인'}</span></summary>
+      const x=r.execution?.quarter || r.execution?.year;
+      const hint=x?.n?(r.execution?.quarter?'분기':'연간')+' 전망 대조 '+x.n+'건':r.book?.evidence?.goal?'이행 점검':m.people?.length?'명단 '+m.people.length+'명':'명단 미확인';
+      return `<details class="rb-step" data-lens="5"><summary>5　경영진과 공시 <span>${hint}</span></summary>
+        ${backup.earnings(r,d)}
         ${m.people?.length?`<p>${esc(m.peopleDate)} 확인 · 공개 명단 일부</p>${m.people.map(p=>`<p>${external(p.url,p.name)} · ${esc(p.role)}</p>`).join('')}`:'<p>발행사와 연결된 최근 임원 명단이 없습니다.</p>'}
         ${book.management(r,d)}
+        ${backup.events(r,d)}
         <h4>SEC 제출 목록 확인 범위</h4>
         <p>${m.eventDate?esc(m.eventDate)+' 수집'+(m.partial?' · 일부 공시만 확인':' · SEC 제출 목록'):'공시 목록 미확인'}</p>
         ${m.events?.map(e=>`<p>${external(e.url,e.date+' '+e.items.join(' · '))}</p>`).join('') || (m.eventDate && !m.partial?'<p>수집 목록에서 점검 대상 8-K 항목이 발견되지 않았습니다.</p>':'')}
@@ -224,6 +231,7 @@ const IndustryScan = (() => {
         ${exact?`<div class="ig-return"><button type="button" class="ui-link" data-ig-top>검색·목록 ↑</button><small>${live?'':'판정 대기 · '}SEC ${esc(g.fetched || '미확인')}</small></div>`:''}
         <dl class="ig-stats">${li('매출 증가율',pct(r.growth))}${li('영업이익률',pct(f.opMargin))}
           ${showTrail?li('공시 매출 배수',mult(x.ps))+li('FCF 수익률',pct(x.cashYield)):li('선행 PER',mult(q.fpe))+li('비교 중앙값',mult(v.median))}</dl>
+        ${backup.detail(r,d)}
         ${book.summary(r,!!g.replay?.examples)}
         <div class="ig-box"><h4>${esc(evidence?.question || question.title || '성장에 비해 가격이 낮을까?')}</h4>
         <p>${evidence?esc(evidence.read):read.why?esc(read.why):decision}</p>
@@ -269,7 +277,8 @@ const IndustryScan = (() => {
     }
     function demandBoard(g) {
       const groups=Object.entries(g.demand?.groups||{}).sort((a,b)=>b[1].n-a[1].n);
-      if (!groups.length) return '';
+      const contracts=demandUI.study(g);
+      if (!groups.length) return contracts;
       const pairs=g.rows.filter(r=>r.demand);
       const study=g.advanceStudy;
       const outcome=study?.['전체'];
@@ -288,7 +297,7 @@ const IndustryScan = (() => {
       return `<details class="ig-rules" id="ig-demand"><summary>산업별 선행 수요 · ${groups.length}개 업종과 개별 기업 ${pairs.length}곳</summary>
         <p>납품 전에 받은 돈이나 미리 청구한 대금이 매출보다 빨리 늘고 있나요? 업종을 누르면 유동계약부채 또는 유동이연매출을 전년과 대조한 기업을 볼 수 있습니다.</p>
         <small>동일 항목을 두 해 모두 확인한 기업이 5곳 이상인 업종입니다. 증가율은 같은 기업 집합의 중앙값입니다. 수주 잔고와 달리 결제 조건·서비스 기간에도 영향을 받습니다. 다음 분기의 실제 매출 전환을 확인하세요.</small>
-        ${history}
+        ${contracts}${history}
         <table class="rb-data"><caption>전년 동기 대비 · 비교 기업 수 / 업종 전체</caption>
         <thead><tr><th scope="col">업종</th><th scope="col">대조</th><th scope="col">선수 대금</th><th scope="col">매출</th><th scope="col">매출 증가율 초과</th></tr></thead>
         <tbody>${groups.map(([k,v])=>`<tr><th scope="row"><button class="ui-link" type="button" data-ig-sector="${esc(k)}">${esc(k)}</button></th><td>${v.n} / ${v.total}</td><td>${pct(v.rate)}</td><td>${pct(v.sales)}</td><td>${v.ahead}곳</td></tr>`).join('')}</tbody></table>
@@ -308,6 +317,7 @@ const IndustryScan = (() => {
         ${clues?`<a href="${path}view/relative">재무와 가격 ${fmt(clues,0)}곳</a>`:''}
         ${g.replay?.examples?'<a href="'+path+'view/past">과거 검증</a>':''}</nav>
         ${links?`<h4>사업 근거와 반론을 정리한 기업</h4><nav aria-label="기업별 분석 보고서">${links}</nav>`:''}
+        ${leaders.board(g)}
         <p><small>종목을 선택하면 일곱 가지 분석과 3년 시나리오를 볼 수 있습니다. 보고서 저장 후 브라우저 인쇄 메뉴에서 PDF로 저장할 수 있습니다.</small></p>
       </details>`;
     }
@@ -348,6 +358,7 @@ const IndustryScan = (() => {
         <p>${esc(g.quarter || '분기 미확인')} · 미국 상장사 ${fmt(g.stats.count,0)}곳 분석 · 선행 PER 비교 ${fmt(g.stats.comparable,0)}곳</p></div>
         <span id="ig-export"></span></div>
         ${live?'':`<p class="ig-warning">${g.fetched?'SEC '+esc(g.fetched)+' 자료로 대조 중입니다.':'SEC 자료를 기다리고 있습니다.'} 최신 자료 확인 전까지 신규 판정을 보류합니다.</p>`}
+        ${backup.overview(d,g.rows)}
         ${overview(g,target==='view' && path[4]==='brief')}
         ${demandBoard(g)}
         <div class="ig-search">
@@ -536,6 +547,7 @@ const IndustryScan = (() => {
       $('#rb-matches').onclick=()=>{signal='';proof=proof==='relative'?'':'relative';refresh();};
       $('#rb-type').onchange=e=>{signal=e.target.value;refresh();};
       $('#rb-proof').onchange=e=>{proof=e.target.value;refresh();};
+      $('#mr-filter')?.addEventListener('change', e=>{ $('#mr-results').innerHTML=leaders.filter(g,e.target.value); });
       search.oninput=()=>{query=search.value;mode=query.trim()?'all':'both';refresh();};
       selectScope.onchange=()=>{scope=selectScope.value;refresh();};
       $('#ig-sort').onchange=e=>{sort=e.target.value;refresh();};
@@ -543,6 +555,12 @@ const IndustryScan = (() => {
       if (target && exact && $('#ig-title') && matchMedia('(max-width:820px)').matches) {
         $('#ig-title').focus({preventScroll:true});
         report.scrollIntoView({block:'start'});
+      }
+      if (target && exact && path[4]==='execution' && $('#ig-title')) {
+        const step=$('[data-lens="5"]');
+        step.open=true;
+        step.querySelector('summary').focus({preventScroll:true});
+        step.scrollIntoView({block:'start'});
       }
       if (target==='view' && path[4]==='brief') {
         const summary=$('.ig-overview>summary');
@@ -569,14 +587,14 @@ const IndustryScan = (() => {
           cache=g;
         }
         if (!cache.rows.length) {
-          root.innerHTML='<p role="status" class="ig-empty">같은 분기 공시 자료를 기다리고 있습니다. 아직 기업을 비교할 수 없습니다.</p>';
+          root.innerHTML='<div class="ig-top"><p class="ig-empty" role="status">같은 분기 공시 자료를 기다리고 있습니다. 아직 기업을 비교할 수 없습니다.</p>'+backup.overview(d,[],true)+'</div>';
           return;
         }
         mountContent(root,cache,d);
       } catch {
         if (!root.isConnected) return;
         cache=null;
-        root.innerHTML='<p class="ig-empty" role="status">대시보드와 같은 시각의 분석 자료를 받지 못했습니다. <button class="btn small" type="button">다시 받기</button></p>';
+        root.innerHTML='<div class="ig-top"><p class="ig-empty" role="status">대시보드와 같은 시각의 분석 자료를 받지 못했습니다. <button class="btn small" type="button">다시 받기</button></p>'+backup.overview(d,[],true)+'</div>';
         root.querySelector('button').onclick=()=>mount(d);
       }
     }

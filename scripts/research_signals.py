@@ -6,11 +6,11 @@ from pathlib import Path
 import re
 from statistics import median
 
+from management_review import execution, UNVERIFIED as GUIDES
 from review_prices import finite, positive, recent
 
 CONFIG = Path(__file__).resolve().parents[1] / 'config'
 ADVANCES = json.loads((CONFIG/'customer_advances.json').read_text())
-GUIDES = json.loads((CONFIG/'outlooks.json').read_text())
 TAGS = ('ContractWithCustomerLiabilityCurrent', 'DeferredRevenueCurrent')
 ACC = re.compile(r'\d{10}-\d{2}-\d{6}')
 # PaymentsToAcquirePropertyPlantAndEquipment, comparative in the SAME 10-Q.
@@ -25,10 +25,10 @@ def change(now, old):
     return round(100*(now/old-1), 2)
 
 
-def read_live(gaap, row, today):
+def read_live(gaap, row, today, tags=TAGS):
     """Only period-end USD balances in original reports. No refiled comparatives."""
     records = []
-    for tag in TAGS:
+    for tag in tags:
         for x in gaap.get(tag, {}).get('units', {}).get('USD', []):
             if (x.get('start') or x.get('form') not in ('10-Q','10-K') or not finite(x.get('val'))
                     or not ACC.fullmatch(x.get('accn') or '')):
@@ -67,42 +67,6 @@ def demand(row, live, today):
     rate = change(amount,old)
     return dict(filed=filed, tag=tag, amount=amount, old=old, previous=previous, previousAcc=acc,
                 oldFiled=old_date, rate=rate, gap=round(rate-row['growth'],2), live=bool(live))
-
-
-def execution(row, company, today, guides=None, receipts=None):
-    """One initial forecast per fiscal quarter. Source-linked and tentative series stay separate."""
-    if row['cik'] != company.get('cik') or company.get('currency')!='USD':
-        return []
-    entries = (GUIDES if guides is None else guides).get(str(row['cik']), [])
-    quarters = defaultdict(list)
-    for q in company.get('quarterly', []):
-        quarters[q.get('end')].append(q)
-    seen, results = set(), []
-    for issued, end, low, high, *links in sorted(entries):
-        if (issued > str(today) or end in seen or not 1 <= (date.fromisoformat(end)-date.fromisoformat(issued)).days <= 115
-                or not positive(low) or not positive(high) or low > high):
-            continue
-        prefix = f"https://www.sec.gov/Archives/edgar/data/{row['cik']}/"
-        key = f"{row['cik']}/{issued}/{end}/{low}/{high}"
-        proof = (receipts or {}).get(key, {})
-        if (not links and issued <= proof.get('day','') <= str(today)
-                and re.fullmatch(re.escape(prefix)+r'\d{18}/[\w.-]+\.html?',proof.get('url',''))):
-            links = [proof['url']]
-        if links and not links[0].startswith(prefix):
-            continue
-        seen.add(end)
-        url = links[0] if links else (f"https://www.sec.gov/edgar/search/#/dateRange=custom&ciks={row['cik']:010d}"
-                                      f"&startdt={issued}&enddt={issued}&forms=8-K")
-        result = dict(issued=issued, end=end, low=low, high=high, url=url, linked=bool(links))
-        result['state'] = 'pending' if end >= str(today) else 'unknown'
-        if end < str(today) and end <= row['end'] and len(quarters[end])==1:
-            actual = quarters[end][0].get('revenue')
-            if finite(actual) and actual >= 0:
-                actual /= 1e6
-                result.update(actual=actual, error=change(actual,(low+high)/2),
-                              state='below' if actual<low else 'above' if actual>high else 'inside')
-        results.append(result)
-    return results
 
 
 def sectors(rows, today):

@@ -72,6 +72,8 @@ def audit(snapshot, axe, ticker, theme):
     ]
     if (snapshot.folder / "industry-scan.json").is_file():
         routes.append(("opportunities/explore/value", "#ig-scope"))
+    if snapshot.data.get("sectorDemand", {}).get("groups"):
+        routes.append(("opportunities/explore/sectors", "#sector-content"))
     kr = snapshot.data["watchlist"]["kr"]
     if kr:
         routes.append(("stocks/" + kr[0]["ticker"], "#calc p"))
@@ -98,6 +100,9 @@ def audit(snapshot, axe, ticker, theme):
             for summary in loc(".series-notes summary").all():
                 summary.click()
             check("indicator notes")
+        elif route == "opportunities/explore/sectors" and loc(".sd-theme").count():
+            loc(".sd-theme, .sd-theme details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+            check("industry indicators and customer capex")
         elif route == "opportunities/explore/value":
             if loc("#ig-tools").is_visible():
                 loc("#ig-tools").click()
@@ -120,6 +125,12 @@ def audit(snapshot, axe, ticker, theme):
                     snapshot.visit(route + "/" + t, "#ig-title")
                     loc("#ig-report details").evaluate_all("els=>els.forEach(e=>e.open=true)")
                     check("revenue guidance history")
+                with_revisions = [r["t"] for r in scan["rows"] if
+                                  any(x.get("revisions") for x in r.get("annualOutlooks", []))]
+                if with_revisions:
+                    snapshot.visit(route + "/" + with_revisions[0] + "/execution", "[data-lens='5'][open]")
+                    loc("[data-lens='5'] details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+                    check("annual guidance revisions")
                 if any(r["t"] == "IREN" for r in scan["rows"]):
                     snapshot.visit(route + "/IREN", "#ig-title")
                     page.wait_for_function("document.querySelector('#ig-title').textContent.includes('IREN')")

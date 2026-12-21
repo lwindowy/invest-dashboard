@@ -3754,7 +3754,8 @@
       fold('기업 사례와 경쟁력 가설',examples,'cases')+
       fold('산업 병목과 자금 흐름',sectorRadar(s,false)+discoveryPanel(s)+capitalPanel(s)+industryLinks(s,last,results))+
       fold('공시 원문과 재무 비교',annualPanel(results,s)+fundamentalPanel(results)+peerPanel(results,last?.date),'filings')+
-      fold('해외 산업 자료와 커뮤니티',industrySources(s)+communityPanel(results,last?.date)));
+      fold('해외 산업 자료와 커뮤니티',industrySources(s)+communityPanel(results,last?.date)),
+      sectorDemand.theme(DATA,s));
   }
   let sectorIndex=-1;
   let krTicker='005930.KS';
@@ -3942,6 +3943,7 @@
       route();
     }});
   const discoveryUI=createDiscovery({esc,fmt,today:kstToday,weekRange,weeklyCompanies,weeklyPicks,entries:reviewEntries,studyBoard});
+  const sectorDemand=SectorDemand.create({esc,csvBtn});
   const industryScan=IndustryScan.create({readData,esc,saved:scanSaved,toggle:changeBookmark,csvBtn,
     today:kstToday,entries:reviewEntries});
   function sectorBoard() {
@@ -4681,6 +4683,14 @@
       if (sec.listed) parts.push(`상장 목록 ${sec.listed} 기준`);
       if (sec.stopped) parts.push('추가 요청 중단 · '+sec.stopped);
       rows.push(['SEC 공시와 재무',parts]);
+      const b=sec.backup;
+      if (b) {
+        const notes=[`야후 분기 재무 ${b.watch}곳 · 당일 수집 ${b.updated}곳 · SEC 보관본과 금액 차이 ${b.conflicts}곳`];
+        if (b.asof) notes.push(`공개 공시 목록 ${b.asof} 기준 · ${b.total}곳 중 ${b.matched}곳 연결 · 더 최근 보고서 ${b.reports}곳 중 분기 수치 ${b.quarters}곳`);
+        if (b.unavailable) notes.push('보조 공시 목록 갱신 대기');
+        notes.push('기회 발굴 → 직접 탐색 → 가치·성장에서 확인하세요. 대체 자료로 신규 선정이나 알림을 만들지 않습니다.');
+        rows.push(['대체 자료',notes]);
+      }
     }
     if (fred) {
       const parts=[`FRED ${fred.via}에서 ${fred.total}개 중 ${fred.received}개 확인`];

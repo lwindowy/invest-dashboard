@@ -1029,8 +1029,30 @@ class Snapshot:
         p, loc = self.page, self.page.locator
         g = json.loads((self.folder / "industry-scan.json").read_text(encoding="utf-8"))
         assert g["generated_at"] == self.data["generated_at"]
+        if self.data.get("sectorDemand", {}).get("groups"):
+            self.visit("opportunities/explore/sectors", ".sd-theme")
+            loc(".sd-theme>summary").click()
+            if loc(".sd-cloud").count():
+                loc(".sd-cloud>summary").click()
+                assert "Yahoo Finance" in loc(".sd-cloud").inner_text()
+            self.check()
         self.failed.add("industry-scan")
         self.visit("opportunities/explore/value", "#ig .ig-empty button")
+        backup = self.data.get("filingBackup", {}).get("watch", {})
+        records = self.data.get("filingBackup", {}).get("index", {}).get("records", {})
+        filings = {t: r for t, r in records.items() if "new" in r}
+        if filings:
+            assert loc(".fb-board[open] .fb-links a").count() == len(filings)
+            for t, record in filings.items():
+                href = loc(".fb-links a").filter(has_text=re.compile(rf"^{re.escape(t)} ")).get_attribute("href")
+                assert href.endswith(record["new"]["acc"] + "-index.html")
+                assert href.startswith(f'https://www.sec.gov/Archives/edgar/data/{record["cik"]}/')
+        if backup:
+            assert loc(".fb-board[open] .fb-pairs details").count() == len(backup)
+            first = loc(".fb-pairs details").first
+            first.locator("summary").click()
+            assert "Yahoo Finance" in first.inner_text()
+            self.check()
         self.failed.clear()
         self.override["industry-scan"] = dict(g, generated_at="old")
         loc("#ig .ig-empty button").click()
@@ -1042,6 +1064,14 @@ class Snapshot:
             loc("#ig .ig-empty").wait_for()
             return
         loc("#ig-scope").wait_for()
+        if backup:
+            loc(".fb-board>summary").click()
+            assert loc(".fb-pairs details").count() == len(backup)
+            assert loc(".fb-links a").count() == sum(
+                1 for r in g["rows"] if r["t"] in filings and filings[r["t"]]["cik"] == r["cik"]
+                and filings[r["t"]]["anchor"] == r["acc"])
+            self.check()
+            loc(".fb-board>summary").click()
         assert loc("[data-ig-mode=both] b").inner_text().replace(",", "") == str(g["stats"]["both"])
         loc("[data-ig-mode=all]").click()
         if len(g["rows"]) > 15:
@@ -1052,8 +1082,54 @@ class Snapshot:
             self.visit("opportunities/review", ".od-research")
             loc(".od-research").click()
             loc(".ig-overview[open]").wait_for()
+            forecasts = [r for r in g["rows"] if r.get("execution")]
+            if forecasts:
+                loc("#mr-board>summary").click()
+                assert loc("#mr-board tbody tr").count() == len(forecasts)
+                with p.expect_download() as file:
+                    loc("[data-csv=management-guidance]").click()
+                lines = list(csv.reader(io.StringIO(file.value.path().read_text(encoding="utf-8-sig"))))
+                assert all(len(line) == len(lines[0]) for line in lines)
+                assert sum(line[-1] == "포함" for line in lines[1:]) == sum(
+                    section["n"] for company in forecasts for section in company["execution"].values())
+                for category, key in [("cut","cuts"), ("miss","below"), ("missing","missing")]:
+                    relevant = [r for r in forecasts if any(x.get(key) for x in r["execution"].values())]
+                    if relevant:
+                        loc("#mr-filter").select_option(category)
+                        assert loc("#mr-results tbody tr").count() == len(relevant)
+                        with p.expect_download() as file:
+                            loc("[data-csv=management-guidance]").click()
+                        rows = list(csv.reader(io.StringIO(file.value.path().read_text(encoding="utf-8-sig"))))
+                        assert {x[0] for x in rows[1:]} == {r["t"] for r in relevant}
+                loc("#mr-filter").select_option("all")
+                self.check()
+                revised = next((r for r in forecasts if any(x.get("revisions") for x in r.get("outlooks", []))), None)
+                if revised:
+                    loc(f'#mr-board a[href$="/{revised["t"]}/execution"]').click()
+                    loc("[data-lens='5'][open]").wait_for()
+                    assert revised["t"] in loc("#ig-title").inner_text()
+                    loc(".mr-revisions summary").first.click()
+                    loc(".mr-details summary").first.click()
+                    assert loc(".mr-history tbody a").first.is_visible()
+                    self.check()
+                    self.visit("opportunities/explore/value/view/brief", ".ig-overview[open]")
             if g.get("demand", {}).get("groups"):
                 loc("#ig-demand>summary").click()
+                if loc(".sd-study").count():
+                    loc(".sd-study summary").click()
+                    with p.expect_download() as file:
+                        loc("[data-csv=contract-growth]").click()
+                    lines = list(csv.reader(io.StringIO(file.value.path().read_text(encoding="utf-8-sig"))))
+                    assert all(len(line) == len(lines[0]) for line in lines)
+                    assert sum(bool(x[-1]) for x in lines[1:]) == sum(x["n"] for x in g["demand"]["contracts"])
+                    peers = g["demand"].get("contractPeers", {})
+                    if peers.get("pairs"):
+                        with p.expect_download() as file:
+                            loc("[data-csv=contract-pairs]").click()
+                        lines = list(csv.reader(io.StringIO(file.value.path().read_text(encoding="utf-8-sig"))))
+                        assert len(lines) == len(peers["pairs"]) + 1
+                        assert all(len(line) == 17 for line in lines)
+                        assert sum(bool(x[-1]) for x in lines[1:]) == peers["n"]
                 if loc("#ig-demand-history").count():
                     loc("#ig-demand-history>summary").click()
                 self.check()
@@ -1073,6 +1149,10 @@ class Snapshot:
             direct = next((r for r in g["rows"] if r["t"] == "IREN"), g["rows"][0])
             self.visit("opportunities/explore/value/" + direct["t"], "[data-ig-top]")
             assert direct["t"] in loc("#ig-title").inner_text()
+            if backup.get(direct["t"], {}).get("cik") == direct["cik"]:
+                loc(".fb-compare>summary").click()
+                assert "Yahoo Finance" in loc(".fb-compare").inner_text()
+                self.check()
             if p.viewport_size["width"] <= 820:
                 assert loc("#ig-title").evaluate("e=>e.getBoundingClientRect().top < innerHeight")
             if direct.get("book", {}).get("shares"):
