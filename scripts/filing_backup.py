@@ -15,6 +15,7 @@ from pathlib import Path
 
 import requests
 
+from management_guidance import ISSUERS
 from research_filings import ITEMS, accession
 from review_prices import SYMBOL, recent
 
@@ -191,7 +192,7 @@ def index(data, rows, today):
         period = doc.get("period") or ""
         if form.startswith("8-") and not isinstance(doc["items"], list):
             raise ValueError("invalid item list")
-        codes = sorted(ITEMS.keys() & set(doc["items"])) if form.startswith("8-") else []
+        codes = sorted((set(ITEMS) | {"2.02"}) & set(doc["items"])) if form.startswith("8-") else []
         for t in tickers:
             if acc in docs[t]:
                 raise ValueError("duplicate accession")
@@ -203,7 +204,7 @@ def index(data, rows, today):
         verified = anchor and anchor[1] in ("10-Q", "10-K") and anchor[2] == r["end"] and r["end"] <= anchor[0]
         if anchor and not verified:
             continue
-        newer, events = [], []
+        newer, events, results = [], [], []
         for acc, (filed, form, period, codes) in group.items():
             if form.startswith("10-"):
                 if not day(period) or not 0 <= period_gap(filed, period) <= MAX_AGE:
@@ -213,15 +214,21 @@ def index(data, rows, today):
                 elif form.endswith("/A") and period >= r["end"]:
                     events.append([filed, acc, form, []])
             elif codes:
-                events.append([filed, acc, form, codes])
+                if "2.02" in codes and t in ISSUERS and ISSUERS[t][0] == r["cik"]:
+                    results.append((filed, acc, form))
+                if items := [k for k in codes if k in ITEMS]:
+                    events.append([filed, acc, form, items])
         # A new 10-Q can replace an anchor outside this rolling window for
         # viewing only. Never deduce a complete event history or a clean bill.
         if not verified and not newer:
             continue
         matched += 1
-        if not newer and not events:
+        if not newer and not events and not results:
             continue
         record = dict(cik=r["cik"], anchor=r["acc"], events=sorted(events, reverse=True))
+        if results:
+            issued, acc, form = max(results)
+            record["earnings"] = dict(date=issued, acc=acc, form=form)
         if newer:
             end, filed, form, acc = max(newer)
             record["new"] = dict(end=end, date=filed, form=form, acc=acc,

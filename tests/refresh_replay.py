@@ -63,6 +63,7 @@ def replay(source, temp, when=None):
         shutil.copyfile(source / (name + ".json"), temp / (name + ".json"))
     universe = read(source / "hidden.json")
     fred_calls = []
+    index_calls = []
 
     class Clock(dt.datetime):
         @classmethod
@@ -70,6 +71,8 @@ def replay(source, temp, when=None):
             return when.astimezone(tz) if tz else when.astimezone(dt.timezone.utc).replace(tzinfo=None)
 
     def refused(url, **kwargs):
+        if url.startswith(fetch.filing_backup.BASE):
+            index_calls.append(url)
         if not url.startswith(fetch.FRED_CSV):
             offline()
         fred_calls.append(url)
@@ -113,6 +116,19 @@ def replay(source, temp, when=None):
         assert (before.get("industryHistory") or {}) == after["industryHistory"]
     assert len(fred_calls) == 1, "FRED 거절 뒤 추가 요청"
     health = after["sourceHealth"]
+    backup = after["filingBackup"]
+    assert health["sec"]["backup"] == fetch.filing_backup.summary(backup)
+    assert len(index_calls) <= 1
+    previous_index = before.get("filingBackup", {}).get("index", {})
+    if previous_index.get("attempt") == after["reviewDay"]:
+        assert not index_calls, "같은 날 보조 공시 목록 재요청"
+    if index_calls:
+        assert backup["index"]["unavailable"] and backup["index"]["attempt"] == after["reviewDay"]
+        assert index_calls == [fetch.filing_backup.BASE + "events_recent.json"]
+    for value in backup["watch"].values():
+        assert value["fetched"] <= after["reviewDay"]
+        if value["fetched"] < after["reviewDay"]:
+            assert value["retained"], "이전 야후 재무를 신규 수집으로 표시"
     fred = health["fred"]
     assert fred["stopped"] == "HTTP 403" and fred["received"] == 0
     previous = before.get("sourceHealth", {})

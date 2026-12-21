@@ -8,7 +8,7 @@ from statistics import median
 
 import management_guidance
 from management_guidance import sec_link
-from review_prices import finite, positive
+from review_prices import finite, positive, recent
 
 CONFIG = Path(__file__).resolve().parents[1]/"config"
 HISTORY = json.loads((CONFIG/"guidance_history.json").read_text())
@@ -36,6 +36,14 @@ def refresh(previous, statements, today):
         if firm and firm.get("cik") != cik:
             continue
         extra = previous.get(key, {})
+        if recent(extra.get("checked"), today, 180):
+            cache[key] = {"checked": extra["checked"]}
+        for end, report in extra.get("quarterReports", {}).items():
+            if (not recent(end, today, 5*366) or not isinstance(report, list) or len(report) != 3
+                    or not finite(report[0]) or report[0] < 0 or not recent(report[1], today, 5*366)
+                    or not recent(end, date.fromisoformat(report[1]), 150) or not ACC.fullmatch(str(report[2]))):
+                continue
+            cache.setdefault(key, {}).setdefault("quarterReports", {})[end] = report
         pending = []
         for kind in ("quarter", "year"):
             pending.extend((kind, e) for e in extra.get(kind, []))
@@ -75,6 +83,9 @@ def reported(row, end, kind, saved, financials, receipt, today):
         if (not end <= filed <= str(today) or not ACC.fullmatch(acc) or not finite(value)
                 or value < 0 or len(nine) > 1 or any(not ACC.fullmatch(k) or k == acc for k in nine)):
             return {}
+        if (kind == "quarter" and row["end"] == end and row.get("acc") and
+                (acc != row["acc"] or (finite(row.get("sales")) and row["sales"] != value))):
+            return dict(conflict=True)
         result.update(actual=value/1e6, filed=filed, acc=acc, source="difference" if nine else "archive")
         if nine:
             result["nine"] = nine[0]
@@ -138,7 +149,10 @@ def execution(row, company, today, guides=None, receipts=None, *, kind="quarter"
         chain = sorted(by_date.values(), key=lambda x: x["issued"])
         first = dict(chain[0])
         first["state"] = "pending" if end >= str(today) else "unknown"
-        first.update(reported(row, end, kind, reference.get("reported", {}).get(end), statements[end], receipt, today))
+        saved = reference.get("reported", {}).get(end)
+        if not saved and kind == "quarter":
+            saved = (extra or {}).get(key, {}).get("quarterReports", {}).get(end)
+        first.update(reported(row, end, kind, saved, statements[end], receipt, today))
         if "actual" in first:
             first.update(compare(first["actual"], first))
         revisions = []

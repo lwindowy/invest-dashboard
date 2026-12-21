@@ -132,6 +132,7 @@ const IndustryScan = (() => {
       const x=r.execution?.quarter || r.execution?.year;
       const hint=x?.n?(r.execution?.quarter?'분기':'연간')+' 전망 대조 '+x.n+'건':r.book?.evidence?.goal?'이행 점검':m.people?.length?'명단 '+m.people.length+'명':'명단 미확인';
       return `<details class="rb-step" data-lens="5"><summary>5　경영진과 공시 <span>${hint}</span></summary>
+        ${backup.earnings(r,d)}
         ${m.people?.length?`<p>${esc(m.peopleDate)} 확인 · 공개 명단 일부</p>${m.people.map(p=>`<p>${external(p.url,p.name)} · ${esc(p.role)}</p>`).join('')}`:'<p>발행사와 연결된 최근 임원 명단이 없습니다.</p>'}
         ${book.management(r,d)}
         ${backup.events(r,d)}

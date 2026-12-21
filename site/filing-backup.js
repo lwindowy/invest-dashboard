@@ -75,17 +75,25 @@ const FilingBackup = (() => {
         ${x?.new?report(x,d.filingBackup.index.asof):''}${show?yahoo(r.t,q):''}
         <p><small>대체 자료는 참고용입니다. 선별, 시나리오 입력과 신규 승인에 사용하지 않습니다.</small></p></details>`;
     }
+    function earnings(r,d) {
+      const x=entry(r,d), e=x?.earnings;
+      if (!e) return '';
+      const verified=[...r.outlooks||[],...r.annualOutlooks||[]].flatMap(a=>[a,...a.revisions||[]]).filter(a=>a.linked);
+      if (!verified.length || verified.some(a=>a.issued>=e.date)) return '';
+      return `<p class="ig-warning fb-result">${external(url(x.cik,e.acc),e.date+' '+e.form+' 실적 발표')} · 대조한 전망보다 새 공시입니다. 전망 제시 여부와 금액은 아직 확인하지 못했습니다.
+        <br><small>${external(source,'보조 공시 목록')} ${esc(d.filingBackup.index.asof)} 기준</small></p>`;
+    }
     function events(r,d) {
       const x=entry(r,d);
       if (!x) return '';
       const seen=[...r.management?.events||[],...r.book?.events||[]];
-      const extra=x.events.filter(([,acc,,codes])=>!seen.some(y=>y.acc===acc && codes.every(c=>y.codes?.includes(c))));
+      const extra=(x.events||[]).filter(([,acc,,codes])=>!seen.some(y=>y.acc===acc && codes.every(c=>y.codes?.includes(c))));
       if (!extra.length) return '';
       return `<h4>보조 목록에서 확인한 공시</h4>
         <small>${external(source,'공개 공시 목록')} ${esc(d.filingBackup.index.asof)} 기준 · 일부 정정과 주요 항목만 표시합니다. 접수 사실만으로 경영진 문제로 판단할 수 없습니다.</small>
         ${extra.map(([filed,acc,form,codes])=>`<p>${external(url(x.cik,acc),filed+' '+form)} · ${codes.length?codes.map(c=>esc(c)+' '+esc(names[c])).join(' / '):'보고서 정정'}</p>`).join('')}`;
     }
-    return {overview,detail,events};
+    return {overview,detail,events,earnings};
   }
   return {create};
 })();

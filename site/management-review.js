@@ -62,7 +62,7 @@ const ManagementReview = (() => {
           <dl class="ig-dl">${li('오차 중앙값',pct(summary.bias))}${li('평균 절대 오차',pct(summary.mae))}</dl>
           ${summary.above>n/2?'<small>절반 넘게 상단을 초과했습니다. 보수적인 전망을 제시했을 가능성도 있습니다.</small>':''}</div>`:'<p>실적을 확인한 기간이 없습니다.</p>'}
         ${cuts}
-        <p>${esc(last.end)} 종료 · ${external((revision||last).url,'최근 전망')}<br><b>${range(revision||last)}백만 달러</b>${original}<br>
+        <p>${esc(last.end)} 종료 · ${external((revision||last).url,(revision||last).issued+' 전망')}<br><b>${range(revision||last)}백만 달러</b>${original}<br>
           ${numeric(last.actual)?`실제 ${fmt(last.actual,3)}백만 달러 · ${labels[last.state]} (첫 범위 기준)`:
              last.conflict?'공시 수치가 달라 판정을 보류합니다.':labels[last.state]}</p>
         ${revisions(linked)}

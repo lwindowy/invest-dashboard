@@ -32,3 +32,13 @@ test('events covered only in part by existing evidence remain visible',()=>{
   event.codes.push('4.02');
   assert.equal(fb.events(row,data(record)),'');
 });
+
+test('an earnings notice newer than verified outlooks links to the filing without inferring numbers',()=>{
+  const d=data({...report,earnings:{date:'2026-12-18',form:'8-K',acc:report.new.acc}});
+  const x={linked:true,issued:'2026-07-03'};
+  const row={...r,annualOutlooks:[x]};
+  assert.match(fb.earnings(row,d),/새 공시/);
+  x.revisions=[{issued:'2026-12-18',linked:true}];
+  assert.equal(fb.earnings(row,d),'');
+  assert.equal(fb.earnings({...r,cik:101,annualOutlooks:[x]},d),'');
+});
