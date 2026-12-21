@@ -83,16 +83,20 @@ def inputs(group, library):
     return dict(day=day, total=len(data), rows=rows)
 
 
-def build(recent, vintage, output):
+def originals(recent, vintage):
     groups = list(market_panel.load(recent))
     digest = hashlib.sha256()
     for group in groups:
         digest.update(json.dumps(group, sort_keys=True, separators=(",", ":")).encode())
     if digest.hexdigest() != DECISIONS:
         raise ValueError("unexpected observations")
+    return (("main", groups), ("vintage", frozen(vintage)))
+
+
+def build(recent, vintage, output):
     library = market_analogs.load()
     result = {}
-    for name, panels in (("main", groups), ("vintage", frozen(vintage))):
+    for name, panels in originals(recent, vintage):
         result[name] = [inputs(g, library) for g in panels]
         rows = [x for g in result[name] for x in g["rows"]]
         print(name, len(rows), sum(bool(x[3]) for x in rows))

@@ -15,9 +15,7 @@ import market_analogs
 import market_panel
 import market_screen
 from market_basis import priced
-from market_demand_inputs import DECISIONS
-from market_five import frozen
-from market_pairs import voters
+from market_pairs import originals, voters
 from market_vintages import supplement, trailing_cash
 from review_prices import finite
 
@@ -175,16 +173,10 @@ def simulate(groups, reports, library):
 
 
 def build(recent, vintage, enriched, quarterly, output):
-    groups = list(market_panel.load(recent))
-    digest = hashlib.sha256()
-    for group in groups:
-        digest.update(json.dumps(group, sort_keys=True, separators=(",", ":")).encode())
-    if digest.hexdigest() != DECISIONS:
-        raise ValueError("unexpected observation set")
     library = market_analogs.load()
     reports = dict(totals(filings(enriched, quarterly)))
     result = dict(columns=FIELDS)
-    for era, panels in (("main", groups), ("vintage", frozen(vintage))):
+    for era, panels in originals(recent, vintage):
         result[era] = simulate(panels, reports, library)
         rows = [dict(zip(FIELDS, x, strict=True)) for values in result[era].values() for x in values]
         print(
