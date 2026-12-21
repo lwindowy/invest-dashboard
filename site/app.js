@@ -1630,7 +1630,7 @@
       if (!s) {
         const row=watchRow(state.stock);
         const report=row && watchResearch.card(DATA,row,true);
-        if (report) return '<section class="card"><h2>'+esc(row.name)+' · '+esc(row.ticker)+'</h2><p class="src">가격을 받지 못했습니다. 공시와 재무는 따로 확인합니다.</p></section>'+report;
+        if (report) return '<section class="card"><a class="back" href="#stocks">← 종목 목록</a><h2>'+esc(row.name)+' · '+esc(row.ticker)+'</h2><p class="src">가격을 받지 못했습니다. 공시와 재무는 따로 확인합니다.</p></section>'+report;
       }
       return s ? stockDetail(s) : '<section class="card"><a class="back" href="#stocks">← 종목 목록</a><h2>' + esc(state.stock) + ' 데이터가 없습니다</h2><p class="empty">관심 종목에 없거나 수집에 실패했습니다.</p></section>';
     }
@@ -4949,7 +4949,8 @@
             !Object.keys(d.series).length || typeof d.stocks !== 'object' || Array.isArray(d.stocks) ||
             (d.errors != null && !Array.isArray(d.errors)) ||
             !Array.isArray(d.watchlist?.us) || !Array.isArray(d.watchlist?.kr) ||
-            Boolean(Object.keys(d.stocks).length) !== Boolean(d.watchlist.us.length + d.watchlist.kr.length) ||
+            (Boolean(Object.keys(d.stocks).length) !== Boolean(d.watchlist.us.length + d.watchlist.kr.length) &&
+              !watchResearch.withoutQuotes(d)) ||
             !d.tabs.every(tab => tab?.id && (!tab.sections || Array.isArray(tab.sections)))) throw Error('대시보드 형식 확인 필요');
         if (DATA && timestamp < Date.parse((pendingData || DATA).generated_at)) return;
         refreshFailed = false;

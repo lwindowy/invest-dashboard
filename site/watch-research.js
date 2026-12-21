@@ -25,7 +25,17 @@ function createWatchResearch({esc,fmt,money,signed}) {
     const book=data.watchResearch;
     if (book?.version!==1 || !Object.hasOwn(book.items || {},stock.ticker)) return;
     const item=book.items[stock.ticker];
-    if (item.ticker===stock.ticker && item.market===stock.market) return item;
+    if (item?.ticker===stock.ticker && item.market===stock.market) return item;
+  }
+  function withoutQuotes(data) {
+    const rows=[...data.watchlist.us,...data.watchlist.kr];
+    if (!rows.length || Object.keys(data.watchResearch?.items || {}).length!==rows.length ||
+        new Set(rows.map(s=>s?.ticker)).size!==rows.length) return false;
+    return ['us','kr'].every(m=>data.watchlist[m].every(s=>{
+      if (!s?.ticker || s.market!==m || s.error!==true || s.price!==null) return false;
+      const item=find(data,s);
+      return !!(item?.report || item?.interrupted);
+    }));
   }
   function status(item,asof) {
     const r=item.report || {}, f=r.financial || {};
@@ -48,7 +58,7 @@ function createWatchResearch({esc,fmt,money,signed}) {
   }
   function schedule(item,asof) {
     const late=v=>Date.parse(v || asof)>Date.parse(item.deadline);
-    const when=v=>v?time(v)+(late(v)?' · 목표 초과':' · 목표 이내'):late()?'24시간 경과 · 확인 중':'자료 확인 중';
+    const when=v=>v?time(v)+(late(v)?' · 목표 초과':' · 목표 이내'):Date.parse(asof)>=Date.parse(item.deadline)?'24시간 경과 · 확인 중':'자료 확인 중';
     return lines([['첫 분기 분석',when(item.firstReport)],['주요 항목 모두 확인',when(item.firstComplete)],
       ['다음 주간 점검',time(item.nextWeekly)],['다음 30일 점검',time(item.nextMonthly)]]);
   }
@@ -112,7 +122,7 @@ function createWatchResearch({esc,fmt,money,signed}) {
     const pending=pairs.filter(([,got])=>!got).map(([k])=>names[k]).join(' · ');
     return group('분석 진행 상황과 자료 기준',`<div class="wr-timing">
       ${stats([['추적 시작',time(x.started)],['24시간 목표',time(x.deadline)],['첫 분석',x.firstReport?time(x.firstReport):'대기 중'],['최근 평가',time(x.evaluated)]])}
-      <p>${pending?'아직 확인할 항목은 '+pending+'입니다.':'주요 항목을 확인했습니다.'}</p>
+      <p>${!pairs.length?'자료를 대조하고 있습니다.':pending?'아직 확인할 항목은 '+pending+'입니다.':r.state==='ready'?'주요 항목을 확인했습니다.':'확보한 수치와 최신 공시를 다시 대조하고 있습니다.'}</p>
       ${schedule(x,asof)}
       ${x.market==='kr'?`<p>${r.domestic?.checked?'OpenDART 공시 · '+time(r.domestic.checked)+' 확인'+(r.domestic.stale?' · 이전 수집본':''):'국내 공시를 아직 받지 못했습니다. OpenDART 연결과 기업 고유번호가 확인되면 반영합니다.'}</p>`:''}
       ${x.market==='us'?`<p>공시 목록은 ${kinds[feed.kind] || '수집 대기'}${feed.checked?' · '+time(feed.checked)+' 확인':''}${feed.issue?' · '+(feed.issue==='network'?'연결 실패':'자료 대조 필요'):''}${feed.next?' · '+time(feed.next)+' 이후 다시 확인':''}.</p>`:''}
@@ -392,8 +402,9 @@ function createWatchResearch({esc,fmt,money,signed}) {
       <small>${f.end?date(f.end)+' 결산':'첫 분석 목표 '+time(x.deadline)}${progressText}</small></summary>
       <div class="wr-body">
         ${alerts(x,f)}${overview(x,r)}${summary(f)}${receipt(f)}
-        ${history(x,r)}${industry(r)}${financial(f)}${team(r)}${market(r)}${follow(r)}${progress(x,r,data.generated_at)}${filings(r)}
+        ${history(x,r)}${industry(r)}${financial(f)}${r.state && r.state!=='hold'?team(r)+market(r):''}${follow(r)}${progress(x,r,data.generated_at)}${filings(r)}
       </div></details>`;
   }
-  return {queue,card,mount};
+  return {queue,card,mount,withoutQuotes};
 }
+if (typeof module!=='undefined') module.exports=createWatchResearch;

@@ -1779,6 +1779,8 @@ def main():
                 else:
                     watch[market].append({"ticker": entry["ticker"], "name": entry["name"], "market": market,
                                           "currency": "KRW" if market == "kr" else "USD", "price": None, "error": True})
+            if entry.get("addedAt"):
+                watch[market][-1]["addedAt"] = entry["addedAt"]
 
     ctx["series_out"], ctx["stocks_out"] = out_series, stocks
     bench = None

@@ -200,7 +200,7 @@ def leadership(item, data, row, people, docs, today):
 def track(item, row, picture, operations, data, today):
     """Use the existing dated history for unscanned issuers too. Mirror actuals are tagged."""
     cik = item.get("cik")
-    if not cik or picture.get("blocked") or picture.get("mismatch") or not picture.get("end"):
+    if not cik or picture.get("blocked") or picture.get("mismatch") or not picture.get("quarters"):
         return {}
     t = item["ticker"]
     latest = picture["quarters"][-1]

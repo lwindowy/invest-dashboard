@@ -122,22 +122,26 @@ def analyze(item, data, fin, rows, now, pool, extras=None, dart=None):
     note["cases"] = markets.cases(picture, value, special=industry["key"] in ("finance", "reit"))
     note["reading"] = case.reading(note)
     note["coverage"] = coverage(note, today)
+    note["state"] = state(note, item)
+    return note
+
+
+def state(note, item):
+    picture = note["financial"]
     if picture.get("blocked") or item.get("conflict"):
-        note["state"] = "hold"
-    elif not picture.get("quarters"):
-        note["state"] = "waiting"
-    elif (
+        return "hold"
+    if not picture.get("quarters"):
+        return "waiting"
+    if (
         picture.get("aged")
         or picture.get("waiting")
         or picture.get("newer")
         or picture.get("mismatch")
-        or operations.get("newRelease")
+        or note["operations"].get("newRelease")
         or not all(note["coverage"].values())
     ):
-        note["state"] = "partial"
-    else:
-        note["state"] = "ready"
-    return note
+        return "partial"
+    return "ready"
 
 
 def build(

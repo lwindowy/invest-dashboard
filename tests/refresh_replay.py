@@ -53,7 +53,7 @@ def snapshot_config(temp, watchlist):
     (folder / "dashboard.json").write_text(json.dumps(config), encoding="utf-8")
 
 
-def replay(source, temp, when=None):
+def replay(source, temp, when=None, *, prepare=None, public=None):
     data = temp / "site/data"
     data.mkdir(parents=True)
     before = refresh_check.load_dashboard(source / "dashboard.json")
@@ -76,7 +76,14 @@ def replay(source, temp, when=None):
         if url == fetch.filing_backup.BASE + "events_recent.json":
             index_calls.append(url)
         elif url.startswith(fetch.filing_backup.BASE):
-            issuer_calls.append(url[len(fetch.filing_backup.BASE):])
+            relative = url[len(fetch.filing_backup.BASE):]
+            issuer_calls.append(relative)
+            if public and (payload := public(relative)) is not None:
+                res = requests.Response()
+                res.status_code = 200
+                res._content = payload
+                res._content_consumed = True
+                return res
         if not url.startswith(fetch.FRED_CSV):
             offline()
         fred_calls.append(url)
@@ -104,6 +111,9 @@ def replay(source, temp, when=None):
         # Expected feed failures can be noisy. Surface diagnostics if a later stage fails.
         logs = stack.enter_context(patch.object(sys, "stderr", io.StringIO()))
         try:
+            if prepare:
+                prepare(temp)
+                issuer_calls.clear()
             fetch.main()
             for stage in STAGES:
                 runpy.run_path(str(SCRIPTS / (stage + ".py")), run_name="__main__")

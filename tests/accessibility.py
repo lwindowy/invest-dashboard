@@ -77,11 +77,17 @@ def audit(snapshot, axe, ticker, theme):
     kr = snapshot.data["watchlist"]["kr"]
     if kr:
         routes.append(("stocks/" + kr[0]["ticker"], "#calc p"))
+    if ticker in (snapshot.data.get("watchResearch") or {}).get("items", {}):
+        routes.append(("stocks/" + ticker + "/research", "#wr-note[open]"))
     routes.append(("stocks/" + ticker, "#calcout"))
     for route, ready in routes:
         snapshot.visit(route, ready)
         check(route)
         if route == "stocks":
+            if loc("#wr-queue summary").count():
+                loc("#wr-queue summary").click()
+                check("watch research queue")
+                loc("#wr-queue summary").click()
             loc("#watch-add").click()
             check("add stock")
             loc("#watch-add").click()
@@ -90,6 +96,9 @@ def audit(snapshot, axe, ticker, theme):
                 check("watch metrics")
             loc("[data-act=edit]").click()
             check("edit stocks")
+        elif route.endswith("/research"):
+            loc("#wr-note details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+            check("company report, controls, evidence and revision history", "#wr-note")
         elif route == "market/macro":
             dialog("help", "[data-help]")
             dialog("chart", "[data-chart]", "#chart-plot svg")
