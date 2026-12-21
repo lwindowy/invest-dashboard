@@ -39,6 +39,8 @@ FIELDS = (
 
 def concise(r):
     item = {k: r[k] for k in FIELDS if k in r}
+    if r.get("discrepancy"):
+        item.pop("growth", None)
     if r.get("step") and "net" in r:
         item["startLoss"] = r["net"] <= 0
     for name, keys in (

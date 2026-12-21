@@ -131,7 +131,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
     facts = inputs["facts"]
     market_sources.reference_prices(facts, batch, scan)
     prices = batch["quotes"]
-    rows = market_screen.run(facts, prices, day)
+    rows = market_screen.run(market_evidence.reconcile(facts, scan, previous), prices, day)
     demand = market_evidence.enrich(rows, scan, today)
     # An explicit bankruptcy or non-reliance filing overrides the research
     # list. It cannot be a new paper entry while its accounts are in doubt.

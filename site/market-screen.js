@@ -9,6 +9,7 @@ const MarketScreen=(()=>{
   const phases={relative:'가격 조건 통과',unpriced:'가격 대조 보류',risk:'희석·조달 점검',cash:'현금 확인 필요',premium:'가격 부담'};
   const steps={pass:'연속 성장과 가격',risk:'재무 위험',cash:'현금·부채 대조 전',unknown:'비교 근거 부족',price:'필요 이익 부담'};
   const reasons={
+    discrepancy:'같은 공시를 읽은 두 자료의 금액이 달라 순위와 동종 비교를 보류했습니다.',
     price:'같은 날짜에 확인한 종가가 없습니다.',identity:'종목과 발행사, 가격의 연결을 확인해야 합니다.',
     scope:'사업회사 여부나 업종 분류가 불분명합니다.',filing:'가격일 이후에 접수됐거나 결산한 지 150일이 지난 자료입니다.',
     shares:'희석주식 수 또는 전년 대비 변화를 확인하지 못했습니다.',scale:'시가총액과 주식 수가 맞지 않거나 주식 수가 급변했습니다.',
@@ -43,7 +44,7 @@ const MarketScreen=(()=>{
   const link=t=>base+'/company/'+encodeURIComponent(t);
   const valid=t=>typeof t==='string' && /^[A-Z]{1,5}$/.test(t);
   const pick=(map,k,missing='')=>Object.hasOwn(map,k)?map[k]:missing;
-  const unsafe=r=>['filing','identity','price','scale','shares','notice','mixed','reit','scope'].includes(r.reason);
+  const unsafe=r=>['filing','identity','price','scale','shares','notice','mixed','reit','scope','discrepancy'].includes(r.reason);
   const baseCase=r=>unsafe(r)?undefined:(r.case??r.model?.cases?.[1]);
   const displayScore=r=>unsafe(r)?null:r.score;
   const showGrowth=r=>baseCase(r)?.mode==='profit'?baseCase(r):{};
@@ -283,7 +284,7 @@ const MarketScreen=(()=>{
     function line(r,mine) {
       const gap=showGrowth(r).gap;
       const growth=['room','sustained'].includes(filter.mode),s=r.scale;
-      const label=r.attention?.length?'공시 점검':growth?(r.step==='pass'?(r.startLoss?'적자·손익분기':'흑자'):pick(steps,r.step)):
+      const label=r.reason==='discrepancy'?'금액 불일치':r.attention?.length?'공시 점검':growth?(r.step==='pass'?(r.startLoss?'적자·손익분기':'흑자'):pick(steps,r.step)):
         filter.mode==='all' || filter.mode==='saved'?pick(statuses,r.status):describe(r);
       const price=unsafe(r)?'–':times(r.pe);
       return `<a class="mk-line mk-cols" href="${link(r.t)}" data-m-ticker="${esc(r.t)}">

@@ -44,7 +44,8 @@ def prepare(row, quote, on):
     """Separate data failures from declining fundamentals. Never fill a future release."""
     f = dict(row)
     f["industry"] = industry(f["sic"])
-    f.update(priced(row, quote))
+    if not row.get("discrepancy"):
+        f.update(priced(row, quote))
     f.update(
         {
             k: quote[k]
@@ -58,6 +59,8 @@ def prepare(row, quote, on):
             return "filing"
         if f["sic"] in ("6770", "9995", "9999") or f["industry"] in ("기타", "업종 미확인"):
             return "scope"
+        if f.get("discrepancy"):
+            return "discrepancy"
         if not positive(quote.get("price")):
             return "price"
         if quote.get("conflict") or (not f.get("matched") and not positive(f.get("market"))):

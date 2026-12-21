@@ -332,7 +332,7 @@ const MarketValidation=(()=>{
       <p class="mk-vintage">${older?'2020~21년 네 시점 · 3년과 5년':'2022~25년 분기별 판단 · 6개월부터 3년'}</p>
       <p class="mk-caption">판단일에 공개된 공시를 대조합니다. 금융사의 전년비는 순이익, 그 외는 매출입니다. 아직 기간이 차지 않은 판단은 제외합니다.</p>
       <div class="mk-controls">
-        <label class="od-search">${icon('search',17)}<input type="search" data-m-filter="q" aria-label="당시 종목 코드, CIK 또는 SIC" placeholder="종목 · CIK · SIC" value="${f.q}"></label>
+        <label class="od-search">${icon('search',17)}<input type="search" data-m-filter="q" aria-label="당시 종목 코드, CIK 또는 SIC" placeholder="종목·CIK·SIC" value="${f.q}"></label>
         ${select('months','보유 기간',Object.fromEntries(Object.keys(dates).map(n=>[n,lengths[n]])))}
         ${select('scope','선별 조건',scopes)}${select('result','결과',results)}
         ${sectors.length?select('industry','당시 산업',{'':'모든 산업',...Object.fromEntries(sectors.map(k=>[k,k]))}):''}

@@ -17,6 +17,7 @@ from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from zoneinfo import ZoneInfo
 
+import market_funding
 import requests
 import watch_sources
 from market_basis import basis
@@ -235,7 +236,14 @@ def collect(read, today, revision, *, deadline=None):
             if any(q["filed"] > day for q in qs):
                 raise ValueError("future accounts")
             rechecked = recent_scale(raw, qs, day)
+            data = market_funding.scoped(data, today)
+            qs = data["quarterly"]
             values = basis(sic, qs)
+            if funding := market_funding.funding(values, qs):
+                values["funding"] = funding
+            for field in ("equipment", "equipmentPending"):
+                if field in data:
+                    values[field] = data[field]
             name = info.get("name")
             if not isinstance(name, str) or not 1 <= len(name) <= 240:
                 raise ValueError("company name")

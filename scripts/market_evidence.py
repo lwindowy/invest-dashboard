@@ -16,6 +16,52 @@ from review_prices import finite, positive, recent
 from watch_sources import ACC
 
 
+def reconcile(facts, scan, previous=None):
+    """Block scope disagreements on the identical issuer, period and accession.
+
+    A total and a segment may both be valid observations. Never choose the
+    higher growth rate. One missing source cannot clear an unresolved warning
+    about the same filing or let a questionable figure enter a peer multiple.
+    """
+    linked = {r["t"]: r for r in scan.get("rows", [])}
+    prior = (previous or {}).get("rows", {})
+    result = {}
+    for t, raw in facts.items():
+        row = result[t] = dict(raw)
+        if row["family"] != "business":
+            continue
+        other = linked.get(t, {})
+        stored = prior.get(t, {})
+
+        def same(r):
+            return all(row.get(k) and r.get(k) == row[k] for k in ("cik", "acc", "end"))
+
+        differences = dict(stored.get("discrepancy", {})) if same(stored) else {}
+        if same(other):
+            trailing = (other.get("book") or {}).get("ttm") or {}
+            comparisons = dict(
+                quarter=other.get("sales"),
+                base=other.get("base"),
+                sales=trailing.get("revenue"),
+                op=trailing.get("op_income"),
+                net=trailing.get("net_income"),
+                ocf=trailing.get("ocf"),
+                capex=trailing.get("capex"),
+                fcf=trailing.get("fcf"),
+            )
+            for key, observed in comparisons.items():
+                value = raw.get(key)
+                if not finite(observed) or not finite(value):
+                    continue
+                if abs(value - observed) > max(1_000_000, 0.025 * max(abs(value), abs(observed))):
+                    differences[key] = observed
+                else:
+                    differences.pop(key, None)
+        if differences:
+            row["discrepancy"] = differences
+    return result
+
+
 def guidance(row, day):
     checked = {}
     for key, info in (row.get("execution") or {}).items():
@@ -128,6 +174,13 @@ def attention(row):
         alerts.append("miss")
     if info.get("order", {}).get("rate", 0) <= -15 and row.get("growth", 0) > 10:
         alerts.append("orders")
+    funds = row.get("funding", {})
+    if funds.get("base", 0) < 0:
+        alerts.append("shortfall")
+    if row.get("equipmentPending"):
+        alerts.append("scope")
+    if row.get("discrepancy"):
+        alerts.append("discrepancy")
     return alerts
 
 
@@ -136,9 +189,9 @@ def enrich(rows, scan, today):
     groups = defaultdict(list)
     reference = market_analogs.Reference(market_analogs.load(), str(today))
     for t, r in rows.items():
-        if analog := reference.inspect(r, examples=True):
+        if not r.get("discrepancy") and (analog := reference.inspect(r, examples=True)):
             r["reference"] = analog
-        if turn := classify(r):
+        if not r.get("discrepancy") and (turn := classify(r)):
             r["early"] = turn
         if stage := market_potential.stage(r, r.get("reference", {}).get("scale")):
             r["step"] = stage
