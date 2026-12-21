@@ -23,7 +23,9 @@ FIELDS = {
 
 def eligible(report):
     f = report["financial"]
-    return bool(f.get("quarters")) and not any(f.get(k) for k in ("blocked", "aged", "newer", "mismatch"))
+    return bool(f.get("quarters")) and not any(
+        f.get(k) for k in ("blocked", "aged", "newer", "mismatch", "waiting")
+    )
 
 
 def signals(note):

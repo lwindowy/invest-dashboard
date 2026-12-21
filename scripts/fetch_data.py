@@ -796,6 +796,45 @@ def period_returns(close, fx):
     return out
 
 
+def domestic_years(tk, fund, old, today):
+    """A Korean watch company has no SEC annual series. Reuse dated yearly statements for one week."""
+    if (old.get("currency") == "KRW" and old.get("annual") and
+            review_prices.recent(old.get("annualFetched"), today, 45)):
+        fund.update(annual=old["annual"], annualFetched=old["annualFetched"])
+        if review_prices.recent(old["annualFetched"], today, 6):
+            return
+    inc = tk.income_stmt
+    if inc.empty or not inc.columns.is_unique or "Total Revenue" not in inc.index:
+        return
+    flow = tk.cashflow
+    if flow.empty or not flow.columns.is_unique:
+        return
+    rows = []
+    for col in sorted(set(inc.columns) & set(flow.columns))[-5:]:
+        if col.date() > today:
+            continue
+        values = {"date": day(col)}
+        for frame, key, name in (
+            (inc, "revenue", "Total Revenue"), (inc, "op_income", "Operating Income"),
+            (inc, "net_income", "Net Income"), (inc, "gross_profit", "Gross Profit"),
+            (inc, "rnd", "Research And Development"), (flow, "ocf", "Operating Cash Flow"),
+            (flow, "capex", "Capital Expenditure"), (flow, "buyback", "Repurchase Of Capital Stock"),
+            (flow, "sbc", "Stock Based Compensation"), (flow, "dividends", "Cash Dividends Paid")
+        ):
+            value = num(frame.loc[name, col], 0) if name in frame.index else None
+            if value is not None:
+                # Payments are negative in Yahoo cash flows. Positive reversals are not distributions.
+                if key in ("buyback", "dividends"):
+                    if value > 0:
+                        continue
+                    value = -value
+                values[key] = value
+        if "revenue" in values and "ocf" in values and "capex" in values:
+            rows.append(values)
+    if rows and (not fund.get("annual") or rows[-1]["date"] >= fund["annual"][-1]["date"]):
+        fund.update(annual=rows, annualFetched=today.isoformat())
+
+
 def fundamentals(ticker, old, today, quotes=None):
     """재무 요약·실적·목표주가·공매도. 하루 한 번만 받는다(같은 날에는 이전 결과를 다시 쓴다)."""
     if old and old.get("fetched") == today.isoformat() and "debt_metrics" in old \
@@ -882,6 +921,12 @@ def fundamentals(ticker, old, today, quotes=None):
                 fund["quarters"].append(q)
     except Exception as exc:
         print(f"[참고] 분기 실적 {ticker}: {exc}", file=sys.stderr)
+    if (ticker.endswith((".KS", ".KQ")) and info.get("financialCurrency") == "KRW"
+            and info.get("currency") == "KRW" and fund["quarters"]):
+        try:
+            domestic_years(tk, fund, old or {}, today)
+        except Exception as exc:
+            print(f"[참고] 국내 연간 실적 {ticker}: {type(exc).__name__}", file=sys.stderr)
     try:  # 다음 실적 발표 일정과 지난 실적 기록(예상 대비 EPS, 발표 후 주가 반응)
         fund["earnings"] = earnings.build(tk, ticker, today, KST)
     except Exception as exc:

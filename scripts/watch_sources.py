@@ -202,12 +202,20 @@ FIELDS = dict(
     receivables="receivables",
     interest_expense="interest_expense",
     debt_due_1y="debt_due_1y",
+    debt_current="debt_current",
 )
 
 
 def periods(payload, key, today):
     rows = payload.get(key) or []
     counts = Counter(x["period_end"] for x in rows)
+    checks = payload["checks"]
+    shares_ok = (
+        checks.get("share_scale") == "ok"
+        and not str(checks.get("shares", "")).startswith("invalid")
+        and isinstance(payload.get("splits"), list)
+        and all(x.get("applied") is True and valid_date(x.get("date"), today, 30000) for x in payload["splits"])
+    )
     result = []
     for row in rows:
         end, filed = row["period_end"], row.get("filed")
@@ -217,6 +225,7 @@ def periods(payload, key, today):
             or not valid_date(filed, today)
             or filed < end
             or (key == "quarterly" and row.get("form") not in ("10-Q", "10-K (derived from YTD)"))
+            or (key == "annual" and row.get("form", "10-K") != "10-K")
         ):
             continue
         out = dict(end=end, filed=filed)
@@ -234,11 +243,14 @@ def periods(payload, key, today):
         if "ocf" in out and "capex" in out:
             out["fcf"] = out["ocf"] - out["capex"]
         shares = filing_backup.number(row.get("shares_diluted_adj"))
+        issued = row.get("shares_diluted_filled_filed", filed)
         if (
             shares
             and shares > 0
             and row.get("shares_diluted_filled_source") == "shares_diluted"
-            and payload["checks"].get("share_scale") == "ok"
+            and shares_ok
+            and valid_date(issued, today)
+            and issued >= end
         ):
             out["shares_diluted"] = shares
         if key == "quarterly" and row["form"] != "10-Q":
@@ -283,6 +295,28 @@ def statements(payload, ticker, cik, docs, today):
             or sum(p["revenue"] for p in seq) != year["revenue"]
         ):
             q["exclude"] = True
+        else:
+            # An implied fourth quarter must also reconcile field by field.
+            # Missing standalone inputs cannot support a cash or earnings claim.
+            for field in (
+                "ocf",
+                "capex",
+                "op_income",
+                "net_income",
+                "sbc",
+                "gross_profit",
+                "rnd",
+                "buyback",
+                "dividends",
+            ):
+                if (
+                    field not in year
+                    or not all(field in p for p in seq)
+                    or sum(p[field] for p in seq) != year[field]
+                ):
+                    q.pop(field, None)
+            if not ("ocf" in q and "capex" in q):
+                q.pop("fcf", None)
     qs = [q for q in qs if not q.get("exclude")]
     if not qs or qs[-1]["end"] != end:
         raise ValueError("quarter reconciliation")

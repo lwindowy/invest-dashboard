@@ -120,3 +120,42 @@ class WatchDomestic(unittest.TestCase):
         self.assertEqual(self.get.call_count, 8)
         self.assertEqual(len(self.update(next_run, key=None, symbols=symbols)["dart"]), 7)
         self.assertEqual(self.get.call_count, 8)
+
+
+class DomesticYears(unittest.TestCase):
+    def test_krw_years_have_separate_dates_and_expense_signs(self):
+        from types import SimpleNamespace
+
+        import fetch_data as fetch
+        import pandas as pd
+        import watch_numbers
+
+        periods = [pd.Timestamp(f"{y}-12-31") for y in range(2022, 2026)]
+
+        def table(rows):
+            return pd.DataFrame(rows, index=periods).T
+
+        income = table({"Total Revenue": [10, 20, 30, 40], "Operating Income": [1, 2, 3, 4]})
+        cash = table(
+            {
+                "Operating Cash Flow": [2, 3, 4, 5],
+                "Capital Expenditure": [-1, -2, -1, -1],
+                "Repurchase Of Capital Stock": [-2, -3, -4, -5],
+                "Cash Dividends Paid": [-2, 1, -2, -2],
+            }
+        )
+        today = NOW.date()
+        fund = dict(fetched=str(today), currency="KRW", quarters=[dict(date="2024-12-31", revenue=10)])
+        fetch.domestic_years(SimpleNamespace(income_stmt=income, cashflow=cash), fund, {}, today)
+        self.assertEqual(len(fund["annual"]), 3)
+        self.assertEqual(fund["annual"][-1]["date"], "2024-12-31")
+        self.assertNotIn("dividends", fund["annual"][1])
+        result = watch_numbers.financials(dict(ticker=SYMBOL, market="kr"), dict(fund=fund), {}, None, today)
+        self.assertEqual(result["yearKind"], "yahoo")
+        self.assertEqual(result["capital"]["fcf"], 5)
+        self.assertEqual(result["capital"]["buyback"], 9)
+        self.assertNotIn("remaining", result["capital"])
+        later = {}
+        fetch.domestic_years(None, later, fund, today + dt.timedelta(days=6))
+        self.assertEqual(later["annualFetched"], str(today))
+        self.assertEqual(later["annual"], fund["annual"])

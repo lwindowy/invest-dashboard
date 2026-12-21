@@ -94,7 +94,11 @@ def dated_rows(items, today, kind, *, shares=False, yahoo=False):
             compact(
                 dict(
                     margin=ratio(out.get("op_income"), out["revenue"]),
+                    grossMargin=ratio(out.get("gross_profit"), out["revenue"]),
                     cashMargin=ratio(out.get("fcf"), out["revenue"]),
+                    researchPct=ratio(out.get("rnd"), out["revenue"]),
+                    investmentPct=ratio(out.get("capex"), out["revenue"]),
+                    ocfMargin=ratio(out.get("ocf"), out["revenue"]),
                     perShare=ratio(out["revenue"], out.get("shares_diluted"), 1, 6),
                 )
             )
@@ -119,7 +123,14 @@ def trends(rows):
         ):
             if (v := growth(row.get(key), before.get(key))) is not None:
                 row[name] = v
-        for name, key in (("marginDelta", "margin"), ("cashDelta", "fcf"), ("capexDelta", "capex")):
+        for name, key in (
+            ("marginDelta", "margin"),
+            ("cashDelta", "fcf"),
+            ("capexDelta", "capex"),
+            ("grossDelta", "grossMargin"),
+            ("researchDelta", "researchPct"),
+            ("cashRateDelta", "ocfMargin"),
+        ):
             if key in row and key in before:
                 row[name] = round(row[key] - before[key], 2)
         if i and "growth" in row and "growth" in rows[i - 1] and consecutive(rows[i - 1 : i + 1], 2):
@@ -142,6 +153,42 @@ def capital(years):
     return out
 
 
+def operating_comparison(qs):
+    """Compare the same quarter one year apart. Never equate sales with orders."""
+    last = qs[-1]
+    base = next((q for q in qs if q["end"] == last.get("base")), None)
+    if not base:
+        return {}
+
+    # Stock-to-flow days use both opening and closing balances. If one is
+    # absent or an interval crosses a gap, leave the estimate out.
+    def snapshot(q):
+        out = {
+            k: q[k] for k in ("grossMargin", "margin", "ocfMargin", "investmentPct", "researchPct") if k in q
+        }
+        i = qs.index(q)
+        if not i or not consecutive(qs[i - 1 : i + 1], 2):
+            return out
+        before = qs[i - 1]
+        days = period_gap(q["end"], before["end"])
+        cost = q["revenue"] - q["gross_profit"] if "gross_profit" in q else None
+        for field, key, flow in (
+            ("receivables", "collection", q["revenue"]),
+            ("inventory", "inventoryDays", cost),
+        ):
+            if field in before and field in q and positive(flow):
+                out[key] = ratio((before[field] + q[field]) / 2, flow, days, 1)
+        return out
+
+    past, current = snapshot(base), snapshot(last)
+    pairs = [
+        dict(key=k, prior=past[k], current=v, change=round(v - past[k], 2))
+        for k, v in current.items()
+        if k in past
+    ]
+    return dict(base=base["end"], end=last["end"], rows=pairs) if pairs else {}
+
+
 def financial_picture(qs, years, today):
     trends(qs)
     trends(years)
@@ -150,6 +197,7 @@ def financial_picture(qs, years, today):
         return out
     last = qs[-1]
     out["end"] = last["end"]
+    out["efficiency"] = operating_comparison(qs)
     out["aged"] = not recent(last["end"], today, 150)
     if len(qs) >= 2 and consecutive(qs[-2:], 2):
         last.update(compact(dict(sequential=growth(last["revenue"], qs[-2]["revenue"]))))
@@ -172,10 +220,16 @@ def financial_picture(qs, years, today):
     )
     if "cash" in last and "debt" in last:
         out["cashLessDebt"] = last["cash"] - last["debt"]
-    if "cash" in last and "short_investments" in last:
-        out["liquid"] = last["cash"] + last["short_investments"]
+    if "cash" in last and "short_investments" in last and "current_assets" in last:
+        liquid = last["cash"] + last["short_investments"]
+        if liquid <= last["current_assets"]:
+            out["liquid"] = liquid
+        else:
+            out["overlap"] = True
     if "debt_due_1y" in last or "debt_current" in last:
         out["currentDebt"] = last.get("debt_due_1y", last.get("debt_current"))
+        if positive(out["currentDebt"]) and "cash" in last:
+            out["debtCoverage"] = ratio(last["cash"], out["currentDebt"], 1)
     window = qs[-4:]
     if consecutive(window, 4):
         trailing = compact(
@@ -238,11 +292,13 @@ def financials(item, stock, company, fetched, today):
         and cik != statement_scope.IREN
     ):
         qs = dated_rows(fund.get("quarters") or [], today, "quarter", yahoo=True)
+        if not ys and qs and item["market"] == "kr" and recent(fund.get("annualFetched"), today, 45):
+            ys = dated_rows(fund.get("annual") or [], today, "year", yahoo=True)
     if not qs and not ys:
         if cautions(docs, "", today):
             return dict(blocked="correction")
         return {}
-    if not qs:
+    if not qs and direct:
         kind, seen = "sec", fetched
     end = (qs or ys)[-1]["end"]
     if cautions(docs, end, today):
@@ -261,10 +317,36 @@ def financials(item, stock, company, fetched, today):
         ),
     )
     if kind == "yahoo" and ys:
-        out.update(yearKind="sec", yearFetched=fetched)
+        if item["market"] == "kr":
+            out.update(yearKind="yahoo", yearFetched=fund.get("annualFetched"))
+        else:
+            out.update(yearKind="sec", yearFetched=fetched)
     if link and archive_link(cik, link["acc"], link.get("url")):
         out["document"] = link
     return out
+
+
+def preserve(item, picture, docs, today):
+    """A temporary gap cannot publish an older quarter as a new result."""
+    old = (item.get("report") or {}).get("financial") or {}
+    end = old.get("end")
+    if (
+        picture.get("blocked")
+        or not old.get("quarters")
+        or old.get("blocked")
+        or old.get("mismatch")
+        or not valid_date(end, today, 365)
+        or old["quarters"][-1].get("end") != end
+        or old.get("currency") != ("USD" if item["market"] == "us" else "KRW")
+        or end <= (picture.get("end") if picture.get("quarters") else "")
+        or item.get("conflict")
+        or item["market"] == "us"
+        and not item.get("cik")
+    ):
+        return picture
+    if cautions(docs, end, today):
+        return dict(blocked="correction", end=end)
+    return dict(old, retained=True, waiting=True, aged=not recent(end, today, 150))
 
 
 def valuation(stock, picture, today):
@@ -272,6 +354,7 @@ def valuation(stock, picture, today):
     fund = stock.get("fund") or {}
     if (
         picture.get("blocked")
+        or picture.get("waiting")
         or picture.get("mismatch")
         or not recent(fund.get("fetched"), today, 7)
         or fund.get("currency") != stock.get("currency")

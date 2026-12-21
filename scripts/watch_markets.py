@@ -173,6 +173,7 @@ def cases(picture, value, *, special=False):
         or picture.get("newer")
         or picture.get("mismatch")
         or picture.get("aged")
+        or picture.get("waiting")
         or picture.get("blocked")
         or special
     ):

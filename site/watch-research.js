@@ -32,6 +32,7 @@ function createWatchResearch({esc,fmt,money,signed}) {
     const label=(text,kind='')=>`<span class="wr-badge ${kind}">${text}</span>`;
     if (item.interrupted) return label('분석 재시도','wr-warn');
     if (r.state==='hold') return label('검증 보류','wr-warn');
+    if (f.waiting) return label('이전 분석 유지','wr-warn');
     if (f.aged || f.newer || f.mismatch) return label(f.aged?'오래된 실적':f.newer?'새 실적 대기':'수치 확인 중','wr-warn');
     if (r.state==='ready') return label('주요 자료 확인','wr-ok');
     if (!item.firstReport && Date.parse(asof)>=Date.parse(item.deadline)) return label('첫 분석 지연','wr-warn');
@@ -123,12 +124,13 @@ function createWatchResearch({esc,fmt,money,signed}) {
     const messages=[x.interrupted?'분석 중 오류가 발생했습니다. 이전 결과가 있으면 그대로 표시합니다.':'',
       why[f.blocked], f.newer?date(f.newer)+' 결산 공시를 확인했습니다. 새 수치를 대조할 때까지 이전 분석입니다.':'',
       f.mismatch?'자료별 매출 수치가 달라 교차 비교를 보류했습니다.':'',
+      f.waiting?'이전보다 오래된 실적만 들어왔거나 자료가 누락돼 마지막으로 확인한 결산을 유지했습니다. 가치 비교는 갱신 후 재개합니다.':'',
       f.aged?'결산 후 150일이 지났습니다. 다음 실적 자료를 기다립니다.':''];
     return messages.filter(Boolean).map(s=>`<p class="wr-alert">${s}</p>`).join('');
   }
   function receipt(f) {
     if (!f.kind) return '';
-    return `<p class="wr-foot">${kinds[f.kind]}${f.retained?' · 이전 수집본':''}${f.document?' · '+link(f.document.url,f.document.form+' 원문'):''}${f.yearKind?' · 연간 자료는 '+kinds[f.yearKind]:''}</p>`;
+    return `<p class="wr-foot">${kinds[f.kind]}${f.retained?' · 이전 수집본':''}${f.document?' · '+link(f.document.url,f.document.form+' 원문'):''}${f.yearKind?' · 연간 자료는 '+kinds[f.yearKind]+' '+date(f.yearFetched):''}</p>`;
   }
   function summary(f) {
     const q=f.quarters?.at(-1);
@@ -158,6 +160,18 @@ function createWatchResearch({esc,fmt,money,signed}) {
       table(title,head,[...rows].reverse().map(q=>[date(q.end)+(q.derived?' *':''), measure(f,q.revenue),pct(q.growth),rate(q.margin),
         pct(q.perGrowth),pct(q.dilution),measure(f,q.ocf),measure(f,q.capex),measure(f,q.fcf),measure(f,q.sbc)])));
   }
+  function efficiency(f) {
+    const a=f.efficiency;
+    if (!a?.rows?.length) return '';
+    const labels={grossMargin:'매출총이익률',margin:'영업이익률',ocfMargin:'영업현금 / 매출',investmentPct:'설비투자 / 매출',researchPct:'연구개발 / 매출',collection:'대금 회수 추정',inventoryDays:'재고 보유 추정'};
+    const days=x=>['collection','inventoryDays'].includes(x.key);
+    const rows=a.rows.map(x=>{
+      const show=v=>days(x)?fmt(v,1)+'일':rate(v);
+      return [labels[x.key],show(x.prior),show(x.current),signed(x.change,1,days(x)?'일':'%p')];
+    });
+    const basis=a.rows.some(days)?'<p class="wr-foot">회수일은 기초·기말 평균 매출채권을 분기 매출로 나눈 뒤 분기 일수를 곱한 추정치입니다. 재고일은 평균 재고와 매출원가를 사용합니다. 계약 조건이나 계절성도 영향을 줍니다.</p>':'';
+    return group('이익률·투자와 현금 회수',table('전년 동기와 영업 지표 대조',['항목',date(a.base),date(a.end),'차이'],rows)+basis,false,'wr-efficiency');
+  }
   function financial(f) {
     const q=f.quarters?.at(-1), a=f.capital || {}, y=f.ttm || {};
     if (!q) return periods(f,'years','연간 실적');
@@ -168,6 +182,8 @@ function createWatchResearch({esc,fmt,money,signed}) {
     body+=`<p class="wr-foot">성장률 변화는 전년 동기 대비 성장률이 직전 분기보다 얼마나 바뀌었는지 나타냅니다. 주당 수치는 분할을 확인한 희석 가중평균 주식 수를 씁니다.</p>`;
     body+=`<h4>현금과 부채</h4>`+stats([['현금 및 현금성 자산',m(q.cash)],['단기 금융자산',m(q.short_investments)],['총차입금',m(q.debt)],
       ['유동비율',multiple(f.currentRatio)],['영업현금흐름',m(q.ocf)],['설비투자',m(q.capex)],['설비투자 / 매출',rate(f.capexPct)],['연구개발 / 매출',rate(f.rndPct)]]);
+    if (number(f.cashLessDebt) || number(f.currentDebt)) body+=stats([['현금 − 총차입금',m(f.cashLessDebt)],['1년 내 차입금',m(f.currentDebt)],['현금 / 단기 차입금',multiple(f.debtCoverage)]]);
+    if (f.overlap) body+='<p class="wr-alert">현금과 단기 금융자산을 더하면 유동자산을 초과합니다. 두 항목의 범위가 확인될 때까지 합산하지 않습니다.</p>';
     if (y.end) {
       body+=`<p>최근 네 분기 영업현금은 <b>${m(y.ocf)}</b>, 설비투자는 <b>${m(y.capex)}</b>, 잉여현금은 <b>${m(y.fcf)}</b>입니다.</p>`;
       if (number(y.afterSbc)) body+=`<p class="wr-foot">주식 보상도 비용으로 보면 잉여현금에서 ${m(y.sbc)}를 뺀 ${m(y.afterSbc)}입니다. 희석 영향을 비교하는 별도 지표입니다.</p>`;
@@ -180,7 +196,7 @@ function createWatchResearch({esc,fmt,money,signed}) {
           ['3년 자사주 매입',m(a.buyback)],['3년 배당',m(a.dividends)],['매출 변화',pct(a.growth)],['주당 매출 변화',pct(a.perGrowth)]])+
         `<p class="wr-foot">금액은 3개 연도의 합계입니다. 변화율은 첫해와 마지막 해를 비교합니다. ${number(a.dilution)?'이 기간 희석주식 수는 '+pct(a.dilution)+'입니다.':''}</p>`;
     } else body+='<p>3개 연속 회계연도를 확보하면 누적 투자와 현금 창출을 비교합니다.</p>';
-    body+=periods(f,'quarters','분기별 실적')+periods(f,'years','연간 실적');
+    body+=efficiency(f)+periods(f,'quarters','분기별 실적')+periods(f,'years','연간 실적');
     body+='<p class="wr-foot">잉여현금흐름은 영업현금흐름에서 설비투자를 뺍니다. 빈칸과 대시는 자료 미확인입니다. 누락액을 0으로 채우지 않습니다.</p>';
     return group('성장·재무·자본 배분',body,false,'wr-fin');
   }
@@ -283,6 +299,14 @@ function createWatchResearch({esc,fmt,money,signed}) {
       ['위험 요인',cited(b.risk)],['반대 근거',esc(i.stop)]]);
     const breadth=i.breadth;
     if (breadth) body+=`<p class="wr-foot">${esc(i.topic)} · ${date(breadth.start)}~${date(breadth.end)} 결산. 자료가 있는 ${breadth.n}곳 중 ${breadth.growing}곳에서 매출이 늘었습니다. 전년 동기 대비 증가율 중앙값은 ${pct(breadth.growth)}입니다.</p>`;
+    const peers=i.growthPeers;
+    if (peers?.peers?.length) {
+      const caption=number(peers.median)?`매출 성장률은 ${pct(peers.me)}로 ${peers.n}개사 중앙값 ${pct(peers.median)}와 ${signed(peers.gap,1,'%p')} 차이입니다.`:'비교 가능한 기업이 3곳 미만이어서 중앙값 계산을 보류했습니다.';
+      const explanation=peers.curated?'사업 분야가 유사한 기업입니다.':'공시 업종 코드가 같고 매출 규모가 가까운 최대 8개사입니다. 사업 구성이 다를 수 있습니다.';
+      body+=group('매출 성장 비교 · '+peers.label,`<p>${caption}</p>`+
+        table('기업별 매출 성장률',['종목','분기 결산','전년 동기 대비','출처'],peers.peers.map(x=>[esc(x.t),date(x.end),pct(x.growth),esc(kinds[x.kind])]))+
+        `<p class="wr-foot">${explanation} 분기 말일 차이가 45일 이내인 자료만 대조합니다. 가치 비교에 쓰는 가격 기준과는 다를 수 있습니다.</p>`,false,'wr-peers');
+    }
     if (op.newRelease) body+=`<p class="wr-alert">${link(op.newRelease.url,date(op.newRelease.date)+' 새 실적 발표')} · 원문 수치 대조 전입니다.</p>`;
     if (examples) {
       const data=review.metrics.map(([type,k,v,unit,hint])=>[type,k,v.toLocaleString('ko-KR',{maximumFractionDigits:4})+unit,hint]);

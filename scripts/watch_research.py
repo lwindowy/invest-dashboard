@@ -74,6 +74,7 @@ def analyze(item, data, fin, rows, now, pool, extras=None, dart=None):
     company = (fin.get("companies") or {}).get(t) or {}
     view = dict(item, feed=dict(item.get("feed", {}), docs=docs))
     picture = numbers.financials(view, stock, company, fin.get("fetched"), today)
+    picture = numbers.preserve(item, picture, docs, today)
     if (
         row
         and row.get("end") == picture.get("end")
@@ -92,6 +93,9 @@ def analyze(item, data, fin, rows, now, pool, extras=None, dart=None):
     markets.context(value, quote, row, rows, pool, today, (data.get("reviewPrices") or {}).get("quotes", {}))
     identity, people = case.identity(item, stock, docs, today)
     industry = watch_sectors.industry(item, stock, data, row, today)
+    if industry["key"] in ("finance", "reit"):
+        picture.pop("efficiency", None)
+        picture.pop("months", None)
     operations = watch_evidence.operating(item, data, row, company, picture, docs, today)
     team = case.leadership(item, data, row, people, docs, today)
     goals = case.track(item, row, picture, operations, data, today)
@@ -124,6 +128,7 @@ def analyze(item, data, fin, rows, now, pool, extras=None, dart=None):
         note["state"] = "waiting"
     elif (
         picture.get("aged")
+        or picture.get("waiting")
         or picture.get("newer")
         or picture.get("mismatch")
         or operations.get("newRelease")
@@ -159,6 +164,20 @@ def build(
             item["interrupted"] = True
             if warn:
                 warn(f"관심 기업 분석 {t}", type(exc).__name__)
+    comparisons = watch_sectors.peer_inputs(rows, result["items"])
+    for t, item in result["items"].items():
+        if item.get("interrupted"):
+            continue
+        note = item["report"]
+        try:
+            peers = watch_sectors.growth_peers(
+                item, rows.get(t, {}), note["financial"], comparisons, now.date()
+            )
+            if peers:
+                note["industry"]["growthPeers"] = peers
+        except (KeyError, TypeError, ValueError) as exc:
+            if warn:
+                warn(f"관심 기업 성장 비교 {t}", type(exc).__name__)
     return result
 
 

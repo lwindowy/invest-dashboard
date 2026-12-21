@@ -394,7 +394,7 @@ def reading(note):
         selling.append(sentence)
     elif finite(q.get("revenue")):
         selling.append(f"분기 매출은 {amount(q['revenue'], unit)}입니다. 전년 동기 비교 기준을 확인 중입니다.")
-    if f.get("aged") or f.get("mismatch") or f.get("newer"):
+    if f.get("aged") or f.get("mismatch") or f.get("newer") or f.get("waiting"):
         tests.append("후속 보고서의 연결 매출·설비투자와 회계 기간을 다시 대조해야 합니다.")
         return result
     drivers = op.get("drivers", {}).get("lines") or []

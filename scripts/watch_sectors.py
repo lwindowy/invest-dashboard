@@ -1,8 +1,11 @@
 """Industry questions are hypotheses. Never present them as claims about an issuer."""
 
 import re
+from statistics import median
 
-from watch_sources import valid_date
+from filing_backup import period_gap
+from review_prices import TARGETS, finite, positive
+from watch_sources import is_cik, valid_date
 
 # What creates demand, what can be defensible, what would invalidate it.
 PLAYBOOK = {
@@ -220,6 +223,114 @@ def classify(item, fund, row, topics):
         ((key, "대분류") for key, pattern in INDUSTRY if re.search(pattern, sector, re.IGNORECASE)),
         ("other", "개별 확인 필요"),
     )
+
+
+def growth_peers(item, row, picture, rows, today):
+    """Dated operating comparison, independent of valuation peers and published candidates."""
+    from company_research import CLOUD
+
+    if (
+        item.get("market") != "us"
+        or not is_cik(item.get("cik"))
+        or not picture.get("quarters")
+        or any(picture.get(k) for k in ("aged", "blocked", "waiting", "mismatch", "newer"))
+    ):
+        return {}
+    sic = str(row.get("sic") or (item.get("feed") or {}).get("sic") or "")
+    last = picture["quarters"][-1]
+    growth = last.get("growth")
+    if not finite(growth):
+        return {}
+    if row.get("sic") and (item.get("feed") or {}).get("sic") not in (None, sic):
+        return {}
+    symbol = item["ticker"]
+    group = TARGETS.get(symbol) or {}
+    members = group.get("members") or {}
+    kind = ISSUER.get(item["cik"])
+    if CLOUD.get(symbol) == item["cik"]:
+        label, members = "AI 클라우드 인프라", CLOUD
+    elif members.get(symbol) == item["cik"]:
+        label = group["name"]
+    else:
+        members = {}
+        if (
+            not re.fullmatch("[1-9][0-9]{3}", sic)
+            or kind in ("compute", "quantum", "network")
+            or kind == "satellite"
+            and sic.startswith("73")
+        ):
+            return {}
+        label = "SEC 업종 " + sic
+    found = {}
+    for t, p in sorted(rows.items()):
+        cik = p.get("cik")
+        if (
+            t == item["ticker"]
+            or cik == item["cik"]
+            or not is_cik(cik)
+            or (members.get(t) != cik if members else str(p.get("sic")) != sic)
+            or p.get("scopeConflict")
+            or not positive(p.get("base"))
+            or not finite(p.get("sales"))
+            or p["sales"] < 0
+            or not finite(p.get("growth"))
+            or abs(p["growth"] - 100 * (p["sales"] / p["base"] - 1)) > 0.02
+            or not valid_date(p.get("end"), today, 150)
+            or abs(period_gap(last["end"], p["end"])) > 45
+        ):
+            continue
+        entry = dict(t=t, end=p["end"], growth=p["growth"], kind=p.get("kind", "sec"))
+        if cik in found:
+            old = found[cik]
+            if old is None or (old["end"], old["growth"]) != (entry["end"], entry["growth"]):
+                found[cik] = None
+            continue
+        found[cik] = entry
+    peers = [p for p in found.values() if p]
+    if not peers or not members and len(peers) < 3:
+        return {}
+    peers = sorted(peers, key=lambda p: (abs(rows[p["t"]]["sales"] - last["revenue"]), p["t"]))[:8]
+    result = dict(
+        label=label,
+        curated=bool(members),
+        me=growth,
+        growing=sum(p["growth"] > 0 for p in peers),
+        n=len(peers),
+        peers=peers,
+    )
+    if len(peers) >= 3:
+        med = round(median(p["growth"] for p in peers), 2)
+        result.update(median=med, gap=round(growth - med, 2))
+    return result
+
+
+def peer_inputs(rows, items):
+    """Supplement missing scan rows only from matching, dated US watch reports."""
+    pool = dict(rows)
+    for t, x in items.items():
+        f = (x.get("report") or {}).get("financial") or {}
+        if (
+            t in rows
+            or x.get("market") != "us"
+            or x.get("interrupted")
+            or f.get("currency") != "USD"
+            or not f.get("quarters")
+            or any(f.get(k) for k in ("aged", "blocked", "newer", "mismatch", "waiting"))
+        ):
+            continue
+        q = f["quarters"][-1]
+        prior = next((y for y in f["quarters"] if y["end"] == q.get("base")), None)
+        if prior:
+            pool[t] = dict(
+                cik=x.get("cik"),
+                sic=(x.get("feed") or {}).get("sic"),
+                kind=f["kind"],
+                end=q["end"],
+                sales=q["revenue"],
+                base=prior["revenue"],
+                growth=q.get("growth"),
+            )
+    return pool
 
 
 def industry(item, stock, data, row, today):
