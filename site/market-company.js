@@ -36,13 +36,15 @@ const MarketCompany=(()=>{
     const historical=r.reference;
     if (!unsafe(r)&&num(historical?.assumed)&&historical.assumed*4<historical.known)
       msgs.push(`비슷한 과거 기업 ${count(historical.known)}곳 중 ${count(historical.assumed)}곳만 기준 가정만큼 이익을 키웠습니다. 무성장일 때도 확인하세요.`);
-    if (num(r.dilution)&&r.dilution>5) msgs.push(`주식 수가 ${percent(r.dilution)} 늘었습니다. 주당 ${title(r)}은 ${delta(r.perShare)} 변했습니다.`);
+    if (num(r.dilution)&&r.dilution>5) msgs.push(`주식 수가 ${percent(r.dilution)} 늘었습니다.${num(r.perShare)?' 주당 '+title(r)+'은 '+delta(r.perShare)+' 변했습니다.':' 직전 발행 조건을 확인하세요.'}`);
     if (r.model?.peak) msgs.push('업황 또는 이익률이 높아진 시점입니다. 동종 기업과의 수익성 격차가 절반으로 줄어드는 경우를 반영했습니다.');
     if (cash(r)) {
       if (r.capital?.fcf<0 && r.fcf>0) msgs.push('최근 네 분기는 잉여현금이 남았지만 이전 3개 연도 합계는 '+dollars(r.capital.fcf)+'입니다. 이번 개선이 반복되는지 확인하세요.');
       if (r.capital?.buyback>Math.max(0,r.capital?.fcf)) msgs.push('3개년 매입액이 같은 기간의 잉여현금을 넘었습니다. 매입 재원과 차입 변화를 함께 보세요.');
       if (r.acceleration<-10) msgs.push('직전 분기와 비교해 매출 증가율이 '+percent(-r.acceleration)+'p 낮아졌습니다.');
-      if (r.runway>=0 && r.runway<24) msgs.push('현재 잉여현금 적자가 이어지면 현금은 약 '+r.runway.toFixed(1)+'개월분입니다. 만기와 신규 조달은 별도입니다.');
+      if (!r.partial && r.runway>=0 && r.runway<24) msgs.push('현재 잉여현금 적자가 이어지면 현금은 약 '+r.runway.toFixed(1)+'개월분입니다. 만기와 신규 조달은 별도입니다.');
+      if (r.partial==='noSales') msgs.push('매출이 공시에서 별도로 분리됐는지 확인하세요. 다음 사업 목표의 비용과 자금 조달 조건도 함께 보세요.');
+      if (r.partial==='annualQuarter') msgs.push('주식 분할 내역과 최근 분기 가중평균 주식 수를 원 공시와 대조해야 합니다.');
       if (r.sbcRate>10) msgs.push('주식보상이 매출의 '+percent(r.sbcRate)+'입니다. 현금흐름과 주당 수익을 구분해 보세요.');
       if (r.net>0 && r.op<=0 && num(r.op)) msgs.push('영업손익과 순이익의 부호가 다릅니다. 자산 매각 등 영업 외 이익을 점검하세요.');
     } else if (financial(r)) msgs.push('자본 비중은 회계상 자기자본을 총자산으로 나눈 값입니다. 대출 부실과 보험 손해율, 규제 자본은 별도 검토가 필요합니다.');
@@ -177,6 +179,21 @@ const MarketCompany=(()=>{
     return panel('두 자료의 금액이 다른 항목',table('동일 공시의 재무 수치',['항목','전 산업 자료','가치·성장 자료'],
       Object.entries(r.discrepancy).map(([k,v])=>[pick(titles,k),dollars(r[k]),dollars(v)]))+
       note('같은 기업 번호·결산일·접수번호를 대조했습니다. 차이가 100만 달러와 큰 쪽 절댓값의 2.5%를 모두 넘었습니다. 이후 표와 CSV의 수치는 전 산업 자료 기준이며 범위를 확인하기 전까지 선별을 보류합니다.'),true);
+  }
+  function incomplete(r) {
+    if (!r.partial || r.discrepancy) return '';
+    const b=r.burn;
+    if (r.partial==='annualQuarter') return note('연간 공시에서 가져온 마지막 분기의 손익과 현금흐름은 같은 결산연도 네 분기 합계와 맞는 항목만 남겼습니다. 연평균 주식 수를 분기 수치로 대신 쓰지 않습니다.');
+    if (!b || !cash(r)) return '';
+    const months=x=>num(x)?x.toLocaleString('ko-KR',{minimumFractionDigits:1,maximumFractionDigits:1})+'개월':'–';
+    const basis=b.basis==='fcf'?'잉여현금':b.basis==='ocf'?'영업현금':'현금흐름';
+    return `<div data-m-burn>
+      <h3>매출과 별도로 확인한 자금 여력</h3>
+      ${cells([['현금',dollars(b.cash)],['단기투자자산',dollars(b.investments)],['최근 4분기 연구개발비',dollars(b.research)],
+        ['최근 4분기 '+basis,dollars(b.current)],['현금만 쓸 때',months(b.months)],['단기투자 포함',months(b.withInvestments)]])}
+      ${num(b.months)?note(`최근 4분기의 ${basis} 적자가 같은 속도로 이어진다는 가정입니다. 단기투자 포함은 장부가 전액을 현금화한 경우입니다. 원금 상환·신규 조달·추가 사업비는 제외했습니다. ${b.basis==='ocf'?'설비투자 미반영으로 실제보다 길게 보일 수 있습니다.':''}`):
+        note(!num(b.current)||!num(b.cash)?'현금 잔액과 4분기 현금흐름이 모두 확인돼야 기간을 계산합니다.':'현금흐름이 0 이상이라 소진 기간을 계산하지 않습니다.')}
+      </div>`;
   }
   function funding(r) {
     if (r.discrepancy) return '';
@@ -325,16 +342,18 @@ const MarketCompany=(()=>{
     const baseFigures=cells([['기준 종가',r.reason==='identity'?'대조 전':price(r.price)],[title(r)+' 전년비',r.discrepancy?'대조 전':delta(r.growth)],
       hold?['주식 수 변화',delta(r.dilution)]:['현재 / 동종 PER',times(r.pe)+' / '+times(r.peer?.pe)],
       cash(r)?['최근 4분기 잉여현금',r.discrepancy?'대조 전':dollars(r.fcf)]:['자기자본이익률',percent(r.roe)]]);
-    const rows=(r.q||[]).map(v=>[r.t,r.cik,r.url,...v,r.discrepancy?'같은 공시의 금액 차이로 보류':null,...(v[0]===r.end&&!r.discrepancy?
-      [r.equipment,r.cash,r.funding?.near,r.funding?.base,r.funding?.stress,r.funding?.shock]:Array(6).fill(null))]);
+    const rows=(r.q||[]).map(v=>[r.t,r.cik,r.url,...v,r.discrepancy?'같은 공시의 금액 차이로 보류':pick(reasons,r.partial),...(v[0]===r.end&&!r.discrepancy?
+      [r.equipment,r.cash,r.funding?.near,r.funding?.base,r.funding?.stress,r.funding?.shock,
+        r.burn?.investments,r.burn?.research,r.burn?.basis,r.burn?.current,r.burn?.months,r.burn?.withInvestments]:Array(12).fill(null))]);
     const download=csvBtn('mk-company',['종목','CIK','최근 공시','결산','매출 USD','영업이익 USD','순이익 USD','잉여현금 USD','분기 희석주식 수',
-      '재무 수치 점검','별도 장비 지출 포함 USD','보유 현금 USD','확인한 1년 내 원금 USD','1년 잔액 가정 USD','악화 가정 USD','영업현금 악화 폭 %'],rows,'financials-'+r.t);
+      '재무 수치 점검','별도 장비 지출 포함 USD','보유 현금 USD','확인한 1년 내 원금 USD','1년 잔액 가정 USD','악화 가정 USD','영업현금 악화 폭 %',
+      '단기투자자산 USD','4분기 연구개발비 USD','소진 기준','기준 현금흐름 USD','현금만 개월','단기투자 포함 개월'],rows,'financials-'+r.t);
     const detail=r.evidence?.acc===r.acc?`<a class="ui-link" href="#opportunities/explore/value/${t}">가치·성장 원자료 ${icon('right',15)}</a>`:'';
     host.innerHTML=`${entry}<div class="od-pane mk-block mk-issuer">${state}
       ${m.failed||m.lag?'<p class="mk-warning">새 자료가 지연되어 마지막 가격일 기준으로 표시합니다.</p>':''}
       ${baseFigures}${num(r.equipment)?note(`최근 분기 별도 장비 지출 ${dollars(r.equipment)}를 설비투자에 포함했습니다. 금융부채는 대체 자료의 범위가 달라 표시를 보류합니다.`):''}
       ${r.equipmentPending?'<p class="mk-warning">장비 지출 범위를 대조하지 못해 설비투자·잉여현금과 금융부채 표시를 보류합니다.</p>':''}
-      <div class="mk-signal">${verdict(r)}</div>${sustained(r)}
+      <div class="mk-signal">${verdict(r)}</div>${sustained(r)}${incomplete(r)}
       <h3>다음에 확인할 점</h3>${review(r)}
       <div class="mk-tools mk-actions">${outside(r.url,'SEC 공시 '+iso(r.filed),esc)}${detail}${download}</div></div>
       ${reconciliation(r)}${unitProfit(r)}${scenarios(r)}${history(r,esc)}${prices(r,book,esc)}${statements(r)}${industry(r,book,esc,d,csvBtn)}

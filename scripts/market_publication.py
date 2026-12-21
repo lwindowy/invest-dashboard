@@ -21,6 +21,7 @@ FIELDS = (
     "rank",
     "acc",
     "wait",
+    "partial",
     "score",
     "coverage",
     "growth",

@@ -144,6 +144,10 @@
 .mk-badge { font-size:13px; white-space:nowrap; border-radius:7px; padding:6px 10px; color:var(--accent-ink)!important; background:var(--accent-bg); }
 .mk-numbers { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; margin:16px 0; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--rule); }
 .mk-issuer .mk-numbers { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.mk-issuer [data-m-burn] { margin:18px 0; }
+@media(min-width:761px) {
+  .mk-issuer [data-m-burn] .mk-numbers { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
 .mk-numbers>div { display:flex; justify-content:space-between; align-items:flex-start; flex-direction:column; gap:3px; background:var(--card); padding:12px 15px; }
 .mk-numbers dt { color:var(--sub); line-height:1.45; font-size:13px; font-weight:570; }
 .mk-numbers dd { margin:0; font-weight:670; font-size:18px; color:var(--ink); letter-spacing:-.035em; }

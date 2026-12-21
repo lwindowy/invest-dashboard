@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 import market_demand
 import market_funding
+import market_partial
 import market_sessions
 import requests
 import watch_sources
@@ -224,7 +225,11 @@ def collect(read, today, revision, *, deadline=None):
                 excluded["filing"] += 1
                 continue
             raw = read(f"companies/{key}.json")
-            data = watch_sources.statements(raw, t, cik, docs, today)
+            try:
+                data = watch_sources.statements(raw, t, cik, docs, today)
+            except ValueError:
+                if not (data := market_partial.recover(raw, t, cik, docs, today)):
+                    raise
             report = data["doc"]
             if report["acc"] != current["acc"]:
                 raise ValueError("newer statement")
@@ -237,10 +242,14 @@ def collect(read, today, revision, *, deadline=None):
             qs = data["quarterly"]
             if any(q["filed"] > day for q in qs):
                 raise ValueError("future accounts")
-            rechecked = recent_scale(raw, qs, day)
+            rechecked = not data.get("partial") and recent_scale(raw, qs, day)
             data = market_funding.scoped(data, today)
             qs = data["quarterly"]
             values = basis(sic, qs)
+            if data.get("partial"):
+                values["partial"] = data["partial"]
+                if cash_notes := market_partial.burn(values, qs):
+                    values["burn"] = cash_notes
             values.update(market_demand.accounts(qs))
             if funding := market_funding.funding(values, qs):
                 values["funding"] = funding

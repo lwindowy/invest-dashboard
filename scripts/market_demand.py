@@ -156,6 +156,7 @@ def accepted(r, day):
         and recent(r.get("filed"), day, 150)
         and r["filed"] >= r["end"]
         and not r.get("discrepancy")
+        and not r.get("partial")
         and r.get("reason") != "notice"
         and not set(r.get("attention", ())) & {"1.03", "4.02"}
         and r.get("sic") not in {"6770", "6199", "6792", "6795", "6799"}

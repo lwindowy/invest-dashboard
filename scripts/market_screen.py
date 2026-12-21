@@ -44,7 +44,7 @@ def prepare(row, quote, on):
     """Separate data failures from declining fundamentals. Never fill a future release."""
     f = dict(row)
     f["industry"] = industry(f["sic"])
-    if not row.get("discrepancy"):
+    if not row.get("discrepancy") and not row.get("partial"):
         f.update(priced(row, quote))
     f.update(
         {
@@ -53,6 +53,9 @@ def prepare(row, quote, on):
             if k in quote
         }
     )
+    if row.get("partial") and (quote.get("conflict") or not (f.get("matched") or positive(f.get("market")))):
+        for key in ("price", "market", "forward", "forwardSource", "dollars", "vendor"):
+            f.pop(key, None)
 
     def missing():
         if not recent(f.get("filed"), on, 150) or not recent(f.get("end"), on, 150) or f["filed"] < f["end"]:
@@ -61,6 +64,8 @@ def prepare(row, quote, on):
             return "scope"
         if f.get("discrepancy"):
             return "discrepancy"
+        if f.get("partial") in ("noSales", "outlay", "annualQuarter"):
+            return f["partial"]
         if not positive(quote.get("price")):
             return "price"
         if quote.get("conflict") or (not f.get("matched") and not positive(f.get("market"))):

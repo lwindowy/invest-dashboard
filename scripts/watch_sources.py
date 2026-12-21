@@ -210,7 +210,7 @@ FIELDS = dict(
 )
 
 
-def periods(payload, key, today):
+def periods(payload, key, today, *, allow_partial=False):
     rows = payload.get(key) or []
     counts = Counter(x["period_end"] for x in rows)
     checks = payload["checks"]
@@ -228,7 +228,11 @@ def periods(payload, key, today):
             or not valid_date(end, today)
             or not valid_date(filed, today)
             or filed < end
-            or (key == "quarterly" and row.get("form") not in ("10-Q", "10-K (derived from YTD)"))
+            or (
+                key == "quarterly"
+                and row.get("form") not in ("10-Q", "10-K (derived from YTD)")
+                and not (allow_partial and row.get("form") == "10-K")
+            )
             or (key == "annual" and row.get("form", "10-K") != "10-K")
         ):
             continue
@@ -238,8 +242,10 @@ def periods(payload, key, today):
             stamp = row.get(attr + "_filed", filed)
             if value is not None and valid_date(stamp, today) and stamp >= end:
                 out[field] = value
+        if allow_partial and out.get("capex", 0) < 0:
+            out.pop("capex")
         if (
-            out.get("revenue", -1) < 0
+            out.get("revenue", 0 if allow_partial else -1) < 0
             or out.get("capex", 0) < 0
             or any(out.get(k, 0) < 0 for k in ("cash", "debt", "current_assets", "current_liabilities"))
         ):
@@ -253,6 +259,7 @@ def periods(payload, key, today):
             and shares > 0
             and row.get("shares_diluted_filled_source") == "shares_diluted"
             and shares_ok
+            and not (allow_partial and key == "quarterly" and row["form"] == "10-K")
             and valid_date(issued, today)
             and issued >= end
         ):

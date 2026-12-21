@@ -191,7 +191,7 @@ def enrich(rows, scan, today):
     for t, r in rows.items():
         if not r.get("discrepancy") and (analog := reference.inspect(r, examples=True)):
             r["reference"] = analog
-        if not r.get("discrepancy") and (turn := classify(r)):
+        if not r.get("discrepancy") and not r.get("partial") and (turn := classify(r)):
             r["early"] = turn
         if stage := market_potential.stage(r, r.get("reference", {}).get("scale")):
             r["step"] = stage

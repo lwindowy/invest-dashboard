@@ -12,6 +12,9 @@ const MarketScreen=(()=>{
   const flowFilters={demand:'구매 업종 확장',slower:'구매 확장 · 자체 성장 10% 미만',peers:'동종 실적 확산'};
   const steps={pass:'연속 성장과 가격',risk:'재무 위험',cash:'현금·부채 대조 전',unknown:'비교 근거 부족',price:'필요 이익 부담'};
   const reasons={
+    noSales:'최근 분기의 매출 항목을 확인할 수 없습니다. 매출을 0으로 계산하지 않으며 가격 비교와 순위는 보류합니다.',
+    outlay:'설비투자 지출 부호가 불명확합니다. 해당 지출과 잉여현금을 이용한 계산은 보류합니다.',
+    annualQuarter:'연간 공시와 네 분기의 합계를 대조한 실적입니다. 분기 주식 수의 기준이 불명확해 주당 지표와 가격 순위를 보류합니다.',
     discrepancy:'같은 공시를 읽은 두 자료의 금액이 달라 순위와 동종 비교를 보류했습니다.',
     price:'같은 날짜에 확인한 종가가 없습니다.',identity:'종목과 발행사, 가격의 연결을 확인해야 합니다.',
     scope:'사업회사 여부나 업종 분류가 불분명합니다.',filing:'가격일 이후에 접수됐거나 결산한 지 150일이 지난 자료입니다.',
@@ -47,7 +50,7 @@ const MarketScreen=(()=>{
   const link=t=>base+'/company/'+encodeURIComponent(t);
   const valid=t=>typeof t==='string' && /^[A-Z]{1,5}$/.test(t);
   const pick=(map,k,missing='')=>Object.hasOwn(map,k)?map[k]:missing;
-  const unsafe=r=>['filing','identity','price','scale','shares','notice','mixed','reit','scope','discrepancy'].includes(r.reason);
+  const unsafe=r=>!!r.partial || ['filing','identity','price','scale','shares','notice','mixed','reit','scope','discrepancy'].includes(r.reason);
   const baseCase=r=>unsafe(r)?undefined:(r.case??r.model?.cases?.[1]);
   const displayScore=r=>unsafe(r)?null:r.score;
   const showGrowth=r=>baseCase(r)?.mode==='profit'?baseCase(r):{};
@@ -86,6 +89,7 @@ const MarketScreen=(()=>{
           r.reference?.grade===filters.type || filters.type==='alerts'&&r.attention?.length || filters.type==='basket'&&r.slot ||
           filters.type==='operatingLoss'&&r.startLoss || filters.type==='operatingProfit'&&r.startLoss===false ||
           filters.type==='discrepancy'&&r.reason==='discrepancy' || flowMatch(r,filters.type) ||
+          filters.type==='partial'&&r.partial || filters.type==='noSales'&&r.partial==='noSales' ||
           (filters.type.startsWith('step-')&&r.step===filters.type.slice(5)))
       && (!query || [r.t,r.name,r.industry,r.sic,...(r.evidence?.themes || [])].join(' ').toLowerCase().includes(query)))
       .sort((a,b)=>{
@@ -201,7 +205,7 @@ const MarketScreen=(()=>{
       const rows=Object.values(book.rows),groups=[...new Set(rows.map(r=>r.industry))].sort((a,b)=>a.localeCompare(b,'ko'));
       const mine=new Set([...saved(),...(data.watchlist?.us || []).map(s=>s.ticker)]);
       const demandTypes=book.channels?{...flowFilters,...Object.fromEntries(Object.entries(book.channels).map(([k,c])=>['driver-'+k,c.source+' 관련']))}:{};
-      const types=()=>filter.mode==='all'?{...statuses,discrepancy:'공시 금액 불일치',...demandTypes}:filter.mode==='early'||filter.mode==='change'?moves:
+      const types=()=>filter.mode==='all'?{...statuses,partial:'일부 공시만 대조',noSales:'최근 매출 미확인',discrepancy:'공시 금액 불일치',...demandTypes}:filter.mode==='early'||filter.mode==='change'?moves:
         ['room','sustained'].includes(filter.mode)?{operatingLoss:'순이익 0 이하',operatingProfit:'순이익 흑자',
           ...(filter.mode==='sustained'?Object.fromEntries(Object.entries(steps).map(([k,v])=>['step-'+k,v])):{})}:
         {basket:'분산 선정',alerts:'공시 점검',support:'과거 달성 50% 이상',stretch:'과거 달성 25% 미만',...tags};
@@ -227,6 +231,7 @@ const MarketScreen=(()=>{
         const target=filter.type.startsWith('driver-')?book.channels?.[filter.type.slice(7)]:null;
         const guide=target?`${esc(target.source)} ${flowType(target)} · ${pick(cycles,target.phase)}. ${esc(target.target)} 분야로 연결한 가설입니다. 실제 거래는 공시와 대조하세요.`:
           filter.type==='peers'?'같은 업종에서 본인을 빼고 매출 또는 금융사 순이익이 늘어난 기업이 60% 이상이며 성장률 중앙값이 10% 이상입니다.':
+          filter.type==='partial'||filter.type==='noSales'?'재무와 자금 조달을 확인하기 위한 목록입니다. 매출 미확인은 매출이 없다는 뜻이 아닙니다. 저평가 후보 선정에서 제외합니다.':
           ['demand','slower'].includes(filter.type)?'구매 업종의 투자나 매출이 늘어난 경우입니다. 자체 성장은 최근 4분기 매출 증가율입니다. 공급사의 수주와 이익을 따로 확인하세요.':
           growth?'두 분기 연속 성장한 회사입니다. 과거 달성은 지금 가격에 필요한 이익을 낸 유사 기업 수입니다. 적자 출발 사례의 성과는 검증이 부족합니다.':
           ['support','stretch'].includes(filter.type)?'비슷했던 과거 기업 중 필요한 3년 순이익 성장을 달성한 비율입니다. 해당 주식의 상승 확률과 다릅니다.':
@@ -326,7 +331,7 @@ const MarketScreen=(()=>{
     function line(r,mine) {
       const gap=showGrowth(r).gap;
       const growth=['room','sustained'].includes(filter.mode),s=r.scale;
-      const label=r.reason==='discrepancy'?'금액 불일치':r.attention?.length?'공시 점검':growth?(r.step==='pass'?(r.startLoss?'적자·손익분기':'흑자'):pick(steps,r.step)):
+      const label=r.reason==='discrepancy'?'금액 불일치':r.attention?.length?'공시 점검':r.partial?pick({noSales:'매출 미확인',outlay:'지출 점검',annualQuarter:'주식 수 보류'},r.partial,'비교 보류'):growth?(r.step==='pass'?(r.startLoss?'적자·손익분기':'흑자'):pick(steps,r.step)):
         filter.mode==='all' || filter.mode==='saved'?pick(statuses,r.status):describe(r);
       const price=unsafe(r)?'–':times(r.pe);
       return `<a class="mk-line mk-cols" href="${link(r.t)}" data-m-ticker="${esc(r.t)}">
