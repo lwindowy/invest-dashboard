@@ -54,6 +54,24 @@ class ContractTests(TestCase):
         for extra in (dict(cik=11), dict(acc=self.rows[0]["acc"]), dict(scopeConflict=True), dict(sales=9)):
             self.assertFalse(contracts.build(dict(row, **extra), {}, None, None, TODAY))
 
+    def test_peer_choice_is_independent_of_outcomes_and_each_control_is_used_once(self):
+        def row(i, gap, growth, outcome, sic="7372", **extra):
+            v = dict(end="2026-06-30", filed="2026-08-01", acc=f"doc{i}", nextEnd="2026-09-30",
+                     gap=gap, growth=growth, change=outcome)
+            return dict(cik=i, sic=sic, obligations=[dict(v, **extra)])
+        a = row(1, 3, 11, 10)
+        b = row(2, -1, 12, 3)
+        result = contracts.paired_study([a, b, row(4, 2, 8, 6)])
+        self.assertEqual(result, dict(n=1, ahead=1, ties=0, median=7, pairs=[["doc1","doc2",7]]))
+        unknown = contracts.paired_study([a, row(3, 0, 11, None), b])
+        self.assertEqual(unknown["pairs"], [["doc1", "doc3"]])
+        self.assertIsNone(unknown["median"])
+        for peer in [row(1, 0, 11, 7), row(3, 0, 16.01, 10), row(3, 0, 12, 9, sic="7371"),
+                     row(3, -1, 11, 10, filed="2026-09-02")]:
+            self.assertFalse(contracts.paired_study([a, peer])["pairs"])
+        # Both reports need to be available before either follow-up quarter ends.
+        self.assertEqual(contracts.paired_study([a,row(3, 0, 12, 5, nextEnd="2026-08-01")])["n"], 0)
+
     def test_live_contract_tag_does_not_count_as_customer_advances(self):
         r = self.rows[-1]
         row = dict(t="UNIT", cik=1, end=r["end"], acc=r["acc"], sales=120, growth=20)

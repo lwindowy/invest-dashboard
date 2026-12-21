@@ -6,7 +6,9 @@ The website never processes XML or loads this archive. Never extract paths,
 execute archive code, or publish document text.
 """
 import argparse
+import csv
 import gzip
+import hashlib
 import json
 import re
 import tarfile
@@ -25,7 +27,31 @@ FILE = re.compile(r"[A-Za-z0-9_.-]+\.html?")
 CONFIG = Path(__file__).resolve().parents[1] / "config"
 
 
-def documents(archive, kinds):
+def verify_sources(folder, catalog):
+    """Verify a reproducible input directory before regenerating the historical study."""
+    assets = set(folder.glob("*.tar.gz"))
+    count = 0
+    with catalog.open(encoding="utf-8") as source:
+        for entry in csv.DictReader(source):
+            t, cik = entry["ticker"], entry["cik"]
+            if not re.fullmatch(r"[A-Z][A-Z0-9.-]{0,9}", t) or not re.fullmatch(r"[0-9]{1,10}", cik):
+                raise ValueError("invalid archive name")
+            choices = {folder / f"{k}.tar.gz" for k in (t, cik)} & assets
+            if len(choices) != 1:
+                raise ValueError(f"{t}: missing or ambiguous archive")
+            z = choices.pop()
+            if z.stat().st_size != int(entry["bytes"]) or hashlib.sha256(z.read_bytes()).hexdigest() != entry["sha256"]:
+                raise ValueError(f"{t}: content differs from catalog")
+            assets.remove(z)
+            count += 1
+    if assets or not count:
+        raise ValueError("archive set differs from catalog")
+    return count
+
+
+def documents(archive, kinds, max_bytes=256_000_000):
+    seen = set()
+    total = 0
     with tarfile.open(archive, "r|gz") as tar:
         for member in tar:
             if not member.isfile() or member.size > 12_000_000:
@@ -35,13 +61,17 @@ def documents(archive, kinds):
                 continue
             if not any(path.endswith(k) for k in kinds):
                 continue
+            if path in seen:
+                raise ValueError("duplicate archive path")
+            seen.add(path)
             with tar.extractfile(member) as f:
                 if path.endswith(".gz"):
                     with gzip.GzipFile(fileobj=f) as reader:
                         body = reader.read(32_000_001)
                 else:
                     body = f.read()
-            if len(body) > 32_000_000:
+            total += len(body)
+            if len(body) > 32_000_000 or total > max_bytes:
                 raise ValueError("document exceeds size limit")
             yield path, body
 
@@ -69,6 +99,8 @@ def exhibits(archive, extra=False):
         wanted = [x for x in f["files"] if x["type"] == kind and FILE.fullmatch(x["name"])]
         if len(wanted) != 1:
             continue
+        if not wanted[0]["file"].startswith(f'{acc}_{f["filed"]}_'):
+            raise ValueError("accession or exhibit date mismatch")
         name = wanted[0]["name"]
         raw = docs.get(f'{cik}/{wanted[0]["file"]}')
         if raw:
@@ -182,19 +214,31 @@ def instance(raw, cik, filing, cumulative=False):
 
 
 def series(archive, cumulative=False):
-    docs = dict(documents(archive, ["manifest.json", ".xml.gz"]))
-    path, body = next((k, v) for k, v in docs.items() if k.endswith("/manifest.json"))
-    m = manifest(path, body)
-    cik = int(m["cik"])
+    """The catalog puts its manifest before the instances. Decode one instance at a time."""
+    m, eligible = None, {}
     filings = []
-    for f in m["filings"]:
-        if f["form"] not in ("10-Q", "10-K") or not ACC.fullmatch(f["acc"]):
+    for path, body in documents(archive, ["manifest.json", ".xml.gz"], max_bytes=512_000_000):
+        if path.endswith("/manifest.json"):
+            if m is not None:
+                raise ValueError("multiple manifests")
+            m = manifest(path, body)
+            cik = int(m["cik"])
+            for f in m["filings"]:
+                if f["form"] not in ("10-Q", "10-K") or not ACC.fullmatch(f["acc"]):
+                    continue
+                if not 0 <= (date.fromisoformat(f["filed"])-date.fromisoformat(f["report"])).days <= 150:
+                    continue
+                key = f'{cik}/xbrl/{f["acc"]}.xml.gz'
+                if key in eligible:
+                    raise ValueError("duplicate report")
+                eligible[key] = f
             continue
-        if not 0 <= (date.fromisoformat(f["filed"])-date.fromisoformat(f["report"])).days <= 150:
-            continue
-        key = f'{cik}/xbrl/{f["acc"]}.xml.gz'
-        if key in docs and (row := instance(docs.pop(key), cik, f, cumulative)):
+        if m is None:
+            raise ValueError("instance before manifest")
+        if path in eligible and (row := instance(body, cik, eligible[path], cumulative)):
             filings.append(row)
+    if m is None:
+        raise ValueError("missing manifest")
     return m["ticker"], dict(cik=cik, rows=sorted(filings, key=lambda x: x["end"]))
 
 
@@ -214,6 +258,9 @@ def build(folder, output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--catalog", type=Path, help="verify inputs against docs/filing-sources.csv")
     parser.add_argument("--output", type=Path, default=CONFIG / "performance_obligations.json")
     args = parser.parse_args()
+    if args.catalog:
+        print(verify_sources(args.folder, args.catalog), "verified archives", flush=True)
     build(args.folder, args.output)

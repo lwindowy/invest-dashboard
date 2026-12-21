@@ -71,6 +71,19 @@ const SectorDemand = (() => {
         <tbody>${records.map(v=>`<tr><th scope="row">${doc(v.acc,v.end)}</th><td>${pct(v.rate)}</td><td>${pct(v.growth)}</td>
           <td>${v.nextAcc?doc(v.nextAcc,pct(v.nextGrowth)):'미확인'}</td></tr>`).join('')}</tbody></table></details>`:''}</div>`;
     }
+    function comparison(g) {
+      const v=g.demand?.contractPeers;
+      if (!v?.pairs?.length) return '';
+      const byAcc=new Map(g.rows.flatMap(r=>(r.obligations || []).map(p=>[p.acc,[r.t,r.sic,p.end,p.filed,p.acc,p.growth,p.gap,p.change]])));
+      const pairs=v.pairs.filter(([a,b])=>byAcc.has(a) && byAcc.has(b))
+        .map(([a,b,delta])=>[...byAcc.get(a),...byAcc.get(b),delta]);
+      const keys=['종목','업종 코드','결산','제출','공시 접수번호','매출 증가율 %','계약 증가율과의 차이(계약−매출) %p','다음 분기 증가율 변화 %p'];
+      const names=['계약 증가율 우위','대조'].flatMap(k=>keys.map(x=>k+' '+x));
+      return `<h4>같은 업종과 비슷한 성장률로 좁히면</h4>
+        ${v.n?`<p>계약 증가율이 매출 증가율을 웃돈 쪽에서 다음 분기 매출 성장률이 더 개선된 경우는 <b>${v.ahead} / ${v.n}쌍</b>입니다. 변화폭 차이의 중앙값은 ${pct(v.median,'%p')}입니다.${v.ties?' 동률 '+v.ties+'쌍은 우세로 세지 않았습니다.':''}</p>`:'<p>두 기업의 후속 실적까지 확인한 쌍이 없습니다.</p>'}
+        <small>업종 코드 네 자리가 같고 결산일·제출일이 각각 31일 이내, 매출 증가율 차이가 5%p 이내인 다른 기업을 연결했습니다. 후속 실적을 보기 전 ${v.pairs.length}쌍을 정했고 비교 불가 ${v.pairs.length-v.n}쌍은 결과에서 뺐습니다. 표본이 작고 같은 기업이 여러 분기에 들어갈 수 있습니다.</small>
+        ${pairs.length===v.pairs.length?`<p>${csvBtn('contract-pairs',[...names,'두 기업의 변화폭 차이 %p'],pairs,'contract-pairs')}</p>`:''}`;
+    }
     function study(g) {
       const results=g.demand?.contracts;
       const pairs=g.rows.flatMap(r=>(r.obligations || []).map(v=>[r.t,r.cik,v.end,v.filed,v.acc,v.previous,v.oldFiled,v.oldAcc,v.before,v.now,
@@ -83,7 +96,8 @@ const SectorDemand = (() => {
         <tbody>${results.map((r,i)=>`<tr><th scope="row">${i?'매출 이하':'매출 초과'}</th><td>${r.companies}곳</td>
           <td>${r.n?pct(100*r.faster/r.n):'미확인'}<br>${r.faster} / ${r.n}건</td><td>${pct(r.median,'%p')}</td></tr>`).join('')}</tbody></table>
         <small>후속 실적 미확인 ${results.map(x=>x.total-x.n).join('건 / ')}건은 비율에서 제외했습니다. 단일 분기 매출 항목과 전년 보고 금액이 같을 때만 대조합니다. 현재 조사 기업의 과거 공시 표본으로 한 회사가 여러 분기와 두 집단에 포함될 수 있습니다. 인과관계나 주가 수익률을 검증한 결과는 아닙니다.</small>
-        <p>${csvBtn('contract-growth',['종목','CIK','결산','제출','접수번호','전년 결산','전년 제출','전년 접수번호','전년 계약액 USD','계약액 USD','계약 증가율','매출 증가율','차이 %p','후속 결산','후속 제출','후속 접수번호','후속 전년 접수번호','후속 매출 증가율','매출 증가율 변화 %p'],pairs,'contract-growth')}</p></details>`;
+        <p>${csvBtn('contract-growth',['종목','CIK','결산','제출','접수번호','전년 결산','전년 제출','전년 접수번호','전년 계약액 USD','계약액 USD','계약 증가율','매출 증가율','차이 %p','후속 결산','후속 제출','후속 접수번호','후속 전년 접수번호','후속 매출 증가율','매출 증가율 변화 %p'],pairs,'contract-growth')}</p>
+        ${comparison(g)}</details>`;
     }
     return {theme,company,study};
   }

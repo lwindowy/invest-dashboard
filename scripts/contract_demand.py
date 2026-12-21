@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 from statistics import median
 
+from demand_study import match_pairs
 from research_signals import ACC, change
 from review_prices import finite, positive, recent
 
@@ -109,3 +110,34 @@ def study(rows):
                            faster=sum(x > 0 for _, x in paired),
                            median=round(median(x for _, x in paired), 2) if paired else None))
     return groups
+
+
+def paired_study(rows):
+    """Same SIC, similar dates and growth. Match before checking either outcome.
+
+    Keep every chosen accession pair so the UI can export failed matches too.
+    An outcome must be later than both companies' initial filings.
+    """
+    samples = []
+    for r in rows:
+        sic = r.get("sic")
+        if not isinstance(sic, str) or len(sic) != 4 or not sic.isdigit() or sic == "0000":
+            continue
+        for p in r.get("obligations", []):
+            if "gap" not in p:
+                continue
+            end, filed = (date.fromisoformat(p[k]) for k in ("end", "filed"))
+            samples.append((r["cik"], sic, filed.year, p["gap"], p.get("change"), end, p["growth"], filed, p))
+    pairs = []
+    differences = []
+    for a, b in match_pairs(samples):
+        left, right = a[-1], b[-1]
+        pair = [left["acc"], right["acc"]]
+        if (a[4] is not None and b[4] is not None and
+                max(left["filed"], right["filed"]) < min(left["nextEnd"], right["nextEnd"])):
+            difference = round(a[4]-b[4], 2)
+            differences.append(difference)
+            pair.append(difference)
+        pairs.append(pair)
+    return dict(pairs=pairs, n=len(differences), ahead=sum(x > 0 for x in differences),
+                ties=differences.count(0), median=round(median(differences), 2) if differences else None)

@@ -483,7 +483,8 @@ def build(data, universe, mapping, screen, today, prepared=None, statements=None
     return dict(version=VERSION, generated_at=data["generated_at"], day=str(today), fresh=fresh,
                 quarter=universe.get("quarter"), fetched=universe.get("fetched"), listed=universe.get("listed"),
                 themes=[x["name"] for x in themes], stats=stats, rows=results, quotes=pool,
-                demand=dict(research_signals.sectors(results, today), contracts=contract_demand.study(results)),
+                demand=dict(research_signals.sectors(results, today), contracts=contract_demand.study(results),
+                            contractPeers=contract_demand.paired_study(results)),
                 advanceStudy=json.loads(Path(__file__).with_name("demand_study.json").read_text(encoding="utf-8"))
                 if str(today) >= "2026-09-30" else None,
                 longStudy=json.loads(Path(__file__).with_name("exit_study.json").read_text(encoding="utf-8"))
