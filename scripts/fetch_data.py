@@ -41,6 +41,9 @@ import os
 import hidden
 import daily_review
 import review_prices
+import industry_inputs
+import industry_history
+import industry_scan
 import research_profiles
 import kr_peers
 from refresh_check import load_dashboard, reuse_charts
@@ -1742,7 +1745,7 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     sec.verify_watch(config, prev, today)
     deferred = []
-    fin = financials.build(config, prev_fin, today, warn, deferred)
+    fin = financials.reconcile(financials.build(config, prev_fin, today, warn, deferred), today)
     try:
         previous_path = Path(args.prev).with_name("hidden.json") if args.prev else None
         universe = hidden.update(out.parent, today, warn, bool(args.prev), previous_path)
@@ -1763,6 +1766,7 @@ def main():
         data["dailyReview"] = dict((prev or {}).get("dailyReview", {}), paused="심사 오류")
         data["discoveries"] = daily_review.current_picks(prev, review_day)
     try:
+        daily_review.reconcile_scales(data, universe)
         research_profiles.apply(data, universe, review_day, prev)
     except Exception as exc:
         warn("검토 기업 분석 보완", type(exc).__name__)
@@ -1813,6 +1817,24 @@ def main():
                                                    review_day, ctx["quotes"])
     except Exception as exc:
         warn("검토 기업 가격", type(exc).__name__)
+    # The wider scan is independent of public approval and is loaded only on demand.
+    data["industryCache"] = (prev or {}).get("industryCache", {})
+    data["industryHistory"] = (prev or {}).get("industryHistory", {})
+    data["outlookReceipts"] = (prev or {}).get("outlookReceipts", {})
+    try:
+        prepared = industry_scan.context(universe, smap or {}, review_day)
+        if industry_scan.current(data, universe, review_day):
+            industry_inputs.expand(data, prev or {}, scr or {}, review_day, prepared, ctx["quotes"])
+            try:
+                import research_receipts
+                data["outlookReceipts"] = research_receipts.refresh(data["outlookReceipts"], review_day)
+            except Exception as exc:
+                warn("과거 매출 전망 대조", type(exc).__name__)
+        result = industry_scan.build(data, universe, smap or {}, scr or {}, review_day, prepared, fin)
+        data["industryScan"] = industry_scan.save(out.parent, result)
+        data["industryHistory"] = industry_history.observe(data["industryHistory"], result, prepared[1], review_day)
+    except Exception as exc:
+        warn("산업별 가치·성장 분석", type(exc).__name__)
     data["sourceHealth"] = source_health(ctx, data, fin, universe, fred_ids)
     try:
         n_ai = ai_export.write(data, fin, out.parent / "ai")

@@ -264,6 +264,7 @@ function createReviewList({$,esc,fmt,signed,desk,entries,stockFile,studyBoard,bo
         <div class="od-detail-foot">
           <div class="od-schedule" id="rd-schedule">${schedule()}</div>
           <div class="study-actions"><button class="ui-link" data-rd="evidence" aria-haspopup="dialog">재무·가격·공시 보기 ${icon('arrow',17)}</button>
+            <a class="ui-link" href="#opportunities/explore/value/${encodeURIComponent(t)}">가치·성장 비교</a>
             ${studyBoard.control(active)}</div>
         </div>
       </div>`;

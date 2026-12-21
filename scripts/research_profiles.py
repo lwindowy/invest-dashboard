@@ -40,7 +40,7 @@ def spending(capex, today):
 
 def income(row, refs):
     """Amounts from matched SEC frames. A later restatement must not change a recorded comparison."""
-    if (row.get("tag") not in hidden.SALES or not review_prices.positive(row.get("base"))
+    if (row.get("scopeConflict") or row.get("tag") not in hidden.SALES or not review_prices.positive(row.get("base"))
             or not review_prices.positive(row.get("sales"))):
         return None
     growth = 100 * (row["sales"] / row["base"] - 1)

@@ -106,6 +106,11 @@ def replay(source, temp, when=None):
             raise
 
     after = read(data / "dashboard.json")
+    scan = read(data / "industry-scan.json")
+    assert scan["generated_at"] == after["generated_at"] and scan["stats"]["count"] == len(scan["rows"])
+    if not scan["fresh"]:
+        assert scan["stats"]["research"] == 0
+        assert (before.get("industryHistory") or {}) == after["industryHistory"]
     assert len(fred_calls) == 1, "FRED 거절 뒤 추가 요청"
     health = after["sourceHealth"]
     fred = health["fred"]

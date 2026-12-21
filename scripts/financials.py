@@ -17,6 +17,7 @@ import re
 import sys
 
 import sec
+import statement_scope as scope
 import yfinance as yf
 
 FACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{:010d}.json"
@@ -302,6 +303,30 @@ def build_rows(periods, flows, stocks, quarterly):
     return [{k: r(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v for k, v in row.items()} for row in rows]
 
 
+def trailing_totals(quarterly):
+    ttm = None
+    if four_quarters(quarterly[-4:]):
+        last4 = quarterly[-4:]
+        ttm = {"end": quarterly[-1]["end"]}
+        for k in ("revenue", "gross_profit", "op_income", "net_income", "ocf", "capex", "fcf", "sbc", "rnd"):
+            vals = [q[k] for q in last4]
+            ttm[k] = r(sum(vals)) if all(v is not None for v in vals) else None
+        for k, src in (("gross_margin_pct", "gross_profit"), ("op_margin_pct", "op_income"), ("net_margin_pct", "net_income"), ("fcf_margin_pct", "fcf")):
+            ttm[k] = pct(ttm[src], ttm["revenue"]) if ttm["revenue"] and ttm["revenue"] > 0 else None
+        ttm["roe_pct"], ttm["roic_pct"] = quarterly[-1]["roe_pct"], quarterly[-1]["roic_pct"]
+    return ttm
+
+
+def reconcile(statements, today):
+    """Apply the same period checks to prior snapshots and newly downloaded statements."""
+    through = min(str(today), statements.get("fetched") or str(today))
+    for company in statements.get("companies", {}).values():
+        if company.get("cik") == scope.IREN and company.get("currency") == "USD":
+            scope.reconcile(company, through, pct, growth)
+            company["ttm"] = trailing_totals(company.get("quarterly") or [])
+    return statements
+
+
 def statements(cik, since=None, splits=None):
     """한 회사의 연간·분기 재무 표. since(날짜)가 있으면 그 뒤에 끝난 기간만 남긴다.
     splits 는 주식 분할 목록 [(날짜, 비율)]이다. 옛 공시의 EPS·주식 수를 지금 주식 기준으로 맞추는 데 쓴다."""
@@ -316,6 +341,13 @@ def statements(cik, since=None, splits=None):
     for k, names in FLOW.items():
         money = k not in ("eps_diluted", "shares_diluted")
         flows[k], _ = merged(gaap, names, money, False, currency if money else None, None if money else splits)
+    if int(cik) == scope.IREN and currency == "USD":
+        totals, _ = merged(gaap, ["us-gaap:Revenues"], True, False, currency)
+        for period in list(flows["revenue"]):
+            if period[1] >= "2026-09-30" and period in totals:
+                flows["revenue"][period] = totals[period]
+            elif period[1] > "2026-09-30":
+                del flows["revenue"][period]
     for k, names in STOCK.items():
         stocks[k], _ = merged(gaap, names, True, True, currency)
     debt_components(stocks, gaap, currency)
@@ -345,16 +377,7 @@ def statements(cik, since=None, splits=None):
     quarter_flows = {k: align(v, quarter_periods) for k, v in quarter_flows.items()}
     annual = build_rows(annual_periods, annual_flows, stocks, False)
     quarterly = build_rows(quarter_periods, quarter_flows, stocks, True)
-    ttm = None
-    if four_quarters(quarterly[-4:]):
-        last4 = quarterly[-4:]
-        ttm = {"end": quarterly[-1]["end"]}
-        for k in ("revenue", "gross_profit", "op_income", "net_income", "ocf", "capex", "fcf", "sbc", "rnd"):
-            vals = [q[k] for q in last4]
-            ttm[k] = r(sum(vals)) if all(v is not None for v in vals) else None
-        for k, src in (("gross_margin_pct", "gross_profit"), ("op_margin_pct", "op_income"), ("net_margin_pct", "net_income"), ("fcf_margin_pct", "fcf")):
-            ttm[k] = pct(ttm[src], ttm["revenue"]) if ttm["revenue"] and ttm["revenue"] > 0 else None
-        ttm["roe_pct"], ttm["roic_pct"] = quarterly[-1]["roe_pct"], quarterly[-1]["roic_pct"]
+    ttm = trailing_totals(quarterly)
     # 분기 기본 가중평균 주식 수. 희석(주식 수 증가) 추이를 보는 데 쓴다. 같은 분기에 값이 여럿이면 가장 늦게 낸 공시를 쓴다
     periods, _ = merged(gaap, ["us-gaap:WeightedAverageNumberOfSharesOutstandingBasic"], False, False, None, splits)
     basic = {end: n for (start, end), n in periods.items() if n > 0 and 80 <= days(start, end) <= 100}

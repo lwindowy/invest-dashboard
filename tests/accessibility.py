@@ -1,5 +1,6 @@
 """Optional offline axe-core checks using the same Pages snapshot as browser_smoke.py."""
 import argparse
+import json
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -69,6 +70,8 @@ def audit(snapshot, axe, ticker, theme):
         ("opportunities/history", "#od-history"),
         ("stocks", "#watch-add"), ("journal", "#journal-items"),
     ]
+    if (snapshot.folder / "industry-scan.json").is_file():
+        routes.append(("opportunities/explore/value", "#ig-scope"))
     kr = snapshot.data["watchlist"]["kr"]
     if kr:
         routes.append(("stocks/" + kr[0]["ticker"], "#calc p"))
@@ -95,6 +98,36 @@ def audit(snapshot, axe, ticker, theme):
             for summary in loc(".series-notes summary").all():
                 summary.click()
             check("indicator notes")
+        elif route == "opportunities/explore/value":
+            if loc("#ig-tools").is_visible():
+                loc("#ig-tools").click()
+            loc("[data-ig-mode=all]").click()
+            for summary in loc("#ig summary").all():
+                summary.click()
+            check("industry screen and issuer evidence")
+            if loc("[data-ig-mode=early]").count():
+                loc("[data-ig-mode=early]").click()
+                if loc("#rb-matches").is_visible():
+                    loc("#rb-matches").click()
+                    loc("#ig-report details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+                    check("emerging business and valuation")
+                scan = json.loads((snapshot.folder / "industry-scan.json").read_text(encoding="utf-8"))
+                if loc("#ig-demand").count():
+                    loc("#ig-demand, #ig-demand details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+                    check("industry demand comparison")
+                if any(r.get("outlooks") for r in scan["rows"]):
+                    t = next(r["t"] for r in scan["rows"] if r.get("outlooks"))
+                    snapshot.visit(route + "/" + t, "#ig-title")
+                    loc("#ig-report details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+                    check("revenue guidance history")
+                if any(r["t"] == "IREN" for r in scan["rows"]):
+                    snapshot.visit(route + "/IREN", "#ig-title")
+                    page.wait_for_function("document.querySelector('#ig-title').textContent.includes('IREN')")
+                    loc("#ig-report details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+                    check("capacity and financing")
+                    if loc("#rb-past").count():
+                        loc("#rb-past, #rb-past details").evaluate_all("els=>els.forEach(e=>e.open=true)")
+                        check("historical scope and comparisons")
         elif route == "opportunities/explore/screener":
             loc("#scr-advanced>summary").click()
             loc(".discover-help summary").click()

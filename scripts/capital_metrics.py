@@ -2,6 +2,8 @@
 import datetime as dt
 import math
 
+import statement_scope
+
 
 OCF = "NetCashProvidedByUsedInOperatingActivities"
 CAPEX = "PaymentsToAcquirePropertyPlantAndEquipment"
@@ -46,7 +48,12 @@ def year_to_date(r, gaap):
             return values.pop() if len(values) == 1 else None
 
         revenue = value(r.get("tag"))
-        flow = cash_metrics(value(OCF), value(CAPEX), value("NetIncomeLoss"), revenue)
+        capex = value(CAPEX)
+        if r.get("cik") == statement_scope.IREN:
+            filed = min((x["filed"] for x in gaap[OCF]["units"]["USD"]
+                         if x.get("accn") == r["acc"] and x.get("filed")), default="")
+            capex, _, _ = statement_scope.capex(r["cik"], str(period[0]), str(period[1]), capex, filed, r["acc"])
+        flow = cash_metrics(value(OCF), capex, value("NetIncomeLoss"), revenue)
         compensation = value("ShareBasedCompensation")
         if compensation is not None and compensation >= 0:
             flow["sbc"] = compensation

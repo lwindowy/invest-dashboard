@@ -1,0 +1,602 @@
+{
+  "2022": {
+    "halves": [
+      {
+        "total": 674,
+        "n": 658,
+        "issuers": 446,
+        "faster": 302,
+        "median": -0.6
+      },
+      {
+        "total": 728,
+        "n": 709,
+        "issuers": 481,
+        "faster": 199,
+        "median": -4.51
+      }
+    ],
+    "matched": {
+      "total": 185,
+      "n": 173,
+      "ahead": 99,
+      "median": 1.44
+    }
+  },
+  "2023": {
+    "halves": [
+      {
+        "total": 720,
+        "n": 689,
+        "issuers": 475,
+        "faster": 370,
+        "median": 0.66
+      },
+      {
+        "total": 785,
+        "n": 762,
+        "issuers": 512,
+        "faster": 261,
+        "median": -2.86
+      }
+    ],
+    "matched": {
+      "total": 197,
+      "n": 185,
+      "ahead": 121,
+      "median": 2.36
+    }
+  },
+  "2024": {
+    "halves": [
+      {
+        "total": 671,
+        "n": 653,
+        "issuers": 448,
+        "faster": 386,
+        "median": 1.28
+      },
+      {
+        "total": 743,
+        "n": 724,
+        "issuers": 486,
+        "faster": 280,
+        "median": -1.46
+      }
+    ],
+    "matched": {
+      "total": 194,
+      "n": 185,
+      "ahead": 109,
+      "median": 1.17
+    }
+  },
+  "2025": {
+    "halves": [
+      {
+        "total": 644,
+        "n": 625,
+        "issuers": 423,
+        "faster": 397,
+        "median": 1.58
+      },
+      {
+        "total": 715,
+        "n": 696,
+        "issuers": 458,
+        "faster": 326,
+        "median": -0.43
+      }
+    ],
+    "matched": {
+      "total": 205,
+      "n": 195,
+      "ahead": 119,
+      "median": 2.06
+    }
+  },
+  "공공서비스": {
+    "halves": [
+      {
+        "total": 71,
+        "n": 66,
+        "issuers": 26,
+        "faster": 36,
+        "median": 1.33
+      },
+      {
+        "total": 85,
+        "n": 78,
+        "issuers": 25,
+        "faster": 27,
+        "median": -2.83
+      }
+    ],
+    "matched": {
+      "total": 10,
+      "n": 9,
+      "ahead": 5,
+      "median": 1.48
+    }
+  },
+  "교육·전문 서비스": {
+    "halves": [
+      {
+        "total": 116,
+        "n": 112,
+        "issuers": 44,
+        "faster": 62,
+        "median": 1.28
+      },
+      {
+        "total": 164,
+        "n": 161,
+        "issuers": 47,
+        "faster": 74,
+        "median": -0.97
+      }
+    ],
+    "matched": {
+      "total": 33,
+      "n": 32,
+      "ahead": 18,
+      "median": 1.9
+    }
+  },
+  "금속": {
+    "halves": [
+      {
+        "total": 30,
+        "n": 30,
+        "issuers": 11,
+        "faster": 16,
+        "median": 0.99
+      },
+      {
+        "total": 45,
+        "n": 43,
+        "issuers": 11,
+        "faster": 19,
+        "median": -0.61
+      }
+    ],
+    "matched": {
+      "total": 1,
+      "n": 1,
+      "ahead": 0,
+      "median": -8.88
+    }
+  },
+  "기계·컴퓨터": {
+    "halves": [
+      {
+        "total": 190,
+        "n": 186,
+        "issuers": 55,
+        "faster": 108,
+        "median": 1.4
+      },
+      {
+        "total": 156,
+        "n": 154,
+        "issuers": 50,
+        "faster": 56,
+        "median": -2.55
+      }
+    ],
+    "matched": {
+      "total": 16,
+      "n": 14,
+      "ahead": 6,
+      "median": -2.48
+    }
+  },
+  "기타 제조": {
+    "halves": [
+      {
+        "total": 24,
+        "n": 23,
+        "issuers": 7,
+        "faster": 14,
+        "median": 7.06
+      },
+      {
+        "total": 28,
+        "n": 28,
+        "issuers": 8,
+        "faster": 8,
+        "median": -7.24
+      }
+    ],
+    "matched": {
+      "total": 2,
+      "n": 2,
+      "ahead": 1,
+      "median": 5.36
+    }
+  },
+  "도매": {
+    "halves": [
+      {
+        "total": 28,
+        "n": 26,
+        "issuers": 11,
+        "faster": 5,
+        "median": -5.87
+      },
+      {
+        "total": 36,
+        "n": 35,
+        "issuers": 12,
+        "faster": 21,
+        "median": 2.31
+      }
+    ],
+    "matched": {
+      "total": 0,
+      "n": 0,
+      "ahead": 0,
+      "median": null
+    }
+  },
+  "레저·기타 서비스": {
+    "halves": [
+      {
+        "total": 66,
+        "n": 64,
+        "issuers": 21,
+        "faster": 40,
+        "median": 1.7
+      },
+      {
+        "total": 69,
+        "n": 67,
+        "issuers": 25,
+        "faster": 22,
+        "median": -3.71
+      }
+    ],
+    "matched": {
+      "total": 7,
+      "n": 7,
+      "ahead": 4,
+      "median": 6.7
+    }
+  },
+  "섬유·목재·인쇄": {
+    "halves": [
+      {
+        "total": 49,
+        "n": 49,
+        "issuers": 14,
+        "faster": 27,
+        "median": 0.6
+      },
+      {
+        "total": 45,
+        "n": 45,
+        "issuers": 14,
+        "faster": 21,
+        "median": -0.78
+      }
+    ],
+    "matched": {
+      "total": 0,
+      "n": 0,
+      "ahead": 0,
+      "median": null
+    }
+  },
+  "소매·외식": {
+    "halves": [
+      {
+        "total": 132,
+        "n": 128,
+        "issuers": 41,
+        "faster": 79,
+        "median": 1.44
+      },
+      {
+        "total": 133,
+        "n": 130,
+        "issuers": 43,
+        "faster": 48,
+        "median": -1.39
+      }
+    ],
+    "matched": {
+      "total": 15,
+      "n": 14,
+      "ahead": 10,
+      "median": 6.1
+    }
+  },
+  "소프트웨어·기업 서비스": {
+    "halves": [
+      {
+        "total": 865,
+        "n": 835,
+        "issuers": 286,
+        "faster": 440,
+        "median": 0.27
+      },
+      {
+        "total": 993,
+        "n": 968,
+        "issuers": 281,
+        "faster": 319,
+        "median": -1.72
+      }
+    ],
+    "matched": {
+      "total": 522,
+      "n": 493,
+      "ahead": 312,
+      "median": 1.76
+    }
+  },
+  "숙박·생활 서비스": {
+    "halves": [
+      {
+        "total": 28,
+        "n": 26,
+        "issuers": 10,
+        "faster": 10,
+        "median": -2.16
+      },
+      {
+        "total": 34,
+        "n": 33,
+        "issuers": 9,
+        "faster": 11,
+        "median": -1.49
+      }
+    ],
+    "matched": {
+      "total": 6,
+      "n": 5,
+      "ahead": 4,
+      "median": 2.75
+    }
+  },
+  "식품·담배": {
+    "halves": [
+      {
+        "total": 25,
+        "n": 25,
+        "issuers": 9,
+        "faster": 12,
+        "median": -0.68
+      },
+      {
+        "total": 41,
+        "n": 38,
+        "issuers": 13,
+        "faster": 16,
+        "median": -2.3
+      }
+    ],
+    "matched": {
+      "total": 2,
+      "n": 2,
+      "ahead": 0,
+      "median": -5.85
+    }
+  },
+  "운송": {
+    "halves": [
+      {
+        "total": 41,
+        "n": 41,
+        "issuers": 16,
+        "faster": 24,
+        "median": 1.05
+      },
+      {
+        "total": 76,
+        "n": 74,
+        "issuers": 16,
+        "faster": 17,
+        "median": -6.53
+      }
+    ],
+    "matched": {
+      "total": 5,
+      "n": 5,
+      "ahead": 3,
+      "median": 3.22
+    }
+  },
+  "운송 장비": {
+    "halves": [
+      {
+        "total": 57,
+        "n": 57,
+        "issuers": 21,
+        "faster": 33,
+        "median": 4.25
+      },
+      {
+        "total": 61,
+        "n": 59,
+        "issuers": 22,
+        "faster": 27,
+        "median": -2.36
+      }
+    ],
+    "matched": {
+      "total": 5,
+      "n": 5,
+      "ahead": 2,
+      "median": -2.37
+    }
+  },
+  "의료 서비스": {
+    "halves": [
+      {
+        "total": 42,
+        "n": 41,
+        "issuers": 14,
+        "faster": 20,
+        "median": -0.53
+      },
+      {
+        "total": 54,
+        "n": 52,
+        "issuers": 18,
+        "faster": 22,
+        "median": -1.78
+      }
+    ],
+    "matched": {
+      "total": 2,
+      "n": 2,
+      "ahead": 0,
+      "median": -13.06
+    }
+  },
+  "의료·정밀기기": {
+    "halves": [
+      {
+        "total": 251,
+        "n": 243,
+        "issuers": 80,
+        "faster": 130,
+        "median": 1.59
+      },
+      {
+        "total": 269,
+        "n": 264,
+        "issuers": 81,
+        "faster": 114,
+        "median": -1.41
+      }
+    ],
+    "matched": {
+      "total": 50,
+      "n": 48,
+      "ahead": 26,
+      "median": 1.37
+    }
+  },
+  "전자·전기": {
+    "halves": [
+      {
+        "total": 234,
+        "n": 223,
+        "issuers": 75,
+        "faster": 128,
+        "median": 2.77
+      },
+      {
+        "total": 198,
+        "n": 194,
+        "issuers": 71,
+        "faster": 78,
+        "median": -3.63
+      }
+    ],
+    "matched": {
+      "total": 24,
+      "n": 20,
+      "ahead": 13,
+      "median": 10.01
+    }
+  },
+  "전체": {
+    "halves": [
+      {
+        "total": 2709,
+        "n": 2625,
+        "issuers": 891,
+        "faster": 1455,
+        "median": 0.9
+      },
+      {
+        "total": 2971,
+        "n": 2891,
+        "issuers": 919,
+        "faster": 1066,
+        "median": -2.16
+      }
+    ],
+    "matched": {
+      "total": 782,
+      "n": 738,
+      "ahead": 448,
+      "median": 1.77
+    }
+  },
+  "정유·소재": {
+    "halves": [
+      {
+        "total": 33,
+        "n": 33,
+        "issuers": 9,
+        "faster": 21,
+        "median": 2.44
+      },
+      {
+        "total": 20,
+        "n": 20,
+        "issuers": 7,
+        "faster": 5,
+        "median": -10.05
+      }
+    ],
+    "matched": {
+      "total": 0,
+      "n": 0,
+      "ahead": 0,
+      "median": null
+    }
+  },
+  "통신": {
+    "halves": [
+      {
+        "total": 97,
+        "n": 94,
+        "issuers": 30,
+        "faster": 49,
+        "median": 0.27
+      },
+      {
+        "total": 87,
+        "n": 85,
+        "issuers": 30,
+        "faster": 34,
+        "median": -1.39
+      }
+    ],
+    "matched": {
+      "total": 26,
+      "n": 25,
+      "ahead": 12,
+      "median": -0.74
+    }
+  },
+  "화학·의약": {
+    "halves": [
+      {
+        "total": 248,
+        "n": 242,
+        "issuers": 97,
+        "faster": 163,
+        "median": 11.14
+      },
+      {
+        "total": 325,
+        "n": 315,
+        "issuers": 115,
+        "faster": 109,
+        "median": -13.6
+      }
+    ],
+    "matched": {
+      "total": 53,
+      "n": 51,
+      "ahead": 31,
+      "median": 12.92
+    }
+  }
+}

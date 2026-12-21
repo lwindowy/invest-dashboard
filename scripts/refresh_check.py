@@ -132,6 +132,15 @@ def verify_history(before, after):
     for acc, outcome in prior.get("outcomes", {}).items():
         if study.get("outcomes", {}).get(acc) != outcome:
             raise ValueError(f"{acc} 최초 후속 매출 변경")
+    if (after.get("industryScan", {}).get("fresh") is False and
+            (after.get("industryHistory") or {}) != (before.get("industryHistory") or {})):
+        raise ValueError("산업별 관찰 보류 중 이력 변경")
+    for group in ("samples", "outcomes", "signals", "signalReviews",
+                  "firstLook", "firstReturn", "firstDetection", "thirdYear"):
+        new = (after.get("industryHistory") or {}).get(group, {})
+        for key, old in (before.get("industryHistory") or {}).get(group, {}).items():
+            if new.get(key) != old:
+                raise ValueError(f"{key} 산업별 최초 관측 기록 변경")
     log = after["weeklyAudit"]
     for week, old in before.get("weeklyAudit", {}).items():
         slot = log.get(week)
@@ -150,6 +159,72 @@ def verify_history(before, after):
             raise ValueError(f"{week} 주간 승인 상한 또는 중복 확인 필요")
 
 
+def verify_capture(log, day):
+    first = log["firstLook"]
+    repeated, detected, outcomes = log["firstReturn"], log["firstDetection"], log["thirdYear"]
+    if (log.get("asOf") != day or not set(detected) <= set(repeated) <= set(first)
+            or not set(outcomes) <= set(first)):
+        raise ValueError("산업별 첫 비교 관찰 날짜 또는 발행사 불일치")
+    for key, start in first.items():
+        if not start["end"] <= start["day"] <= day or start["sales"] <= 0:
+            raise ValueError(f"{key} 첫 비교 시점 또는 매출 불일치")
+        for record in (repeated.get(key), detected.get(key)):
+            if not record:
+                continue
+            elapsed = (dt.date.fromisoformat(record["day"]) - dt.date.fromisoformat(start["day"])).days
+            if (start["growth"] or start["signal"] or not 0 < elapsed <= 365 or start["acc"] == record["acc"]
+                    or not start["end"] < record["end"] <= record["day"] <= day):
+                raise ValueError(f"{key} 미포착 기업 후속 확인 불일치")
+        if (key in detected and (detected[key]["day"] < repeated[key]["day"] or
+                                 not (detected[key]["growth"] or detected[key]["signal"]))):
+            raise ValueError(f"{key} 추가 포착 근거 불일치")
+        if key in outcomes:
+            item = outcomes[key]
+            gap = (dt.date.fromisoformat(item["end"]) - dt.date.fromisoformat(start["end"])).days
+            if (abs(gap-365*3) > 11 or start["acc"] == item["acc"] or
+                    not item["end"] <= item["day"] <= day or item["sales"] < 0
+                    or not all(type(item[k]) in (float, int) and math.isfinite(item[k]) for k in ("sales", "op"))):
+                raise ValueError(f"{key} 3년 후속 실적 불일치")
+
+
+def verify_industry(data, scan):
+    meta = data["industryScan"]
+    rows = scan["rows"]
+    if (scan.get("generated_at") != data["generated_at"] or scan.get("day") != data["reviewDay"]
+            or meta != dict(version=scan["version"], fresh=scan["fresh"], **scan["stats"])
+            or len(rows) != meta["count"] or len({r["cik"] for r in rows}) != len(rows)
+            or len({r["t"] for r in rows}) != len(rows)
+            or sum(r["status"] == "research" for r in rows) != meta["research"]
+            or (not meta["fresh"] and meta["research"])):
+        raise ValueError("가치·성장 분석 시각, 건수 또는 수집 상태 불일치")
+    if "emerging" not in meta:
+        return
+    if meta["fresh"]:
+        verify_capture(data["industryHistory"], scan["day"])
+    if (sum(bool(r.get("signal")) for r in rows) != meta["emerging"]
+            or sum(bool(r["growthPass"]) for r in rows) != meta["growth"]
+            or sum("cheap" in r["value"] for r in rows) != meta["comparable"]):
+        raise ValueError("초기 변화·성장·비교 건수 불일치")
+    for r in rows:
+        book = r.get("book", {})
+        checks = book.get("checks") or {}
+        if r.get("signal"):
+            labels = [s for key in ("clear", "fail", "missing") for s in checks.get(key, [])]
+            if not book.get("trigger") or len(labels) != 8 or len(set(labels)) != 8 or r.get("scopeConflict"):
+                raise ValueError(f'{r["t"]} 초기 변화 재무 검사 불일치')
+        if book.get("clue"):
+            ttm, rel = book["ttm"], book["relative"]
+            if (not r.get("signal") or len(checks.get("clear", [])) != 8 or ttm["asof"] > scan["day"]
+                    or min(ttm["margin"], ttm["cashYield"], ttm["ownerYield"]) <= 0
+                    or rel["ps"]["gap"] < 20 or rel["cashYield"]["gap"] < 0):
+                raise ValueError(f'{r["t"]} 공시 실적 가격 조건 불일치')
+        if drivers := book.get("drivers"):
+            parts = drivers["lines"]
+            if (not r["end"] <= drivers["filed"] <= scan["day"]
+                    or sum(x["now"] for x in parts) != r["sales"] or sum(x["prior"] for x in parts) != r["base"]):
+                raise ValueError(f'{r["t"]} 부문 매출 합계 또는 공시일 불일치')
+
+
 def verify_output(folder, previous):
     data = load_dashboard(folder / "dashboard.json")
     verify_history(previous, data)
@@ -162,6 +237,9 @@ def verify_output(folder, previous):
         if len(rows) != len({s["ticker"] for s in rows}):
             raise ValueError(f"{market} 관심 종목 중복")
     verify_stock_files(folder, data)
+    if data.get("industryScan"):
+        scan = json.loads((folder / "industry-scan.json").read_text(encoding="utf-8"))
+        verify_industry(data, scan)
     if not data.get("replay", {}).get("counts"):
         raise ValueError("주간 후처리 결과 누락")
     print(f"갱신 검사 통과 · 주간 이력 {len(data['weeklyAudit'])}주 · 차트 {len(history)}개")

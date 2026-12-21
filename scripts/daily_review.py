@@ -8,26 +8,22 @@ from pathlib import Path
 from statistics import median
 
 import capital_metrics
+from emerging import SALES_TAGS, growth_rule as core
+import fundamentals
+import statement_scope
 import sec
 from hidden import read
 from sector_radar import expand
 
 DAY_LIMIT = 20
 FACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json"
-SALES = "RevenueFromContractWithCustomerExcludingAssessedTax"
-
-
-def core(r):
-    return (r.get("tag") in (SALES, "Revenues") and r["base"] >= 10_000_000
-            and r["growth"] >= 15 and r["prior"] is not None and r["prior"] >= 10
-            and r["op"] is not None and r["old"] is not None
-            and r["op"] > 0 and r["sales"] > 0 and r["op"]/r["sales"] > r["old"]/r["base"])
+SALES = SALES_TAGS[0]
 
 
 def lane(r):
     if core(r):
         return "성장"
-    if (r.get("tag") not in (SALES, "Revenues") or r["base"] < 10_000_000
+    if (r.get("scopeConflict") or r.get("tag") not in SALES_TAGS or r["base"] < 10_000_000
             or None in (r["prior"], r["op"], r["old"]) or r["sales"] <= 0):
         return None
     if r["op"] < 0 and r["old"] < r["op"] and r["growth"] >= 10:
@@ -110,6 +106,8 @@ def metrics(r, facts):
 
 
 def decide(r, m, industry):
+    if r.get("scopeConflict") or r.get("tag") == "partial":
+        return "자료 부족", "연결 매출 범위 미확인"
     checks = [
         ("cash", lambda v: v > 0, "누적 영업현금흐름"),
         ("liquidity", lambda v: v >= 1.2, "유동비율"),
@@ -166,7 +164,8 @@ def validated_review(review, candidates, state, sectors, monday, day):
         return None
     r = candidates.get(review["acc"])
     status = state["done"].get(review["acc"])
-    if not r or status not in REVIEWABLE or review["ticker"] != r["t"]:
+    if (not r or r.get("scopeConflict") or r.get("tag") == "partial"
+            or status not in REVIEWABLE or review["ticker"] != r["t"]):
         return None
     if status == "조건부 검토":
         required.update(("cause", "recovery"))
@@ -216,12 +215,39 @@ def retain_notes(state, prior):
                 continue
             if notes.get(r["acc"], {}).get("date", "") >= batch["date"]:
                 continue
-            fields = ("ticker", "acc", "cik", "status", "reason", "scale", "metrics", "comparison", "hn")
+            fields = ("ticker", "acc", "cik", "status", "reason", "scale", "priorScale", "metrics", "comparison", "hn")
             annual = r.get("annual") or {}
             notes[r["acc"]] = dict(sector=sector, date=batch["date"],
                                    annual={k: annual[k] for k in ("url", "form", "filed", "checks", "evidence") if k in annual},
                                    **{k: r[k] for k in fields if k in r})
     state["notes"] = notes
+
+
+def reconcile_scales(data, universe):
+    """Correct the cached segment denominator only for the same verified, unchanged filing.
+
+    Preserve the original numbers, decision, date, queue and history even on a paused day.
+    Never apply a later filing, a correction to a different quarter or a new review.
+    """
+    frames = [r for r in universe.get("rows", []) if r.get("cik") == statement_scope.IREN
+              and r.get("acc") == statement_scope.Q1]
+    if len(frames) != 1 or not data.get("dailyReview"):
+        return
+    r = frames[0]
+    if (r.get("t") != "IREN" or r.get("tag") != statement_scope.TOTAL or r.get("scopeConflict")
+            or r.get("end") != "2026-09-30" or r.get("growth") != -5
+            or (r.get("sales"), r.get("base")) != (228_000_000, 240_000_000)):
+        return
+    state = deepcopy(data["dailyReview"])
+    records = [item for group in state.get("bySector", {}).values() for item in group.get("results", [])]
+    records += state.get("results", []) + list(state.get("notes", {}).values())
+    for item in records:
+        old = item.get("scale") or {}
+        if (item.get("ticker") == r["t"] and item.get("acc") == r["acc"]
+                and item.get("cik", r["cik"]) == r["cik"] and old.get("end") == r["end"]
+                and old.get("growth") == 2757.14 and "priorScale" not in item):
+            item.update(priorScale=old, scale=fundamentals.scale(r))
+    data["dailyReview"] = state
 
 
 def run(data, previous, universe, today, get=read, reviews=None, compare=None, companies=None):
@@ -291,7 +317,7 @@ def run(data, previous, universe, today, get=read, reviews=None, compare=None, c
             m = metrics(r, get(FACTS % r["cik"]))
             code = sic.get(str(r["cik"]))
             peers = [x["growth"] for x in pool if code and sic.get(str(x["cik"])) == code
-                     and x["cik"] != r["cik"] and x.get("tag") == r["tag"]
+                     and not x.get("scopeConflict") and x["cik"] != r["cik"] and x.get("tag") == r["tag"]
                      and abs((dt.date.fromisoformat(x["end"])-dt.date.fromisoformat(r["end"])).days)<=31]
             status, reason = decide(r,m,peers)
             item.update(status=status, reason=reason, metrics=m)

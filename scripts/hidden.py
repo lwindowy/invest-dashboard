@@ -9,6 +9,7 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 import sec
+import statement_scope as scope
 
 LIST = sec.EXCHANGE
 BASE = "https://data.sec.gov/api/xbrl/frames/us-gaap/{}/USD/CY{}.json"
@@ -59,7 +60,11 @@ def build(today, get=read, directory=None):
     op, old = frame(OP, q, get), frame(OP, q-4, get)
     rows = []
     for cik, (name, ticker, exchange) in companies.items():
-        for tag, frames in zip(SALES, sales):
+        candidates = list(zip(SALES, sales))
+        # This issuer splits AI revenue and total revenue starting in FY27.
+        if cik == scope.IREN and label(q) >= "2026Q3":
+            candidates.reverse()
+        for tag, frames in candidates:
             a, b, c, d = [frames[i].get(cik) for i in (0, 4, 1, 5)]
             if a and b and a["val"] >= 0 and b["val"] > 0 and comparable(a, b, 365):
                 break
@@ -79,6 +84,15 @@ def build(today, get=read, directory=None):
         rows.append(dict(cik=cik, name=name, t=ticker, exchange=exchange, end=a["end"],
                          tag=tag, sales=a["val"], base=b["val"], growth=growth, prior=prior,
                          op=profit(op,a), old=profit(old,b), acc=a["accn"]))
+        # A second, different value in this same report may reflect a segment.
+        # Flag the collision rather than choosing whichever produces higher growth.
+        if cik not in (scope.IREN, 1876042):
+            for other, records in candidates:
+                alt = records[0].get(cik)
+                if (tag != other and alt and alt["accn"] == a["accn"]
+                        and (alt["start"], alt["end"]) == (a["start"], a["end"])
+                        and alt["val"] != a["val"]):
+                    rows[-1]["scopeConflict"] = True
     if not rows:
         raise ValueError("비교 가능한 기업 없음")
     return dict(fetched=today.isoformat(), quarter=label(q), listed=len(companies), rows=rows,
@@ -111,6 +125,7 @@ def correct_scope(data):
     # Circle 2026Q3 10-Q 손익계산서. 계약 매출에는 준비금 수익이 빠진다.
     # https://www.sec.gov/Archives/edgar/data/1876042/000187604226000311/crcl-20260930.htm
     for r in data["rows"]:
+        scope.correct_frame(r)
         if r["cik"] != 1876042:
             continue
         if r["acc"] == "0001876042-26-000311":

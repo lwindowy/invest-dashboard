@@ -24,7 +24,7 @@ PAUSE = 0.15
 
 # 보여 줄 공시 종류와 한글 이름
 FORMS = {
-    "10-K": "연간보고서", "10-Q": "분기보고서", "8-K": "수시공시", "20-F": "연간보고서 (외국기업)", "6-K": "수시공시 (외국기업)",
+    "8-K/A": "수시공시 변경", "10-K": "연간보고서", "10-Q": "분기보고서", "8-K": "수시공시", "20-F": "연간보고서 (외국기업)", "6-K": "수시공시 (외국기업)",
     "S-1": "증권 신고서", "S-3": "증권 발행 신고", "S-3ASR": "증권 발행 신고", "F-3": "증권 발행 신고", "F-3ASR": "증권 발행 신고",
     "424B2": "증권 발행 (투자설명서)", "424B3": "증권 발행 (투자설명서)", "424B4": "증권 발행 (투자설명서)",
     "424B5": "증권 발행 (투자설명서)", "424B7": "증권 발행 (투자설명서)",
@@ -32,7 +32,8 @@ FORMS = {
 }
 # 8-K 항목 번호의 뜻 (자주 나오는 것만)
 ITEMS = {"1.01": "주요 계약 체결", "1.02": "주요 계약 종료", "2.01": "인수·매각 완료", "2.02": "실적 발표", "2.03": "채무 발생",
-         "2.05": "구조조정", "3.02": "미등록 증권 판매", "4.02": "재무제표 정정", "5.02": "임원·이사 변동", "5.07": "주주총회 결과",
+         "1.03": "파산·법정관리", "3.01": "상장유지 관련 통지", "4.01": "감사인 변경",
+         "2.05": "구조조정", "3.02": "미등록 증권 판매", "4.02": "기존 재무제표 신뢰 철회", "5.02": "임원·이사 변동", "5.07": "주주총회 결과",
          "7.01": "공정공시", "8.01": "기타 사건"}
 # Form 4 거래 코드
 CODES = {"P": "매수(P)", "S": "매도(S)", "A": "회사로부터 받음", "M": "옵션 행사", "F": "세금 납부용 처분",
@@ -192,11 +193,16 @@ def total_value(rows):
     return value
 
 
-def parse_form4(cik, filing):
+def parse_form4(cik, filing, *, content=None, verify=False):
     """Form 4 한 건에서 보통주 거래를 읽는다."""
     doc = filing["primaryDocument"].split("/")[-1]      # 화면용 변환 경로(xslF345X06/)를 떼면 원본 XML이다
     acc = filing["accessionNumber"].replace("-", "")
-    root = ET.fromstring(get(f"{ARCHIVE}/{int(cik)}/{acc}/{doc}").content)
+    if content is None:
+        content = get(f"{ARCHIVE}/{int(cik)}/{acc}/{doc}").content
+    root = ET.fromstring(content)
+    if verify and (text(root, "documentType") != "4" or int(text(root, "issuer/issuerCik")) != int(cik)
+                   or len(children(root, "reportingOwnerId")) != 1):
+        raise ValueError("Form 4 발행사·신고자 확인 필요")
     rel = next(iter(children(root, "reportingOwnerRelationship")), None)
     role = (text(rel, "officerTitle") if rel is not None and text(rel, "isOfficer") in ("1", "true") else "") or \
            ("이사" if rel is not None and text(rel, "isDirector") in ("1", "true") else "") or \
@@ -238,7 +244,7 @@ def company(ticker, cik, old, today):
     filings = []
     for f in rows:
         if f["form"] in FORMS and f["filingDate"] >= since_filings and len(filings) < 10:
-            items = [ITEMS[i] for i in (f.get("items") or "").split(",") if i in ITEMS]
+            items = [ITEMS[i.strip()] for i in (f.get("items") or "").split(",") if i.strip() in ITEMS]
             filings.append({"date": f["filingDate"], "form": f["form"], "label": FORMS[f["form"]], "items": items,
                             "acc": f["accessionNumber"],
                             "url": f"{ARCHIVE}/{int(cik)}/{f['accessionNumber'].replace('-', '')}/{f['primaryDocument']}"})
@@ -266,7 +272,9 @@ def company(ticker, cik, old, today):
     summary = {"buy_count": len(buys), "buy_value": total_value(buys),
                "sell_count": len(sells), "sell_value": total_value(sells),
                "sell_planned": sum(1 for r in sells if r["planned"])}
+    has_amendment = any(f["form"] == "4/A" and f["filingDate"] >= since_filings for f in rows)
     return {"cik": int(cik), "filings": filings, "insider": insider, "form4_seen": form4_seen,
+            "form4_amended": has_amendment,
             "form4_total": len(forms), "form4_missing": len(forms) - len(form4_seen), "summary": summary}
 
 
