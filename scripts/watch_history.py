@@ -118,9 +118,10 @@ def goal_snapshot(note):
     for kind in ("quarter", "year"):
         for g in note.get("goals", {}).get(kind, {}).get("latest", []):
             final = (g.get("revisions") or [g])[-1]
-            result[kind + "/" + g["end"]] = dict(
+            result[kind + "/" + (g.get("fiscal") or g["end"])] = dict(
                 kind=kind,
                 end=g["end"],
+                fiscal=g.get("fiscal"),
                 low=final["low"],
                 high=final["high"],
                 url=final["url"],
@@ -152,6 +153,8 @@ def compare_goals(new, previous):
     for key, x in new.items():
         old = previous.get(key)
         label = x["end"] + (" 연간" if x["kind"] == "year" else " 분기")
+        if x.get("fiscal"):
+            label = f"{x['fiscal'][:4]}년 {int(x['fiscal'][5:7]) // 3}분기"
         if not old:
             diffs.append(event("guidance", f"{label} 매출 목표 {span(x)}백만 달러를 확인했습니다.", x["url"]))
         elif (x["low"], x["high"]) != (old["low"], old["high"]):
@@ -170,6 +173,15 @@ def compare_goals(new, previous):
 
 def compare_evidence(note, baseline, diffs):
     op = note.get("operations") or {}
+    balances = op.get("balances") or {}
+    if balances and not balances.get("previous"):
+        state = [balances["end"], balances["url"], balances["rows"]]
+        if baseline.get("balances") != state:
+            changes = [f"{p['label']} {p['rate']:+.1f}%" for p in balances["rows"][:3]]
+            diffs.append(
+                event("report", balances["end"] + " 영업 지표 전년비 · " + " · ".join(changes), balances["url"])
+            )
+            baseline["balances"] = state
     release = op.get("release") or {}
     old = baseline.get("release") or {}
     if release and not release.get("archived"):

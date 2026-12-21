@@ -382,8 +382,20 @@ def statements(cik, since=None, splits=None):
     periods, _ = merged(gaap, ["us-gaap:WeightedAverageNumberOfSharesOutstandingBasic"], False, False, None, splits)
     basic = {end: n for (start, end), n in periods.items() if n > 0 and 80 <= days(start, end) <= 100}
     shares_q = [{"end": d, "shares": basic[d]} for d in sorted(basic)][-12:]
-    return {"entity": data.get("entityName"), "currency": currency, "annual": annual[-YEARS:], "quarterly": quarterly[-QUARTERS:], "ttm": ttm,
-            "shares_basic_q": shares_q}
+    result = {"entity": data.get("entityName"), "currency": currency, "annual": annual[-YEARS:],
+              "quarterly": quarterly[-QUARTERS:], "ttm": ttm, "shares_basic_q": shares_q}
+    if currency == "USD" and quarterly:
+        # Same companyfacts response, no extra request. A missing operating
+        # indicator cannot prevent publication of the financial statements.
+        import watch_disclosures
+        try:
+            today = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()
+            signals = watch_disclosures.from_companyfacts(data, int(cik), quarterly, today)
+            if signals:
+                result["operatingFacts"] = signals
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            print(f"[참고] 공시 영업 지표 {cik}: {type(exc).__name__}", file=sys.stderr)
+    return result
 
 
 def strip_html(raw):

@@ -128,10 +128,21 @@ class Operating(TestCase):
             "Forward-Looking Statements. Annual recurring revenue was $55 million.",
             "Total backlog was 18 billion.",
             "Total backlog was $30 thousand.",
+            "Optum Insight revenues grew and the revenue backlog was $32.9 billion.",
+            "The contract revenue backlog was $32.1 billion.",
         ):
             with self.subTest(text=text):
                 self.assertEqual(metrics(text), [])
         self.assertFalse(metrics("Total launch backlog of 98 launches"))
+        heading = "Additional Third Quarter 2026 Financial Highlights Revenue backlog 1 was approximately $132.5 billion."
+        self.assertFalse(metrics(heading))
+        self.assertEqual(evidence.metrics(1769628, heading)[0]["value"], 132_500_000_000)
+        self.assertFalse(
+            evidence.metrics(
+                2488,
+                "For the full year 2025, Data Center segment revenue was a record $16.6 billion, up 32% year-over-year.",
+            )
+        )
         self.assertEqual(evidence.metrics(1819994, "Total launch backlog of 98 launches")[0]["value"], 98)
 
     def test_release_issuer_primary_file_and_older_material(self):

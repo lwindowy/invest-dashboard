@@ -6,10 +6,12 @@ import json
 from pathlib import Path
 
 import watch_case as case
+import watch_disclosures
 import watch_evidence
 import watch_history
 import watch_markets as markets
 import watch_numbers as numbers
+import watch_outlooks
 import watch_sectors
 import watch_sources as sources
 
@@ -38,6 +40,7 @@ def coverage(note, today):
     picture = note["financial"]
     last = (picture.get("quarters") or [{}])[-1]
     op = note["operations"]
+    balances = op.get("balances") or {}
     release = op.get("release") or {}
     review = op.get("review") or {}
     identity = note["identity"]
@@ -53,6 +56,10 @@ def coverage(note, today):
         people=bool(note["leadership"].get("people") and not note["leadership"].get("verifyPeople")),
         operations=bool(
             op.get("drivers")
+            or op.get("orders")
+            or op.get("deferred")
+            or balances.get("rows")
+            and not balances.get("previous")
             or release.get("measures")
             and not release.get("archived")
             or review
@@ -97,7 +104,27 @@ def analyze(item, data, fin, rows, now, pool, extras=None, dart=None):
         picture.pop("efficiency", None)
         picture.pop("months", None)
     operations = watch_evidence.operating(item, data, row, company, picture, docs, today)
+    balances = watch_disclosures.comparable(item, company, picture, docs, today)
+    if balances and not balances["previous"]:
+        # When a scanned report and an original statement overlap, do not
+        # repeat a figure or hide a discrepancy behind a preferred source.
+        keep = []
+        for part in balances["rows"]:
+            key = part["key"]
+            available = operations.get(key) if key in ("orders", "deferred") else None
+            if not available:
+                keep.append(part)
+            elif (
+                available.get("now", available.get("amount")) != part["amount"]
+                or available.get("rate") != part["rate"]
+            ):
+                operations.pop(key, None)
+                operations["uncertain"] = True
+        balances["rows"] = keep
+    if balances.get("rows"):
+        operations["balances"] = balances
     team = case.leadership(item, data, row, people, docs, today)
+    watch_outlooks.retain(item, operations, today)
     goals = case.track(item, row, picture, operations, data, today)
     links = [
         dict(d, labels=[sources.CODES[k] for k in d.get("codes", []) if k in sources.CODES]) for d in docs[:10]
@@ -138,6 +165,7 @@ def state(note, item):
         or picture.get("newer")
         or picture.get("mismatch")
         or note["operations"].get("newRelease")
+        or note["operations"].get("uncertain")
         or not all(note["coverage"].values())
     ):
         return "partial"

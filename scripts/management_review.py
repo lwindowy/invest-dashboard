@@ -116,7 +116,8 @@ def reported(row, end, kind, saved, financials, receipt, today, *, year_filed=Fa
     return result
 
 
-def execution(row, company, today, guides=None, receipts=None, *, kind="quarter", extra=None, receipt=None):
+def execution(row, company, today, guides=None, receipts=None, *, kind="quarter", extra=None, receipt=None,
+              observed=None):
     """One record per fiscal period. Keep the earliest observed target and every later revision."""
     cik = row["cik"]
     if (row.get("scopeConflict") or company and (cik != company.get("cik") or company.get("currency") != "USD")):
@@ -131,6 +132,10 @@ def execution(row, company, today, guides=None, receipts=None, *, kind="quarter"
         entries.extend((UNVERIFIED if guides is None else guides).get(key, []))
     if archive:
         entries.extend((extra or {}).get(key, {}).get(kind, []))
+    if observed:
+        # Optional, issuer-matched watchlist disclosures. The public scan
+        # supplies no such input and retains its original decision path.
+        entries.extend(observed)
     if not entries or not (company or reference or archive):
         return []
     statements = defaultdict(list)

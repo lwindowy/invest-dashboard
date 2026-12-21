@@ -328,7 +328,15 @@ function createWatchResearch({esc,fmt,money,signed}) {
       const title=rel.archived?'이전 발표에서 확인한 수치':'실적 발표에서 읽은 수치';
       body+=examples?group(title,block):`<h4>${title}</h4>${block}`;
     }
-    if (!examples && !metrics.length && !op.drivers) body+='<p class="wr-foot">이 회사의 출하·가동·고객 지표는 아직 확인하지 못했습니다. 위의 업종별 항목은 다음 공시에서 검증할 가설입니다.</p>';
+    if (op.uncertain) body+='<p class="wr-alert">영업 지표의 원문 금액이나 변화율이 맞지 않아 해당 항목을 보류했습니다.</p>';
+    const pair=op.balances;
+    if (pair?.rows?.length) {
+      const values=table('공시 영업 지표',['항목',date(pair.base),date(pair.end),'전년비'],pair.rows.map(x=>[esc(x.label),m(x.prior),m(x.amount),pct(x.rate)]));
+      const sources=`<p class="wr-foot">${link(pair.priorUrl,'전년 공시')} · ${link(pair.url,date(pair.issued)+' 공시')}${pair.archive?' · 보관 원문':''}. 계약 잔액은 수익으로 인식되는 시점이 다를 수 있습니다. 재고·설비 증가는 수요와 함께 확인하세요.</p>`;
+      const title=(pair.previous?'이전 결산 영업 지표':'공시 영업 지표')+' · '+date(pair.end);
+      body+=pair.previous || examples?group(title,values+sources,false,'wr-balances'):`<h4>${title}</h4>${values}${sources}`;
+    }
+    if (!examples && !metrics.length && !op.drivers && (!pair || pair.previous) && !op.orders && !op.deferred) body+='<p class="wr-foot">이 회사의 출하·가동·고객 지표는 아직 확인하지 못했습니다. 위의 업종별 항목은 다음 공시에서 검증할 가설입니다.</p>';
     if (op.drivers?.lines?.length) {
       const x=op.drivers;
       body+=`<h4>무엇이 매출을 바꿨나</h4>`+
@@ -340,15 +348,22 @@ function createWatchResearch({esc,fmt,money,signed}) {
     if (bkg) body+=`<p>미이행 계약액은 ${m(bkg.now)}로 전년 동기 대비 ${pct(bkg.rate)}입니다. 계약이 취소되거나 늦어질 수 있습니다.</p>`;
     return group('사업 경쟁력과 수요',body,false,'wr-business');
   }
+  function reportingPeriod(x) {
+    const key=x.fiscal===true?x.end:x.fiscal;
+    if (!key) return date(x.end);
+    const label=esc(key.slice(0,4))+'년 '+Number(key.slice(5,7))/3+'분기';
+    return label+(number(x.actual)?' · '+date(x.end):'');
+  }
   function targets(kind,b) {
     if (!b?.summary) return '';
     const a=b.summary;
     const state={inside:'범위 내',above:'상단 초과',below:'하단 미달',unknown:'실적 미확인',pending:'기한 전'};
     const millions=v=>number(v)?fmt(v,2):'–';
     let notes=a.n?`<p>${a.n}건 중 최초 목표 범위 안에 ${a.inside}건, 상단 초과 ${a.above}건, 하단 미달 ${a.below}건입니다. 하단 이상 달성률은 <b>${rate(100*(a.n-a.below)/a.n)}</b>입니다.</p>`:'';
-    const rows=b.latest.map(x=>[link(x.url,date(x.end)),millions(x.low)+'~'+millions(x.high),millions(x.actual),state[x.state] || '대조 대기']);
-    notes+=table('최초 매출 목표와 실제 매출',['대상 결산','최초 범위','실제 매출','결과'],rows);
-    const changed=b.latest.flatMap(x=>(x.revisions||[]).map(y=>`<p class="wr-foot">${link(y.url,date(y.issued)+' 수정')} · ${date(x.end)} 전망 ${millions(y.low)}~${millions(y.high)}백만 달러</p>`));
+    const rows=b.latest.map(x=>[reportingPeriod(x),link(x.url,date(x.issued)),millions(x.low)+'~'+millions(x.high),millions(x.actual),state[x.state] || '대조 대기']);
+    notes+=table('최초 매출 목표와 실제 매출',['대상 결산','발표일','최초 범위','실제 매출','결과'],rows);
+    if (b.observed) notes+='<p class="wr-foot">최초 범위는 확보한 발표문 중 가장 이른 수치입니다. 그보다 앞선 발표가 있을 수 있습니다.</p>';
+    const changed=b.latest.flatMap(x=>(x.revisions||[]).map(y=>`<p class="wr-foot">${link(y.url,date(y.issued)+' 수정')} · ${reportingPeriod(x)} 전망 ${millions(y.low)}~${millions(y.high)}백만 달러</p>`));
     return `<h4>${kind} 매출 전망 · 백만 달러</h4>${notes}${changed.join('')}
       <p class="wr-foot">공시 원문과 연결한 전망 중 최근 ${rows.length}건을 표시합니다. 기한 전 ${a.pending}건과 실적 미확인 ${a.missing}건은 달성률에서 제외했습니다. ${a.changed}건 수정 중 ${a.cuts}건 하향. ${b.mirror?'실적 대조에 공개 재가공 자료를 포함했습니다.':''}</p>`;
   }
@@ -360,7 +375,7 @@ function createWatchResearch({esc,fmt,money,signed}) {
     } else body+='<p>현재 경영진 명단을 확인 중입니다.</p>';
     body+=targets('분기',g.quarter)+targets('연간',g.year);
     const fresh=(g.recent||[]).filter(x=>!g[x.kind]?.latest?.some(z=>z.issued===x.issued && z.end===x.end));
-    for (const x of fresh) body+=`<p>${link(x.url,date(x.issued)+' 매출 전망')} · ${date(x.end)} 결산 ${fmt(x.low,2)}~${fmt(x.high,2)}백만 달러</p>`;
+    for (const x of fresh) body+=`<p>${link(x.url,date(x.issued)+' 매출 전망')} · ${reportingPeriod(x)} 결산 ${fmt(x.low,2)}~${fmt(x.high,2)}백만 달러</p>`;
     if (!g.quarter && !g.year) body+='<p class="wr-foot">비교 가능한 최초 매출 목표와 실적 기록이 부족해 달성률을 계산하지 않았습니다.</p>';
     body+='<h4>보상과 내부자 거래</h4>';
     if (p) body+=`<p>${esc(p.name)} · ${date(p.end)} 기준 총보상 ${money(p.total,'USD')}${p.metric?' · 성과 지표 '+esc(p.metric):''}. ${link(p.url,'위임장 공시')}</p>`;

@@ -4,10 +4,12 @@ Do not store press-release text, treat management targets as actuals, infer
 contract performance from sales, or mix a segment with the consolidated group.
 """
 
+import datetime as dt
 import re
 from decimal import Decimal
 
 import management_guidance as guidance
+import watch_outlooks
 from watch_sources import archive_link, valid_date
 
 # CIK, metric id, Korean description, stage, scoped phrase, default unit.
@@ -258,6 +260,18 @@ def metrics(cik, raw):
         values = set()
         for match in rx.finditer(text):
             left = text[max(0, match.start() - 80) : match.start()]
+            if key in ("comm", "dc", "launchValue", "orders") and re.search(
+                r"\b(?:full[ -]year|year ended|fiscal year|annual)\b[^.?!•◦]{0,55}$", left, re.I
+            ):
+                continue
+            # An unqualified balance from a divisional paragraph (for
+            # example a subsidiary's contract revenue backlog) is unsafe.
+            if key in ("backlog", "backlogApprox") and (
+                left.strip()
+                and not re.search(r"(?:[.!?•◦▪]|company(?:[’']s)?|consolidated)\s*$", left, re.I)
+                and not (cik == 1769628 and re.search(r"\bFinancial Highlights\s*$", left, re.I))
+            ):
+                continue
             if key not in ("qubits", "ionqBacklog") and re.search(
                 r"\b(?:expect\w*|guidance|projected|target\w*|prior year|last year|year ago|"
                 r"previous quarter|formerly|compared (?:with|to)|pro forma|estimated|forecast\w*|"
@@ -268,7 +282,7 @@ def metrics(cik, raw):
                 continue
             if not issuer and re.search(
                 r"(?:\b(?:international|domestic|commercial|government|product|services?|subscription|current|short.term|long.term|noncurrent|"
-                r"cloud|segment|federal|division|organic|adjusted)|[’']s)\s+$",
+                r"cloud|segment|federal|division|organic|adjusted|contract)|[’']s)\s+$",
                 left,
                 re.IGNORECASE,
             ):
@@ -296,7 +310,7 @@ def earnings(docs):
     )
 
 
-def extract(ticker, cik, release, today):
+def extract(ticker, cik, release, today, years=None):
     if not release or not cik or not valid_date(release.get("date"), today, 365):
         return {}
     url, issued, acc = release.get("url"), release["date"], release.get("acc")
@@ -305,9 +319,31 @@ def extract(ticker, cik, release, today):
     text = guidance.exhibit_text(release)
     if not text:
         return {}
+    # A statement without a filing timestamp is useful for fiscal-year
+    # alignment only once the original annual filing window has elapsed.
+    past = dt.date.fromisoformat(issued) - dt.timedelta(days=150)
+    basis = watch_outlooks.calendar_basis(
+        [
+            r["end"]
+            for r in (years or [])
+            if valid_date(r.get("end"), today, 5 * 366)
+            and (r["end"] <= r["filed"] <= issued if r.get("filed") else r["end"] <= str(past))
+        ]
+    )
+    ranges = guidance.extract(ticker, cik, issued, url, text)
+    if not ranges and ticker not in guidance.ISSUERS:
+        ranges = watch_outlooks.extract(ticker, cik, issued, url, text, basis)
     goals = [
-        {"kind": kind, "issued": line[0], "end": line[1], "low": line[2], "high": line[3], "url": line[4]}
-        for kind, line in guidance.extract(ticker, cik, issued, url, text)
+        {
+            "kind": "quarter" if kind == "fiscal" else kind,
+            "issued": line[0],
+            "end": line[1],
+            "low": line[2],
+            "high": line[3],
+            "url": line[4],
+            **({"fiscal": True} if kind == "fiscal" else {}),
+        }
+        for kind, line in ranges
     ]
     return dict(issued=issued, url=url, acc=acc, measures=metrics(cik, text), goals=goals)
 
@@ -316,7 +352,11 @@ def operating(item, data, row, company, picture, docs, today):
     t, cik = item["ticker"], item.get("cik")
     if not cik or item.get("conflict"):
         return {}
-    release = extract(t, cik, company.get("release"), today) if company.get("cik") == cik else {}
+    release = (
+        extract(t, cik, company.get("release"), today, company.get("annual"))
+        if company.get("cik") == cik
+        else {}
+    )
     cached = (item.get("feed") or {}).get("exhibit") or {}
     if (
         valid_date(cached.get("issued"), today, 365)

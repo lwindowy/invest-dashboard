@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 import management_review
+import watch_outlooks
 from review_prices import finite
 from watch_numbers import compact
 from watch_sources import ACC, REPORTS, timestamp, valid_date
@@ -200,7 +201,14 @@ def leadership(item, data, row, people, docs, today):
 def track(item, row, picture, operations, data, today):
     """Use the existing dated history for unscanned issuers too. Mirror actuals are tagged."""
     cik = item.get("cik")
-    if not cik or picture.get("blocked") or picture.get("mismatch") or not picture.get("quarters"):
+    if (
+        not cik
+        or item.get("conflict")
+        or picture.get("blocked")
+        or picture.get("mismatch")
+        or not picture.get("quarters")
+        or picture.get("currency") != "USD"
+    ):
         return {}
     t = item["ticker"]
     latest = picture["quarters"][-1]
@@ -218,8 +226,10 @@ def track(item, row, picture, operations, data, today):
     )
     output = {}
     for kind, field in (("quarter", "outlooks"), ("year", "annualOutlooks")):
+        periods = {}
+        observed = watch_outlooks.observed(item, kind, today, company, periods)
         candidates = row.get(field) if row.get("end") == line["end"] and picture["kind"] == "sec" else None
-        if not candidates:
+        if not candidates or observed:
             candidates = management_review.execution(
                 line,
                 company,
@@ -227,6 +237,7 @@ def track(item, row, picture, operations, data, today):
                 kind=kind,
                 receipts=data.get("outlookReceipts"),
                 extra=data.get("guidanceUpdates"),
+                observed=observed,
             )
         linked = [
             x
@@ -234,10 +245,15 @@ def track(item, row, picture, operations, data, today):
             if x.get("linked") and issuer_url(x.get("url"), cik) and valid_date(x.get("issued"), today, 5 * 366)
         ]
         if linked:
+            for g in linked:
+                nominal = periods.get((g["issued"], g["url"], g["end"]))
+                if nominal:
+                    g["fiscal"] = nominal
             output[kind] = dict(
                 summary=management_review.summarize(linked),
                 latest=sorted(linked, key=lambda x: x["end"])[-4:],
                 mirror=picture["kind"] == "public",
+                observed=bool(observed),
             )
     release = operations.get("release") or {}
     if not release.get("archived"):
@@ -272,7 +288,7 @@ def calendar(item, stock, docs, operations, goals, now):
         )
     for kind in ("quarter", "year"):
         for x in goals.get(kind, {}).get("latest", []):
-            if x["state"] == "pending" and x["end"] >= str(today):
+            if x["state"] == "pending" and x["end"] >= str(today) and not x.get("fiscal"):
                 dates.append(
                     dict(
                         kind=kind,
@@ -282,7 +298,7 @@ def calendar(item, stock, docs, operations, goals, now):
                     )
                 )
     for x in goals.get("recent", []):
-        if not any(x["end"] == d["date"] and x["kind"] == d["kind"] for d in dates):
+        if not x.get("fiscal") and not any(x["end"] == d["date"] and x["kind"] == d["kind"] for d in dates):
             dates.append(
                 dict(
                     kind=x["kind"],

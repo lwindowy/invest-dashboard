@@ -456,7 +456,12 @@ class Budget:
             if result:
                 url, content = result
                 receipt = dict(date=newest["date"], acc=newest["acc"], url=url, text=content[:60000])
-                values = watch_evidence.extract(item["ticker"], item["cik"], receipt, today)
+                years = (
+                    company.get("annual")
+                    if company.get("cik") == item["cik"]
+                    else (feed.get("backup") or {}).get("annual")
+                )
+                values = watch_evidence.extract(item["ticker"], item["cik"], receipt, today, years)
                 if values:
                     feed["exhibit"] = values
         except Exception:
