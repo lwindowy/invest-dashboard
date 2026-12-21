@@ -62,6 +62,8 @@ def replay(source, temp, when=None, *, prepare=None, public=None):
     shutil.copyfile(source / "dashboard.json", temp / "prev.json")
     for name in ("financials", "history", "screener", "map"):
         shutil.copyfile(source / (name + ".json"), temp / (name + ".json"))
+    if (source / "market-research.json").exists():
+        shutil.copyfile(source / "market-research.json", temp / "market-research.json")
     universe = read(source / "hidden.json")
     fred_calls = []
     index_calls = []
@@ -104,6 +106,8 @@ def replay(source, temp, when=None, *, prepare=None, public=None):
         for name in ("Ticker", "Search", "download"):
             stack.enter_context(patch.object(yfinance, name, offline))
         stack.enter_context(patch.object(requests, "get", refused))
+        stack.enter_context(patch.object(fetch.market_refresh.market_sources, "live_accounts", offline))
+        stack.enter_context(patch.object(fetch.market_refresh.market_sources, "live_prices", offline))
         stack.enter_context(patch.object(fetch, "fetch_yahoo", lambda symbols: {}))
         stack.enter_context(patch.object(fetch, "errors", []))
         stack.enter_context(patch.object(fetch.hidden, "read",

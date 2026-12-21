@@ -1,0 +1,277 @@
+"""Bounded refresh, cache and publication checks for the research-only market screen."""
+
+import argparse
+import hashlib
+import json
+from collections import Counter
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import market_evidence
+import market_screen
+import market_sources
+import market_track
+from review_prices import recent
+
+VERSION = 1
+FILENAME = "market-research.json"
+MAX_BYTES = 28_000_000
+
+
+def encode(value):
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+def put(path, content):
+    if len(content) > MAX_BYTES:
+        raise ValueError("market file too large")
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(content)
+    tmp.replace(path)
+
+
+def digest(blob):
+    return hashlib.sha256(blob).hexdigest()
+
+
+def read_cache(path, summary):
+    if (
+        not path
+        or summary.get("version") != VERSION
+        or not summary.get("digest")
+        or not path.exists()
+        or path.stat().st_size > MAX_BYTES
+    ):
+        return None
+    blob = path.read_bytes()
+    if digest(blob) != summary["digest"]:
+        return None
+    report = json.loads(blob)
+    if (
+        report["version"] != VERSION
+        or report["asof"] != summary["asof"]
+        or report["generated"] != summary["generated"]
+        or len(report["rows"]) != summary["total"]
+    ):
+        return None
+    return report
+
+
+def business_date(now):
+    local = now.astimezone(market_sources.NY)
+    expected = local.date() - timedelta(days=int(local.hour < 17))
+    while expected.weekday() > 4:
+        expected -= timedelta(days=1)
+    return str(expected)
+
+
+def elapsed(stamp, now):
+    try:
+        return (now - datetime.fromisoformat(stamp)).total_seconds() / 3600
+    except (ValueError, TypeError):
+        return 1e9
+
+
+def collect_due(previous, now):
+    target = business_date(now)
+    since = elapsed(previous.get("attempt"), now)
+    if since < 0:
+        raise ValueError("market cache from the future")
+    if previous.get("session") != target:
+        return True
+    if previous.get("failed") or previous.get("lag"):
+        return since >= 4
+    return since >= 24
+
+
+def cached_input(old):
+    fields = set(old["fields"])
+    base = {t: {k: v for k, v in r.items() if k in fields} for t, r in old["rows"].items()}
+    return dict(day=old["accounts"], revision=old["revision"], excluded=old["excluded"], facts=base)
+
+
+def overview(rows):
+    coverage = Counter(x["status"] for x in rows.values())
+    waiting = Counter(x["reason"] for x in rows.values() if x["status"] == "hold")
+    return dict(
+        total=len(rows),
+        comparable=sum("wait" not in x for x in rows.values()),
+        priced=sum("price" in x for x in rows.values()),
+        sectors=len({x["industry"] for x in rows.values()}),
+        count=dict(coverage),
+        waiting=dict(waiting),
+        early=sum("early" in x for x in rows.values()),
+        relative=sum((x.get("early") or {}).get("stage") == "relative" for x in rows.values()),
+        tracked=sum("slot" in x for x in rows.values()),
+        attention=sum(bool(r.get("attention")) for r in rows.values() if "rank" in r),
+    )
+
+
+def build(inputs, batch, scan, previous, ledger, now, *, events=None):
+    today = now.date()
+    day = batch["day"]
+    if not recent(day, today, market_sources.MAX_PRICE) or not recent(inputs["day"], today, 7):
+        raise ValueError("expired market data")
+    facts = inputs["facts"]
+    market_sources.reference_prices(facts, batch, scan)
+    prices = batch["quotes"]
+    rows = market_screen.run(facts, prices, day)
+    demand = market_evidence.enrich(rows, scan, today)
+    # An explicit bankruptcy or non-reliance filing overrides the research
+    # list. It cannot be a new paper entry while its accounts are in doubt.
+    for row in rows.values():
+        if set(row.get("attention", ())) & {"1.03", "4.02"}:
+            row.update(status="hold", reason="notice")
+            row.pop("early", None)
+            row.pop("rank", None)
+        row.pop("slot", None)
+    market_screen.rank([r for r in rows.values() if r["status"] == "candidate"])
+    stats = overview(rows)
+    if stats["priced"] < len(facts) * 0.5 or stats["comparable"] < len(facts) * 0.1:
+        raise ValueError("insufficient market coverage")
+    generated = now.isoformat(timespec="seconds")
+    lag = day < business_date(now) or not recent(inputs["day"], today, 4)
+    updates = events or []
+    if not lag:
+        # Never synthesize moves from a failed join with a different directory.
+        updates = market_track.changes(
+            dict(rows=(previous or {}).get("rows", {}), events=updates), rows, str(today)
+        )
+        ledger = market_track.ledger(ledger, now, day, rows, prices)
+    report = dict(
+        version=VERSION,
+        generated=generated,
+        asof=day,
+        accounts=inputs["day"],
+        revision=inputs["revision"],
+        excluded=inputs["excluded"],
+        demand=demand,
+        fields=sorted({k for r in facts.values() for k in r}),
+        rows=rows,
+    )
+    meta = dict(
+        version=VERSION,
+        generated=generated,
+        asof=day,
+        accounts=inputs["day"],
+        lag=lag,
+        ledger=ledger,
+        events=updates,
+        **stats,
+    )
+    return report, meta
+
+
+def publish(data, previous, scan, folder, prior_path, warn=None, *, accounts=None, prices=None):
+    """Preserve tracking even if a previous large sidecar cannot be fetched.
+
+    The ledger lives in dashboard.json. The sidecar only contains repeatable,
+    public analysis. The rest of the site can still refresh during an outage.
+    """
+    old = (previous or {}).get("marketResearch", {})
+    now = datetime.fromisoformat(data["generated_at"])
+    if not now.tzinfo:
+        raise ValueError("market time requires a time zone")
+    target = folder / FILENAME
+    attempted = now.isoformat(timespec="seconds")
+    session = business_date(now)
+    cached = None
+    try:
+        if prior_path:
+            cached = read_cache(prior_path, old)
+        if (cached or old.get("failed") and not old.get("digest")) and not collect_due(old, now):
+            if cached:
+                put(target, encode(cached))
+            data["marketResearch"] = old
+            return
+        if cached and elapsed(old.get("sourceCheck"), now) < 23 and recent(cached["accounts"], now.date(), 4):
+            inputs = cached_input(cached)
+            checked = old["sourceCheck"]
+        else:
+            inputs = (accounts or market_sources.live_accounts)(now.date())
+            checked = attempted
+        batch = (prices or market_sources.live_prices)(now)
+        if cached and (batch["day"] < cached["asof"] or inputs["day"] < cached["accounts"]):
+            raise ValueError("research data moved backward")
+        panel, meta = build(
+            inputs, batch, scan or {}, cached, old.get("ledger", {}), now, events=old.get("events")
+        )
+        blob = encode(panel)
+        put(target, blob)
+        data["marketResearch"] = dict(
+            meta, attempt=attempted, session=session, digest=digest(blob), sourceCheck=checked
+        )
+    except Exception as exc:
+        if warn:
+            warn("전 산업 발굴 자료", type(exc).__name__)
+        fallback = (
+            old if cached else dict(version=VERSION, ledger=old.get("ledger", {}), events=old.get("events", []))
+        )
+        if cached:
+            put(target, encode(cached))
+        data["marketResearch"] = dict(fallback, failed=True, attempt=attempted, session=session)
+
+
+def verify(folder, previous, current):
+    old = (previous or {}).get("marketResearch", {})
+    meta = current.get("marketResearch", {})
+    if not old and not meta:
+        return
+    if meta.get("version") != VERSION:
+        raise ValueError("전 산업 자료 버전 누락")
+    for month, past in old.get("ledger", {}).items():
+        now = meta.get("ledger", {}).get(month)
+        if not now or any(now.get(k) != past.get(k) for k in ("observed", "created", "reference", "selected")):
+            raise ValueError("전 산업 관찰 대상 변경")
+        for t, pos in past["positions"].items():
+            new = now["positions"][t]
+            if any(new.get(k) != pos[k] for k in ("start", "entry", "stop") if k in pos):
+                raise ValueError("최초 관찰 가격 변경")
+            if any(new.get("marks", {}).get(k) != v for k, v in pos.get("marks", {}).items()):
+                raise ValueError("만기 기록 변경")
+    if not meta.get("digest") and meta.get("failed"):
+        return
+    report = read_cache(folder / FILENAME, meta)
+    if not report or any(meta[k] != v for k, v in overview(report["rows"]).items()):
+        raise ValueError("전 산업 본문과 요약 불일치")
+    rows = report["rows"]
+    ids = {r["cik"] for r in rows.values()}
+    if len(ids) != len(rows) or any(
+        x["t"] != t or not market_sources.SYMBOL.fullmatch(t) for t, x in rows.items()
+    ):
+        raise ValueError("발행사 중복")
+    slots = Counter(r["industry"] for r in rows.values() if r.get("slot"))
+    if max(slots.values(), default=0) > market_screen.SECTOR_SLOTS or slots.total() > market_screen.LIMIT:
+        raise ValueError("업종 집중 한도 초과")
+    for r in rows.values():
+        if r["status"] == "candidate" and (r.get("wait") or r["filed"] > report["asof"] or not r.get("rank")):
+            raise ValueError("시점 불일치")
+
+
+def replay(folder, cache=None):
+    data = json.loads((folder / "dashboard.json").read_bytes())
+    previous = dict(data)
+    scan = json.loads((folder / "industry-scan.json").read_bytes())
+    kwargs = {}
+    if cache:
+        kwargs.update(
+            accounts=lambda _: json.loads((cache / "facts.json").read_bytes()),
+            prices=lambda _: json.loads((cache / "prices.json").read_bytes()),
+        )
+    publish(data, previous, scan, folder, folder / FILENAME, print, **kwargs)
+    verify(folder, previous, data)
+    put(folder / "dashboard.json", encode(data))
+    meta = data["marketResearch"]
+    print(
+        {
+            k: meta.get(k)
+            for k in ("total", "count", "comparable", "relative", "asof", "accounts", "failed", "lag")
+        }
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--folder", type=Path, required=True)
+    parser.add_argument("--cache", type=Path, help="offline replay from normalized inputs only")
+    replay(**vars(parser.parse_args()))

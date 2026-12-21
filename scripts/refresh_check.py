@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 
+import market_refresh
 import watch_checks
 
 
@@ -251,6 +252,7 @@ def verify_output(folder, previous):
         if len(rows) != len({s["ticker"] for s in rows}):
             raise ValueError(f"{market} 관심 종목 중복")
     watch_checks.verify(previous, data)
+    market_refresh.verify(folder, previous, data)
     verify_stock_files(folder, data)
     if data.get("industryScan"):
         scan = json.loads((folder / "industry-scan.json").read_text(encoding="utf-8"))
