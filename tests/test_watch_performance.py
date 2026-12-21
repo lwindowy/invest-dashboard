@@ -103,6 +103,25 @@ class Numbers(unittest.TestCase):
         )
         self.assertEqual(numbers.preserve(dict(item, market="kr"), {}, [], TODAY), {})
 
+    def test_prior_year_amendment_does_not_block_a_later_saved_quarter_during_an_outage(self):
+        old = dict(numbers.financial_picture(sample(), [], TODAY), kind="sec", currency="USD")
+        amendment = dict(docs()[0], form="10-K/A", end="2025-12-31", date="2026-04-30")
+        item = dict(ticker=T, cik=CIK, market="us", report={"financial": old}, feed={"docs": [amendment]})
+        annual = dict(cik=CIK, currency="USD", annual=[dict(end="2025-12-31", revenue=400)])
+        for company in ({}, annual, dict(annual, quarterly=[dict(end="2025-12-31", revenue=100)])):
+            saved = numbers.financials(item, {}, company, str(TODAY), TODAY)
+            self.assertTrue(saved["waiting"])
+            self.assertEqual(saved["end"], END)
+        for current in (
+            dict(amendment, form="10-Q/A", end=END, date="2026-12-18"),
+            dict(amendment, end=None),
+            dict(amendment, form="8-K", codes=["4.02"], date="2026-12-19"),
+        ):
+            item["feed"]["docs"] = [current]
+            held = numbers.financials(item, {}, {}, None, TODAY)
+            self.assertEqual(held["blocked"], "correction")
+            self.assertNotIn("quarters", held)
+
     def test_period_alignment_dedup_and_business_over_legacy_code(self):
         def peer(cik, n=10):
             return dict(sic="4899", cik=cik, growth=n, sales=100 + n, base=100, end=END)

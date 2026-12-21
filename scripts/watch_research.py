@@ -81,7 +81,6 @@ def analyze(item, data, fin, rows, now, pool, extras=None, dart=None):
     company = (fin.get("companies") or {}).get(t) or {}
     view = dict(item, feed=dict(item.get("feed", {}), docs=docs))
     picture = numbers.financials(view, stock, company, fin.get("fetched"), today)
-    picture = numbers.preserve(item, picture, docs, today)
     if (
         row
         and row.get("end") == picture.get("end")

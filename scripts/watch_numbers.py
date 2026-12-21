@@ -453,6 +453,12 @@ def financials(item, stock, company, fetched, today):
         qs = dated_rows(fund.get("quarters") or [], today, "quarter", yahoo=True)
         if not ys and qs and item["market"] == "kr" and recent(fund.get("annualFetched"), today, 45):
             ys = dated_rows(fund.get("annual") or [], today, "year", yahoo=True)
+    # Compare amendments against the quarter we can actually display. When
+    # a feed disappears, an older 10-K/A must not invalidate a newer 10-Q.
+    candidate = dict(quarters=qs, end=qs[-1]["end"]) if qs else {}
+    retained = preserve(item, candidate, docs, today)
+    if retained.get("waiting") or retained.get("blocked"):
+        return retained
     if not qs and not ys:
         if cautions(docs, "", today):
             return dict(blocked="correction")
