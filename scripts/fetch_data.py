@@ -45,6 +45,7 @@ import industry_inputs
 import industry_history
 import industry_scan
 import filing_backup
+import sector_demand
 import research_profiles
 import kr_peers
 from refresh_check import load_dashboard, reuse_charts
@@ -1824,7 +1825,7 @@ def main():
     data["industryCache"] = (prev or {}).get("industryCache", {})
     data["industryHistory"] = (prev or {}).get("industryHistory", {})
     data["outlookReceipts"] = (prev or {}).get("outlookReceipts", {})
-    prepared = None
+    prepared, scan_result = None, {}
     try:
         prepared = industry_scan.context(universe, smap or {}, review_day)
         needed = (not industry_scan.current(data, universe, review_day) or bool(sec.stopped())
@@ -1842,11 +1843,15 @@ def main():
                 data["outlookReceipts"] = research_receipts.refresh(data["outlookReceipts"], review_day)
             except Exception as exc:
                 warn("과거 매출 전망 대조", type(exc).__name__)
-        result = industry_scan.build(data, universe, smap or {}, scr or {}, review_day, prepared, fin)
-        data["industryScan"] = industry_scan.save(out.parent, result)
-        data["industryHistory"] = industry_history.observe(data["industryHistory"], result, prepared[1], review_day)
+        scan_result = industry_scan.build(data, universe, smap or {}, scr or {}, review_day, prepared, fin)
+        data["industryScan"] = industry_scan.save(out.parent, scan_result)
+        data["industryHistory"] = industry_history.observe(data["industryHistory"], scan_result, prepared[1], review_day)
     except Exception as exc:
         warn("산업별 가치·성장 분석", type(exc).__name__)
+    try:
+        data["sectorDemand"] = sector_demand.build(data, scan_result, fin, review_day)
+    except Exception as exc:
+        warn("산업별 수요 근거", type(exc).__name__)
     data["sourceHealth"] = source_health(ctx, data, fin, universe, fred_ids)
     try:
         n_ai = ai_export.write(data, fin, out.parent / "ai")

@@ -1,0 +1,183 @@
+"""Offline reader of EDGAR filing exhibits and XBRL instances.
+
+Input is a directory of <ticker>.tar.gz or <cik>.tar.gz assets from
+https://github.com/loosygoosie/sec-dataset/releases/tag/library (2026-09-26).
+The website never processes XML or loads this archive. Never extract paths,
+execute archive code, or publish document text.
+"""
+import argparse
+import gzip
+import json
+import re
+import tarfile
+from collections import defaultdict
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+from lxml import etree
+
+NS = "{http://www.xbrl.org/2003/instance}"
+RPO = "RevenueRemainingPerformanceObligation"
+REVENUE = ("RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues")
+ACC = re.compile(r"[0-9]{10}-[0-9]{2}-[0-9]{6}")
+FILE = re.compile(r"[A-Za-z0-9_.-]+\.html?")
+CONFIG = Path(__file__).resolve().parents[1] / "config"
+
+
+def documents(archive, kinds):
+    with tarfile.open(archive, "r|gz") as tar:
+        for member in tar:
+            if not member.isfile() or member.size > 12_000_000:
+                continue
+            path = member.name
+            if not re.fullmatch(r"[0-9]+/(?:manifest\.json|xbrl/[0-9-]+\.xml\.gz|[A-Za-z0-9_.-]+\.txt\.gz)", path):
+                continue
+            if not any(path.endswith(k) for k in kinds):
+                continue
+            with tar.extractfile(member) as f:
+                if path.endswith(".gz"):
+                    with gzip.GzipFile(fileobj=f) as reader:
+                        body = reader.read(32_000_001)
+                else:
+                    body = f.read()
+            if len(body) > 32_000_000:
+                raise ValueError("document exceeds size limit")
+            yield path, body
+
+
+def manifest(path, body):
+    m = json.loads(body)
+    if (not str(m["cik"]).isdigit() or int(m["cik"]) != int(path.split("/")[0])
+            or not re.fullmatch(r"[A-Z][A-Z0-9.-]{0,9}", m["ticker"])):
+        raise ValueError("issuer mismatch")
+    return m
+
+
+def exhibits(archive, extra=False):
+    """Yield text in memory, with links rooted at the original SEC accession."""
+    suffixes = ["manifest.json", "_EX991.txt.gz"] + (["_10Q.txt.gz", "_10K.txt.gz"] if extra else [])
+    docs = dict(documents(archive, suffixes))
+    path, body = next((k, v) for k, v in docs.items() if k.endswith("/manifest.json"))
+    m = manifest(path, body)
+    cik = int(m["cik"])
+    for f in m["filings"]:
+        acc = f["acc"]
+        if not ACC.fullmatch(acc) or f["form"] not in ("8-K", "10-Q", "10-K"):
+            continue
+        kind = "EX-99.1" if f["form"] == "8-K" else f["form"]
+        wanted = [x for x in f["files"] if x["type"] == kind and FILE.fullmatch(x["name"])]
+        if len(wanted) != 1:
+            continue
+        name = wanted[0]["name"]
+        raw = docs.get(f'{cik}/{wanted[0]["file"]}')
+        if raw:
+            url = f'https://www.sec.gov/Archives/edgar/data/{cik}/{acc.replace("-", "")}/{name}'
+            yield dict(t=m["ticker"], cik=cik, acc=acc, filed=f["filed"], date=f.get("report"),
+                       form=f["form"], url=url, text=" ".join(raw.decode("utf-8").split()))
+
+
+def instance(raw, cik, filing):
+    """Only consolidated, single-unit USD and the exact end of this report."""
+    parser = etree.XMLParser(resolve_entities=False, load_dtd=False, no_network=True, huge_tree=False)
+    root = etree.fromstring(raw, parser)
+    if root.tag != NS+"xbrl" or root.getroottree().docinfo.doctype:
+        raise ValueError("invalid instance")
+    end = date.fromisoformat(filing["report"])
+    units, spans = set(), {}
+    for unit in root.iterfind(NS+"unit"):
+        if len(unit) == 1 and unit[0].tag == NS+"measure" and unit[0].text == "iso4217:USD":
+            if unit.nsmap.get("iso4217") == "http://www.xbrl.org/2003/iso4217":
+                units.add(unit.get("id"))
+    for c in root.iterfind(NS+"context"):
+        issuer = c.findtext(NS+"entity/"+NS+"identifier") or ""
+        if (not issuer.isdigit() or int(issuer) != cik or c.find(NS+"entity/"+NS+"segment") is not None
+                or c.find(NS+"scenario") is not None):
+            continue
+        if c.findtext(NS+"period/"+NS+"instant") == str(end):
+            spans[c.get("id")] = "instant"
+        elif closing := c.findtext(NS+"period/"+NS+"endDate"):
+            start = date.fromisoformat(c.findtext(NS+"period/"+NS+"startDate"))
+            finish = date.fromisoformat(closing)
+            days = (finish-start).days+1
+            if finish != end:
+                if 355 <= (end-finish).days <= 375 and 75 <= days <= 105:
+                    spans[c.get("id")] = "prior"
+                continue
+            spans[c.get("id")] = "other"
+            if 75 <= days <= 105:
+                spans[c.get("id")] = "quarter"
+            elif 260 <= days <= 285:
+                spans[c.get("id")] = "nine"
+            elif 355 <= days <= 375:
+                spans[c.get("id")] = "year"
+    values = defaultdict(set)
+    headers = defaultdict(set)
+    for x in root:
+        if not isinstance(x.tag, str) or not x.text or x.get("contextRef") not in spans:
+            continue
+        name = etree.QName(x)
+        tag, ns = name.localname, name.namespace or ""
+        if ns.startswith("http://xbrl.sec.gov/dei/") and tag in ("DocumentPeriodEndDate", "DocumentType"):
+            headers[tag].add(x.text)
+        if (not ns.startswith("http://fasb.org/us-gaap/") or tag not in (*REVENUE, RPO)
+                or x.get("unitRef") not in units):
+            continue
+        try:
+            amount = Decimal(x.text)
+        except InvalidOperation:
+            continue
+        if amount.is_finite() and abs(amount) <= 10**16 and amount == int(amount):
+            values[spans[x.get("contextRef")], tag].add(int(amount))
+    if headers["DocumentPeriodEndDate"] != {str(end)} or headers["DocumentType"] != {filing["form"]}:
+        return {}
+
+    def single(span, tags):
+        found = [(tag, n) for tag in tags for n in values[span, tag]]
+        return found[0] if len(found) == 1 and found[0][1] >= 0 else None
+
+    row = dict(end=str(end), filed=filing["filed"], acc=filing["acc"])
+    if amount := single("instant", (RPO,)):
+        row["rpo"] = amount[1]
+    for key in ("quarter", "prior"):
+        if result := single(key, REVENUE):
+            row[key] = [REVENUE.index(result[0]), result[1]]
+    return row
+
+
+def series(archive):
+    docs = dict(documents(archive, ["manifest.json", ".xml.gz"]))
+    path, body = next((k, v) for k, v in docs.items() if k.endswith("/manifest.json"))
+    m = manifest(path, body)
+    cik = int(m["cik"])
+    filings = []
+    for f in m["filings"]:
+        if f["form"] not in ("10-Q", "10-K") or not ACC.fullmatch(f["acc"]):
+            continue
+        if not 0 <= (date.fromisoformat(f["filed"])-date.fromisoformat(f["report"])).days <= 150:
+            continue
+        key = f'{cik}/xbrl/{f["acc"]}.xml.gz'
+        if key in docs and (row := instance(docs.pop(key), cik, f)):
+            filings.append(row)
+    return m["ticker"], dict(cik=cik, rows=sorted(filings, key=lambda x: x["end"]))
+
+
+def build(folder, output):
+    results = {}
+    for z in sorted(folder.glob("*.tar.gz")):
+        ticker, data = series(z)
+        if ticker in results:
+            raise ValueError("duplicate issuer")
+        if any("rpo" in r for r in data["rows"]):
+            results[ticker] = data
+    print(len(results), "issuers with RPO", sum(len(c["rows"]) for c in results.values()), "reports")
+    lines = [f'"{t}":'+json.dumps(d, separators=(",", ":")) for t, d in sorted(results.items())]
+    output.write_text("{\n"+",\n".join(lines)+"\n}\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--output", type=Path, default=CONFIG / "performance_obligations.json")
+    args = parser.parse_args()
+    build(args.folder, args.output)

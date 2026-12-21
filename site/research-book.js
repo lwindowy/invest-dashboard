@@ -97,6 +97,7 @@ const ResearchBook = (() => {
   function create(tools) {
     const {esc,fmt,pct,mult,usd,li,external}=tools;
     const models=ResearchScenarios.create(tools);
+    const sectors=SectorDemand.create(tools);
     const dollars=x=>!numeric(x)?'미확인':Math.abs(x)>=1e8?fmt(x/1e8,2)+'억 달러':
       Math.abs(x)>=1e6?fmt(x/1e6,2)+'백만 달러':usd(x);
     const short=x=>numeric(x)?fmt(x/1e6,1):'—';
@@ -338,7 +339,7 @@ const ResearchBook = (() => {
         <p><b>대체 가능성</b>　${esc(questions[4])}</p>
         <small>SEC 업종 코드 ${esc(r.sic)}를 토대로 정한 질문입니다. 해당 기업에서 확인된 사실은 따로 대조해야 합니다.</small>`:'';
       const sparse=!e && !specific && !advantage && !extra?'<p>이 기업의 계약·고객 유지·납기 자료는 아직 확인하지 못했습니다. 수요 증가가 실제 수주로 이어지는지, 고객이 직접 생산하거나 다른 공급처로 바꿀 수 있는지 원문에서 확인하세요.</p>':'';
-      return step(4,'수요와 경쟁우위',e?'사업 근거와 반론':b.drivers?'매출 구성 '+b.drivers.lines.length+'개':p?count+'곳 대조':'추가 조사',demand(r,market,study)+drivers(r)+proof+bridge+advantage+comparison+extra+specific+opposition+sparse+sectorEvidence);
+      return step(4,'수요와 경쟁우위',e?'사업 근거와 반론':r.obligations?.length?'계약 잔액 '+r.obligations.length+'분기':b.drivers?'매출 구성 '+b.drivers.lines.length+'개':p?count+'곳 대조':'추가 조사',sectors.company(r,d)+demand(r,market,study)+drivers(r)+proof+bridge+advantage+comparison+extra+specific+opposition+sparse+sectorEvidence);
     }
 
     function management(r,d) {

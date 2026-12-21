@@ -1029,6 +1029,13 @@ class Snapshot:
         p, loc = self.page, self.page.locator
         g = json.loads((self.folder / "industry-scan.json").read_text(encoding="utf-8"))
         assert g["generated_at"] == self.data["generated_at"]
+        if self.data.get("sectorDemand", {}).get("groups"):
+            self.visit("opportunities/explore/sectors", ".sd-theme")
+            loc(".sd-theme>summary").click()
+            if loc(".sd-cloud").count():
+                loc(".sd-cloud>summary").click()
+                assert "Yahoo Finance" in loc(".sd-cloud").inner_text()
+            self.check()
         self.failed.add("industry-scan")
         self.visit("opportunities/explore/value", "#ig .ig-empty button")
         backup = self.data.get("filingBackup", {}).get("watch", {})
@@ -1066,6 +1073,13 @@ class Snapshot:
             loc(".ig-overview[open]").wait_for()
             if g.get("demand", {}).get("groups"):
                 loc("#ig-demand>summary").click()
+                if loc(".sd-study").count():
+                    loc(".sd-study summary").click()
+                    with p.expect_download() as file:
+                        loc("[data-csv=contract-growth]").click()
+                    lines = list(csv.reader(io.StringIO(file.value.path().read_text(encoding="utf-8-sig"))))
+                    assert all(len(line) == len(lines[0]) for line in lines)
+                    assert sum(bool(x[-1]) for x in lines[1:]) == sum(x["n"] for x in g["demand"]["contracts"])
                 if loc("#ig-demand-history").count():
                     loc("#ig-demand-history>summary").click()
                 self.check()

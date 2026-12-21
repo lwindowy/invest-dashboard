@@ -25,10 +25,10 @@ def change(now, old):
     return round(100*(now/old-1), 2)
 
 
-def read_live(gaap, row, today):
+def read_live(gaap, row, today, tags=TAGS):
     """Only period-end USD balances in original reports. No refiled comparatives."""
     records = []
-    for tag in TAGS:
+    for tag in tags:
         for x in gaap.get(tag, {}).get('units', {}).get('USD', []):
             if (x.get('start') or x.get('form') not in ('10-Q','10-K') or not finite(x.get('val'))
                     or not ACC.fullmatch(x.get('accn') or '')):

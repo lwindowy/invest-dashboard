@@ -3754,7 +3754,8 @@
       fold('기업 사례와 경쟁력 가설',examples,'cases')+
       fold('산업 병목과 자금 흐름',sectorRadar(s,false)+discoveryPanel(s)+capitalPanel(s)+industryLinks(s,last,results))+
       fold('공시 원문과 재무 비교',annualPanel(results,s)+fundamentalPanel(results)+peerPanel(results,last?.date),'filings')+
-      fold('해외 산업 자료와 커뮤니티',industrySources(s)+communityPanel(results,last?.date)));
+      fold('해외 산업 자료와 커뮤니티',industrySources(s)+communityPanel(results,last?.date)),
+      sectorDemand.theme(DATA,s));
   }
   let sectorIndex=-1;
   let krTicker='005930.KS';
@@ -3942,6 +3943,7 @@
       route();
     }});
   const discoveryUI=createDiscovery({esc,fmt,today:kstToday,weekRange,weeklyCompanies,weeklyPicks,entries:reviewEntries,studyBoard});
+  const sectorDemand=SectorDemand.create({esc,csvBtn});
   const industryScan=IndustryScan.create({readData,esc,saved:scanSaved,toggle:changeBookmark,csvBtn,
     today:kstToday,entries:reviewEntries});
   function sectorBoard() {

@@ -94,6 +94,7 @@ const IndustryScan = (() => {
     const tools={esc,fmt,pct,mult,usd,li,external,csvBtn};
     const book=ResearchBook.create(tools);
     const backup=FilingBackup.create({...tools,today});
+    const demandUI=SectorDemand.create(tools);
     function prices(r,q,g) {
       const v=r.value, peers=v.peers, trial=r.quarterValue;
       return `<details class="rb-step" data-lens="2"><summary>2　가격과 비교 기업 <span>${Number.isFinite(v.median)?'선행 PER '+mult(q.fpe):r.book?.relative?'매출 배수 '+r.book.relative.peers.length+'곳':'선행 PER 대기'}</span></summary>
@@ -272,7 +273,8 @@ const IndustryScan = (() => {
     }
     function demandBoard(g) {
       const groups=Object.entries(g.demand?.groups||{}).sort((a,b)=>b[1].n-a[1].n);
-      if (!groups.length) return '';
+      const contracts=demandUI.study(g);
+      if (!groups.length) return contracts;
       const pairs=g.rows.filter(r=>r.demand);
       const study=g.advanceStudy;
       const outcome=study?.['전체'];
@@ -291,7 +293,7 @@ const IndustryScan = (() => {
       return `<details class="ig-rules" id="ig-demand"><summary>산업별 선행 수요 · ${groups.length}개 업종과 개별 기업 ${pairs.length}곳</summary>
         <p>납품 전에 받은 돈이나 미리 청구한 대금이 매출보다 빨리 늘고 있나요? 업종을 누르면 유동계약부채 또는 유동이연매출을 전년과 대조한 기업을 볼 수 있습니다.</p>
         <small>동일 항목을 두 해 모두 확인한 기업이 5곳 이상인 업종입니다. 증가율은 같은 기업 집합의 중앙값입니다. 수주 잔고와 달리 결제 조건·서비스 기간에도 영향을 받습니다. 다음 분기의 실제 매출 전환을 확인하세요.</small>
-        ${history}
+        ${contracts}${history}
         <table class="rb-data"><caption>전년 동기 대비 · 비교 기업 수 / 업종 전체</caption>
         <thead><tr><th scope="col">업종</th><th scope="col">대조</th><th scope="col">선수 대금</th><th scope="col">매출</th><th scope="col">매출 증가율 초과</th></tr></thead>
         <tbody>${groups.map(([k,v])=>`<tr><th scope="row"><button class="ui-link" type="button" data-ig-sector="${esc(k)}">${esc(k)}</button></th><td>${v.n} / ${v.total}</td><td>${pct(v.rate)}</td><td>${pct(v.sales)}</td><td>${v.ahead}곳</td></tr>`).join('')}</tbody></table>

@@ -104,7 +104,7 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
       </div>
       <article id="sector-content" class="od-sector-detail">${content}</article></section>`;
   }
-  function sector(s,last,details) {
+  function sector(s,last,details,demand='') {
     const members=entries().filter(x=>x.refs.some(r=>r.name===s.name));
     const point=(name,value)=>`<div><dt>${name}</dt><dd>${esc(value || '미확인')}</dd></div>`;
     const n=members.length;
@@ -112,6 +112,7 @@ function createDiscovery({esc,fmt,today,weekRange,weeklyCompanies,weeklyPicks,en
       <p>${esc(s.demand)} <a class="ui-link" href="#opportunities/explore/value/theme/${encodeURIComponent(s.name)}">이 산업의 가치·성장 비교 ${icon('arrow',16)}</a></p>
       <dl class="od-points">${point('현재 병목',s.now)}${point('다음 병목',s.next)}
         ${point('수혜 가설',s.value)}${point('반론',s.risk)}</dl>
+      ${demand}
       <div class="od-between"><h3>검토 대기 ${n}곳</h3>
         ${n?`<a href="#opportunities/review" class="ui-link" data-od-sector-list>목록에서 보기 ${icon('arrow',16)}</a>`:''}</div>
       ${n?`<div class="od-chips">${members.map(x=>
