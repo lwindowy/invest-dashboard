@@ -49,7 +49,7 @@ function createWatchResearch({esc,fmt,money,signed}) {
     return label(r.state==='partial'?'일부 자료 대기':'분석 준비 중');
   }
   const reasons={first:'추적 시작',quarter:'실적 변경',report:'발표문 대조',profile:'기업 소개',filing:'공시 추가',
-    people:'경영진 변경',calendar:'일정 변경',guidance:'목표·이행',price:'가격 변화',coverage:'자료 보완',
+    people:'경영진 변경',calendar:'일정 변경',guidance:'목표·이행',benchmark:'이전 기준과 비교',price:'가격 변화',coverage:'자료 보완',
     hold:'검증 보류',delay:'첫 분석 지연',restore:'재개',complete:'자료 확인',weekly:'주간 점검',monthly:'월간 점검'};
   function freshChange(item,asof) {
     const h=item.history?.[0], kind=h?.changes?.[0]?.kind;
@@ -69,7 +69,7 @@ function createWatchResearch({esc,fmt,money,signed}) {
       const caption=h.number+'차 · '+date(h.at)+' '+time(h.at).slice(-5);
       const show=(h.changes || []).map(c=>{
         const bits=c.text.split(' · ');
-        const lines=c.kind==='quarter'?bits:[c.text];
+        const lines=['quarter','benchmark'].includes(c.kind)?bits:[c.text];
         return `<li>${lines.map(esc).join('<br>')} ${c.url?link(c.url,'원문'):''}</li>`;
       }).join('');
       const kind=reasons[h.changes?.[0]?.kind] || '분석';
@@ -385,9 +385,35 @@ function createWatchResearch({esc,fmt,money,signed}) {
     else if (r.financial?.currency!=='KRW') body+='<p class="wr-foot">최근 90일 내부자 거래를 확인할 수 있는 매수·매도 기록이 부족합니다.</p>';
     return group('경영진·목표 달성·보상',body,false,'wr-team');
   }
+  function benchmarks(r) {
+    const b=r.nextTest, a=r.priorTest;
+    let html='';
+    if (a) {
+      const rows=[['매출',amount(a.actual,a)+' · 기준 대비 '+pct(a.gap)]];
+      if (number(a.margin)) rows.push(['영업이익률','전년 동기 대비 '+signed(a.margin,1,'%p')]);
+      if (number(a.fcf)) rows.push(['잉여현금','전년 동기 대비 '+(a.fcf>0?'+':'')+amount(a.fcf,a)]);
+      html+=`<h4>지난 분석에서 정한 기준과 실제 실적</h4>
+        <p>${date(a.setAt)}에 기록한 매출 기준은 ${amount(a.threshold,a)}입니다. ${date(a.end)} 결산과 대조했습니다.</p>${lines(rows)}
+        <p class="wr-foot">당시 기준 ${kinds[a.priorSource]} · 실제 ${kinds[a.source]}</p>`;
+    }
+    if (r.revisedTest) html+='<p class="wr-foot">기준 매출이 수정돼 다음 분기 비교를 보류했습니다.</p>';
+    if (!b) return html;
+    const rule=b.growth>0?`최근 분기 성장률 ${pct(b.growth)}를 유지하려면`:'전년 동기 매출을 회복하려면';
+    html+=`<h4>다음 분기 매출 기준</h4><p>${rule} <b>${amount(b.threshold,b)}</b>가 필요합니다.</p>`;
+    const g=b.guidance;
+    if (g?.url) {
+      const message={above:'필요한 매출이 회사 전망 상단보다 높습니다.',below:'회사 전망 하단도 이 기준을 넘습니다.',within:'이 기준은 회사 전망 범위 안에 있습니다.'};
+      html+=`<p>${link(g.url,date(g.issued)+' 회사 전망')} ${amount(g.low,b)}~${amount(g.high,b)} · 전년비 ${pct(g.lowGrowth)}~${pct(g.highGrowth)}. ${message[g.position]}</p>`;
+    }
+    const basis=[['매출',amount(b.prior,b)]];
+    if (number(b.margin)) basis.push(['영업이익률',rate(b.margin)]);
+    if (number(b.fcf)) basis.push(['잉여현금',amount(b.fcf,b)]);
+    return html+`<p class="wr-foot">전년 동기인 ${date(b.base)} 결산 수치입니다.</p>${lines(basis)}
+      <p class="wr-foot">${date(b.setAt)} 기록 · ${kinds[b.kind]}. 최근 매출 성장률과 0% 중 높은 쪽을 전년 동기 매출에 적용한 단순 비교 기준입니다. 회사 전망은 별도로 표시합니다. 결산 전에 기록한 기준만 다음 실적과 비교합니다.</p>`;
+  }
   function follow(r) {
     const a=r.reading || {}, mg=r.leadership || {};
-    let body='';
+    let body=benchmarks(r);
     if (mg.events?.length) {
       body+='<h4>최근 120일 주요 공시</h4>'+mg.events.slice(0,5).map(x=>`<div class="wr-event">
         ${link(x.url,date(x.date)+' '+x.form)} <b>${esc(x.labels.join(' · '))}</b>${facts(x.checks)}</div>`).join('');

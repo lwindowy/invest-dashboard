@@ -79,3 +79,17 @@ test('retained reports, overdue partial and ready statuses stay distinct',()=>{
   assert.match(research.queue(data,[row],false),/0개 주요 자료 확인/);
 });
 
+
+test('a comparison with the growth threshold stays separate from management guidance and original results',()=>{
+  const {data,item}=snapshot();
+  item.report.state='partial';
+  item.report.nextTest={base:'2025-12-31',currency:'USD',prior:2000000,growth:20,threshold:2400000,kind:'public',setAt:stamp,
+    guidance:{url:'https://www.sec.gov/x',issued:'2026-11-11',low:2200000,high:2300000,lowGrowth:10,highGrowth:15,position:'above'}};
+  item.report.priorTest={end:'2026-09-30',currency:'USD',source:'sec',priorSource:'public',setAt:stamp,threshold:1500000,actual:1900000,gap:26.67,margin:3.5};
+  const html=research.card(data,row,true);
+  assert.match(html,/필요한 매출이 회사 전망 상단보다 높습니다/);
+  assert.match(html,/지난 분석에서 정한 기준과 실제 실적/);
+  assert.match(html,/전년 동기 대비 3.5/);
+  assert.match(html,/기준 대비 26.67/);
+  assert.doesNotMatch(html,/잉여현금|undefined|NaN/);
+});

@@ -2,6 +2,7 @@
 
 import datetime as dt
 
+import watch_benchmarks
 from review_prices import finite, positive
 from watch_case import amount
 from watch_sources import iso, timestamp
@@ -260,6 +261,8 @@ def update(item, note, now):
     if valid:
         current, accounts = changes(note["financial"], baseline.get("quarter"))
         baseline["quarter"] = current
+        if compared := watch_benchmarks.compare(note, baseline, now):
+            accounts.append(compared)
         diffs[0:0] = accounts
     if note["state"] != "hold":
         compare_evidence(note, baseline, diffs)
