@@ -73,12 +73,18 @@ def audit(snapshot, axe, ticker, theme):
     if (snapshot.folder / "industry-scan.json").is_file():
         routes.append(("opportunities/explore/value", "#ig-scope"))
     study = "opportunities/history/market"
-    desk = "opportunities/review/market"
+    business = "opportunities/review/market"
+    has_lines = snapshot.data.get("marketResearch", {}).get("business")
+    desk = business + ("/sic" if has_lines else "")
+    routes.extend([(study+"/business","[data-bh-summary]"),(study+"/business/records","[data-bh-records]"),
+                   (study+"/business/follow","[data-bh-follow]")])
     routes.extend([(study,"#mk [data-m-stats] h3"),(study+"/records","[data-m-record]"),
                    (study+"/vintage","#mk [data-m-horizon='60']"), (study+"/vintage-records","[data-m-record]"),
                    (study+"/portfolio","[data-m-account]"),(study+"/follow","[data-m-track]")])
     if snapshot.data.get("marketResearch",{}).get("digest"):
         routes.append((desk,"[data-m-field=query]"))
+        if has_lines:
+            routes.append((business,"[data-bs-field=query]"))
     if snapshot.data.get("sectorDemand", {}).get("groups"):
         routes.append(("opportunities/explore/sectors", "#sector-content"))
     kr = snapshot.data["watchlist"]["kr"]
@@ -109,6 +115,28 @@ def audit(snapshot, axe, ticker, theme):
             loc("[data-initial-term]").select_option("36")
             loc("[data-initial-scope]").select_option("miss")
             check("first observation for every issuer")
+        elif route == study+"/business/records":
+            loc('[data-bh-audit] summary').click()
+            check("first comparison by industry")
+            loc('[data-bh-origin=miss][data-sector=""]').click()
+            loc('.bs-h-record summary').first.click()
+            check("business selection audit")
+        elif route == business and has_lines:
+            loc('.bs-dist summary').click()
+            check("sector representation")
+            loc('[data-bs-sector]').first.click()
+            if loc('.bs-why summary').count():
+                loc('.bs-why summary').click()
+                check("sector filtering reasons")
+            loc('[data-bs-reset]').click()
+            loc('[data-bs-field=query]').fill('Q99Z')
+            check("business filters with no results")
+            loc('[data-bs-reset]').click()
+            loc('[data-bs-scope=all]').click()
+            loc('[data-bs-company]').first.click()
+            loc('[data-bs-checks]').wait_for()
+            loc("#mk details").evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            check("business selection rationale and disclosures")
         elif route == desk:
             loc('[data-m-mode=all]').click()
             loc('[data-m-field=type]').select_option('union')

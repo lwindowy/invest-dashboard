@@ -30,7 +30,9 @@ const MarketValidation=(()=>{
   const switcher=(view,older,icon)=>`<a class="ui-link mk-era" data-m-switch href="${route(view,!older)}">${older?'최근 표본':'이전 표본 5년'} ${icon('right',14)}</a>`;
   const nav=(mode,m,icon,older)=>`<div class="mk-tools mk-back">
     <a href="#opportunities/history" class="ui-link">${icon('back',15)} 검증 기록</a>
-    ${m.digest?`<a href="${base}" class="ui-link">오늘의 후보 ${icon('right',15)}</a>`:''}</div>
+    ${m.business?`<a class="ui-link" href="${BusinessScreen.research}">사업별 검증</a>`:''}
+    ${m.digest?`<a href="${m.business?BusinessScreen.legacy:base}" class="ui-link">오늘의 후보 ${icon('right',15)}</a>`:''}</div>
+    ${m.business?'<h2 class="bs-legacy">기존 업종코드 기준 검증</h2>':''}
     <nav class="mk-nav" aria-label="전 산업 검증">${Object.entries(screens).map(([v,s])=>
       `<a href="${route(v,older)}" ${v===mode?'aria-current="page"':''}>${s}</a>`).join('')}</nav>`;
   function headline(h,key,months) {
@@ -512,11 +514,11 @@ const MarketValidation=(()=>{
   function alert(m,store) {
     const n=unseen(m,store);
     return n?`<div class="alert"><span class="mk-badge">성장주</span><div class="what">
-      <b><a href="${study}/follow">후보와 공시 변경 ${count(n)}건 보기</a></b><span>최근 ${iso(m.events.at(-1).day)} · 이 기기에서 읽지 않은 항목</span></div></div>`:'';
+      <b><a href="${study}/follow">${m.business?'기존 기준 · ':''}후보와 공시 변경 ${count(n)}건 보기</a></b><span>최근 ${iso(m.events.at(-1).day)} · 이 기기에서 읽지 않은 항목</span></div></div>`:'';
   }
   function currentLink(x,m,esc) {
     return valid(x.t)&&Number.isSafeInteger(x.cik)&&x.cik>0&&m.digest&&x.reason!=='absent'?
-      `<a class="ui-link" href="${MarketScreen.link(x.t)}/${x.cik}">${esc(x.t)}</a>`:esc(x.t);
+      `<a class="ui-link" href="${MarketScreen.link(x.t)}/${x.cik}${m.business?'/sic':''}">${esc(x.t)}</a>`:esc(x.t);
   }
   function eventList(m,{esc,store}) {
     const items=m.events || [],n=unseen(m,store);
@@ -656,6 +658,6 @@ const MarketValidation=(()=>{
     if (mode==='records') records(el,raw,report,u);
     else overview(el,report,u,part==='demand',part==='recovery');
   }
-  return {mount,filter,expand,alert,unseen,performance};
+  return {mount,filter,expand,alert,unseen,performance,citation,paths,lengths,stops};
 })();
 if (typeof module!=='undefined') module.exports=MarketValidation;

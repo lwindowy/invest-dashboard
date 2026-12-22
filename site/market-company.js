@@ -69,7 +69,7 @@ const MarketCompany=(()=>{
     return lead+`<h3>${message}</h3>
       <p>연 15% 수익을 얻으려면 3년 뒤 ${price(b.target)}가 필요합니다. 최종 PER ${times(b.multiple)}, 연 주식 수 증가 ${percent(b.dilution)}를 가정했습니다.</p>
       <div class="mk-bars">${bar('필요 순이익 성장',b.need,low,top)}${bar('실적 기반 가정',b.growth,low,top,'mk-main')}</div>
-      <p>${reason}</p>${r.status==='candidate'&&!num(r.reference?.reached)?note('충분히 비슷한 과거 사례가 없어 성장 가정의 난이도는 판단하기 어렵습니다.'):''}`;
+      ${r.modern?'':`<p>${reason}</p>`}${!r.modern&&r.status==='candidate'&&!num(r.reference?.reached)?note('충분히 비슷한 과거 사례가 없어 성장 가정의 난이도는 판단하기 어렵습니다.'):''}`;
   }
   function history(r,esc) {
     const h=r.reference;
@@ -143,6 +143,8 @@ const MarketCompany=(()=>{
       if (test) c.push([label,percent(growth),percent(b.dilution),times(b.multiple),price(test.exit),delta(test.annual)]);
     }
     return panel('3년 뒤 주당 가치와 손실 가능성',`<p>${why}</p>
+      ${num(z.capitalCap)?`<p data-bs-cap>순이익 추세로 계산한 연 ${percent(z.beforeCap)}에 자본 성장 한도 ${percent(z.capitalCap)}를 적용해 기준 가정을 연 ${percent(b.growth)}로 잡았습니다. 최근 자기자본 증가율 ${percent(r.bookGrowth)}와 ROE ${percent(r.roe)} 중 낮은 쪽을 상한으로 봅니다.</p>
+        ${note('ROE가 유지되고 이익을 모두 유보한다고 가정합니다. 배당이나 충당금이 늘면 여력은 줄어듭니다. 연체율·부실채권·규제자본은 별도 확인이 필요합니다.')}`:''}
       ${cash(r)?`<p>최근 순이익률 ${percent(r.netMargin)}에서 3년 뒤 ${percent(z.margin)}로 바뀌는 가정입니다. 영업이익률과 동종 수익성을 반영했습니다.</p>`:''}
       ${table('3년 가격 시나리오',['가정','이익 성장','주식 수','최종 PER','3년 뒤','연 환산'],c)}
       ${cells([['기준 가정의 시작 적정가',price(b.present)],['보수 가정의 3년 변동',delta(z.cases[0].total)],['기준 가정의 3년 변동',delta(b.total)]])}
@@ -162,7 +164,7 @@ const MarketCompany=(()=>{
     const list=(r.comparables||[]).map(t=>book.rows[t]).filter(Boolean);
     const ratios=table('동종 가치 비교',['지표','기업','중앙값','차이','표본'],data);
     const peers=list.length?`<h4>규모가 가까운 동종 기업</h4>${table('기업별 비교',['기업',title(r)+' 전년비','PER',financial(r)?'PBR':'매출 배수',financial(r)?'ROE':'영업이익률'],
-      list.map(x=>[`<a class="ui-link" href="${link(x.t)}">${esc(x.t)}</a>`,delta(x.growth),times(x.pe),times(financial(r)?x.pb:x.ps),percent(financial(r)?x.roe:x.opMargin)]))}`:'';
+      list.map(x=>[`<a class="ui-link" href="${link(x.t)}/${x.cik}${r.modern?'':'/sic'}">${esc(x.t)}</a>`,delta(x.growth),times(x.pe),times(financial(r)?x.pb:x.ps),percent(financial(r)?x.roe:x.opMargin)]))}`:'';
     return panel('가격과 동종 기업',`<p>${esc(p.code)} 분류에서 본인을 제외한 ${count(p.n)}곳을 기준으로 삼았습니다. 지표마다 확인 가능한 표본만 남깁니다.</p>${ratios}
       ${note('현재 PER은 최근 4분기 순이익을 씁니다. 선행 PER은 주가가 맞고 전망이 있는 경우에만 표시하며 순위에는 쓰지 않습니다. 배수는 낮을수록, 현금 수익률은 높을수록 유리합니다.')}
       ${note(r.forwardSource==='conflict'?'두 전망치의 차이가 10%를 넘어 선행 PER 비교를 보류했습니다.':
@@ -269,31 +271,34 @@ const MarketCompany=(()=>{
       <p>${esc(c.source)} → ${esc(c.target)}</p>`;
     const caution=note(`업종 코드로 연결한 가설입니다. ${field} 증가를 이 회사의 수주로 보지 않습니다. <a class="ui-link" href="${study}/demand">과거에 통했는지 확인 →</a>`);
     if (!c.members?.length) return peer+titleLine+`<p>${count(c.total)}곳 중 ${count(c.n)}곳만 비교해 추세 판단을 보류했습니다.</p>`+caution;
-    const samples=c.members.slice(0,5);
+    return peer+titleLine+buyerDetails(c,r,book,esc,csvBtn)+caution;
+  }
+  function buyerDetails(c,r,book,esc,csvBtn) {
+    const field=MarketScreen.flowType(c),samples=c.members.slice(0,5);
     const exportRows=csvBtn('mk-flow',['기준일','구매 업종','지표','종목','CIK','결산일','접수일','최근 4분기 USD','이전 4분기 USD','증가율 %','공시'],
       c.members.map(x=>[book.asof,c.source,field,x.t,x.cik,x.end,x.filed,x.now,x.prior,x.growth,source(x.cik,x.acc)]),'buyer-industry-'+r.t);
-    return peer+titleLine+
-      cells([['비교 / 전체',count(c.n)+' / '+count(c.total)],['증가한 기업',count(c.growing)+'곳'],['기업별 증가율 중앙값',delta(c.median)],
+    return cells([['비교 / 전체',count(c.n)+' / '+count(c.total)],['증가한 기업',count(c.growing)+'곳'],['기업별 증가율 중앙값',delta(c.median)],
         [field+' 합계 변화',delta(c.overall)],['직전 최대 기업 비중',percent(c.largest)],['자체 매출 4분기 변화',delta(r.annual)]])+
       `<p>${iso(c.first)}${c.first===c.last?'':'~'+iso(c.last)} 결산 합계 ${dollars(c.prior)} → ${dollars(c.amount)}. ${c.largest>=40?'한 회사의 비중이 커서 합계와 중앙값을 함께 보세요.':''}</p>
         <div class="mk-tools mk-count"><span>직전 ${field} 상위 ${count(samples.length)}곳</span>${exportRows}</div>`+
       table('구매 업종 기업별 근거',['공시','최근 4분기','직전 4분기','증가율','접수일'],samples.map(x=>[
-        outside(source(x.cik,x.acc),x.t,esc),dollars(x.now),dollars(x.prior),delta(x.growth),iso(x.filed)]))+caution;
+        outside(source(x.cik,x.acc),x.t,esc),dollars(x.now),dollars(x.prior),delta(x.growth),iso(x.filed)]));
   }
   function industry(r,book,esc,data,csvBtn) {
     const e=r.evidence || {}, p=r.peer || {}, d=book.demand?.[r.industry];
-    const order=e.order;
-    const summary=e.division;
+    const order=r.modern&&!r.business.contract?null:e.order;
+    const summary=r.modern?r.business.mix:e.division;
     const margin=cash(r);
-    const current=`<p>${esc(r.sic==='6199'?'혼합 업종':r.industry)} · SIC ${esc(r.sic)}${e.themes?.length?' · '+e.themes.map(esc).join(' / '):''}</p>`;
+    const current=r.modern?BusinessCompany.demand(r,book,esc,csvBtn):
+      `<p>${esc(r.sic==='6199'?'혼합 업종':r.industry)} · SIC ${esc(r.sic)}${e.themes?.length?' · '+e.themes.map(esc).join(' / '):''}</p>`;
     const peerOk=!unsafe(r)&&!['broad','peers'].includes(r.reason)&&num(p.n);
     const peerFacts=peerOk?[['동종 '+title(r)+' 성장',delta(p.growth)],['동종 성장 기업 비율',percent(p.breadth)],['동종 성장률 변화',points(p.change)]]:[];
     if (margin) peerFacts.push(['재고 전년비',delta(r.inventory)],['매출채권 전년비',delta(r.receivables)],['연구개발비 4분기',dollars(r.research)]);
     const views=peerFacts.length?cells(peerFacts):'';
     const receipt=order?`<p>${iso(order.end)} 남은 계약 이행액 ${dollars(order.now)} · 전년비 ${delta(order.rate)}. ${outside(source(r.cik,order.acc),'공시',esc)}</p>`:
       '<p>이 기업의 남은 계약 이행액은 같은 기준으로 대조하지 못했습니다.</p>';
-    const group=d&&margin&&peerOk?`<p>${esc(r.industry)}의 별도 산업 조사에서 계약 자료가 있는 ${count(d.n)}곳 중 ${count(d.ahead)}곳의 계약 증가율이 매출 증가율을 앞섰습니다. 결산 ${iso(d.start)}~${iso(d.end)} 기준입니다.</p>`:'';
-    const parts=summary?`<h4>${esc(summary.axis || '사업')}별 성장 기여</h4>${table('부문별 성장',['구분','매출 비중','성장','기여'],
+    const group=!r.modern&&d&&margin&&peerOk?`<p>${esc(r.industry)}의 별도 산업 조사에서 계약 자료가 있는 ${count(d.n)}곳 중 ${count(d.ahead)}곳의 계약 증가율이 매출 증가율을 앞섰습니다. 결산 ${iso(d.start)}~${iso(d.end)} 기준입니다.</p>`:'';
+    const parts=summary?`<h4>${esc(summary.axis || '사업')} · 성장 기여</h4>${table('부문별 성장',['구분','매출 비중','성장','기여'],
       summary.lines.map(a=>[esc(a.name),percent(a.weight),delta(a.growth),points(a.points)]))}`:'';
     const issuer=SectorDemand.create({esc,csvBtn}).company({t:r.t,cik:r.cik},data);
     const themes=hypotheses(r,data,esc);
@@ -326,7 +331,8 @@ const MarketCompany=(()=>{
       ${note('확인한 항목으로 계산한 상대적 검토 순서입니다. 경영진과 계약, 개별 공시는 별도 검토합니다. 높은 점수도 주가 상승 확률을 의미하지 않습니다.')}`);
   }
 
-  function mount(host,r,book,d,{esc,icon,saved,toggle,csvBtn}) {
+  function mount(host,original,book,d,{esc,icon,saved,toggle,csvBtn,modern=false,back=base}) {
+    const r=modern?BusinessCompany.view(original,book.business.catalog):original;
     const m=d.marketResearch, t=r.t;
     const tracked=d.watchResearch?.items?.[t];
     const watching=tracked?.ticker===t && tracked.cik===r.cik && tracked.market==='us' && !tracked.conflict;
@@ -334,13 +340,13 @@ const MarketCompany=(()=>{
       tracked?'':`<a class="ui-link" href="#stocks/add/${t}">${icon('plus',15)} 관심기업 추가</a>`;
     const hold=unsafe(r);
     const entry=`<div class="mk-tools mk-back">
-       <a class="ui-link" href="${base}">${icon('back',16)} 발굴 목록</a>
+       <a class="ui-link" href="${back}">${icon('back',16)} 발굴 목록</a>
        <div class="mk-tools">${action}<button class="btn small" type="button" data-m-save></button></div></div>`;
-    const state=`<div class="mk-heading"><div><h2>${esc(t)} <span class="mk-name">${esc(r.name)}</span></h2>
+    const state=modern?BusinessCompany.heading(r,book,esc):`<div class="mk-heading"><div><h2>${esc(t)} <span class="mk-name">${esc(r.name)}</span></h2>
       <p>${esc(r.sic==='6199'?'혼합 업종 · SIC 6199':r.industry)} · ${iso(r.end)} 결산 · ${iso(book.asof)} 종가</p></div>
       <b class="mk-badge">${pick(statuses,r.status)}${r.slot?' · 추적 '+r.slot:''}</b></div>`;
     const baseFigures=cells([['기준 종가',r.reason==='identity'?'대조 전':price(r.price)],[title(r)+' 전년비',r.discrepancy?'대조 전':delta(r.growth)],
-      hold?['주식 수 변화',delta(r.dilution)]:['현재 / 동종 PER',times(r.pe)+' / '+times(r.peer?.pe)],
+      hold||modern&&!r.peer?['주식 수 변화',delta(r.dilution)]:['현재 / 동종 PER',times(r.pe)+' / '+times(r.peer?.pe)],
       cash(r)?['최근 4분기 잉여현금',r.discrepancy?'대조 전':dollars(r.fcf)]:['자기자본이익률',percent(r.roe)]]);
     const rows=(r.q||[]).map(v=>[r.t,r.cik,r.url,...v,r.discrepancy?'같은 공시의 금액 차이로 보류':pick(reasons,r.partial),...(v[0]===r.end&&!r.discrepancy?
       [r.equipment,r.cash,r.funding?.near,r.funding?.base,r.funding?.stress,r.funding?.shock,
@@ -349,13 +355,17 @@ const MarketCompany=(()=>{
       '재무 수치 점검','별도 장비 지출 포함 USD','보유 현금 USD','확인한 1년 내 원금 USD','1년 잔액 가정 USD','악화 가정 USD','영업현금 악화 폭 %',
       '단기투자자산 USD','4분기 연구개발비 USD','소진 기준','기준 현금흐름 USD','현금만 개월','단기투자 포함 개월'],rows,'financials-'+r.t);
     const detail=r.evidence?.acc===r.acc?`<a class="ui-link" href="#opportunities/explore/value/${t}">가치·성장 원자료 ${icon('right',15)}</a>`:'';
-    host.innerHTML=`${entry}<div class="od-pane mk-block mk-issuer">${state}
+    const alternate=m.business?`<a class="ui-link" href="${link(t)}/${r.cik}${modern?'/sic':''}">${modern?'기존 SIC 기준으로 보기':'사업별 기준으로 보기'} →</a>`:'';
+    host.innerHTML=`${entry}<div class="od-pane mk-block mk-issuer">${!modern&&m.business?'<p class="mk-caption">기존 선별 · SEC 업종코드 기준</p>':''}${state}
       ${m.failed||m.lag?'<p class="mk-warning">새 자료가 지연되어 마지막 가격일 기준으로 표시합니다.</p>':''}
+      ${modern?BusinessCompany.disclosure(r,book,esc,outside):''}
       ${baseFigures}${num(r.equipment)?note(`최근 분기 별도 장비 지출 ${dollars(r.equipment)}를 설비투자에 포함했습니다. 금융부채는 대체 자료의 범위가 달라 표시를 보류합니다.`):''}
       ${r.equipmentPending?'<p class="mk-warning">장비 지출 범위를 대조하지 못해 설비투자·잉여현금과 금융부채 표시를 보류합니다.</p>':''}
-      <div class="mk-signal">${verdict(r)}</div>${sustained(r)}${incomplete(r)}
+      ${modern?BusinessCompany.checks(r):''}
+      ${!modern||baseCase(r)?.mode==='profit'?`<div class="mk-signal">${verdict(r)}</div>`:''}${sustained(r)}${incomplete(r)}
       <h3>다음에 확인할 점</h3>${review(r)}
-      <div class="mk-tools mk-actions">${outside(r.url,'SEC 공시 '+iso(r.filed),esc)}${detail}${download}</div></div>
+      <div class="mk-tools mk-actions">${outside(r.url,'SEC 공시 '+iso(r.filed),esc)}${detail}${download}${alternate}</div></div>
+      ${modern?BusinessCompany.limited(r,book,esc):''}
       ${r.recovery?panel('흑자 전 점검과 실패 사례',MarketRecovery.conditions(r)+`<a class="ui-link" href="${MarketScreen.study}/recovery">같은 단계에서 상승·하락한 기업 보기 →</a>`):''}
       ${reconciliation(r)}${unitProfit(r)}${scenarios(r)}${history(r,esc)}${prices(r,book,esc)}${statements(r)}${industry(r,book,esc,d,csvBtn)}
       ${management(r,esc)}${capital(r)}${score(r)}
@@ -375,6 +385,6 @@ const MarketCompany=(()=>{
     };
     refresh();
   }
-  return {mount,review,source,verdict,table,cells,panel,note,price,filings};
+  return {mount,review,source,verdict,table,cells,panel,note,price,filings,buyerDetails};
 })();
 if (typeof module!=='undefined') module.exports=MarketCompany;

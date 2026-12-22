@@ -802,7 +802,8 @@ class Snapshot:
         if not m.get("digest"):
             self.visit(desk,'[data-m-retry]')
             return
-        self.visit(desk,"#mk .mk-controls")
+        legacy = desk + ('/sic' if m.get('business') else '')
+        self.visit(legacy,"#mk .mk-controls")
         if loc(".mk-demand").count():
             loc(".mk-demand summary").click()
             self.check()
@@ -864,7 +865,7 @@ class Snapshot:
             loc('[data-m-horizon="60"]').click()
             assert '188건' in loc('[data-m-stats]').inner_text()
             self.check()
-            self.visit(desk,"#mk .mk-controls")
+            self.visit(legacy,"#mk .mk-controls")
         loc('[data-m-mode=early]').click()
         loc('[data-m-more]').click()
         self.check()
@@ -890,7 +891,7 @@ class Snapshot:
         assert before!=loc('[data-m-save]').get_attribute('aria-pressed')
         loc('#mk .mk-sheet').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
         self.check()
-        loc(f'.mk-back a[href="#{desk}"]').click()
+        loc(f'.mk-back a[href="#{legacy}"]').click()
         loc('[data-m-field=query]').wait_for()
         assert loc('[data-m-field=query]').input_value()==t.lower()
         self.visit(desk+'/company/'+t+'/0','#mk .mk-block a')
@@ -929,9 +930,9 @@ class Snapshot:
             assert not loc('[data-m-read]').count()
             events.locator('a.ui-link').first.click()
             loc('.mk-issuer').wait_for()
-            assert p.url.endswith(card)
+            assert p.url.endswith(card+('/sic' if m.get('business') else ''))
             del self.override["dashboard"]
-        self.visit(desk,'[data-m-mode=room]')
+        self.visit(legacy,'[data-m-mode=room]')
         loc('[data-m-mode=room]').click()
         loc('[data-m-field=type]').select_option("operatingLoss")
         if loc('[data-m-ticker]').count():
@@ -948,6 +949,149 @@ class Snapshot:
                 assert '3년 누적' not in box.locator("output").inner_text()
             self.check()
         self.check()
+
+    def business_discovery(self):
+        p, loc = self.page, self.page.locator
+        m = self.data.get('marketResearch', {})
+        desk = 'opportunities/review/market'
+        lab = 'opportunities/history/market/business'
+        self.visit(lab, '[data-bh-summary]')
+        loc('[data-bh=group]').select_option('early')
+        loc('[data-bh=first]').check()
+        assert loc('[data-bh=first]').is_checked() and not loc('[data-bh-link=miss]').count()
+        loc('[data-bh=first]').uncheck()
+        loc('[data-bh-link=miss]').click()
+        loc('[data-bh-records]').wait_for()
+        assert loc('[data-bh=group]').input_value() == 'outside'
+        assert loc('[data-bh=result]').input_value() == 'five'
+        loc('.bs-h-record summary').first.click()
+        self.check()
+        with p.expect_download() as download:
+            loc('[data-csv="bs-study"]').click()
+        with download.value.path().open(encoding='utf-8-sig') as handle:
+            records = list(csv.DictReader(handle))
+        assert records and all(float(x['가격 변화 %']) >= 400 and
+            '통과' not in (x['저평가'], x['초기 성장'], x['흑자 전환']) for x in records)
+        loc('[data-bh-step="1"]').click()
+        loc('[data-bh-audit] summary').click()
+        with p.expect_download() as download:
+            loc('[data-csv="bs-origin"]').click()
+        with download.value.path().open(encoding='utf-8-sig') as handle:
+            first = list(csv.DictReader(handle))
+        missed = sum(int(x['5배 이상 누락']) for x in first)
+        self.check()
+        loc('[data-bh-origin=miss][data-sector=""]').click()
+        assert loc('[data-bh=basis]').input_value() == 'origin'
+        assert f'{missed:,}건' in loc('[data-bh-list] h3').inner_text()
+        loc('[data-bh-audit] summary').click()
+        loc('[data-bh=month]').select_option('12')
+        assert loc('[data-bh-audit]').get_attribute('open') is not None
+        loc('[data-bh-origin=all]').first.click()
+        assert loc('[data-bh=sector]').input_value() and loc('[data-bh=group]').input_value() == 'all'
+        loc('[data-bh=basis]').select_option('each')
+        loc('[data-bh=era]').select_option('older')
+        loc('[data-bh=month] option[value="60"]').wait_for(state='attached')
+        loc('[data-bh=group]').select_option('all')
+        loc('[data-bh=result]').select_option('missing')
+        assert loc('.bs-h-record').count()
+        loc('[data-bh=result]').select_option('exit')
+        assert loc('.bs-h-record').count()
+        self.check()
+        self.visit(lab+'/follow', '[data-bh-follow]')
+        if m.get('businessLedger'):
+            loc('[data-bh=lane]').select_option('value')
+            self.check()
+        assert not self.count['market-research'] and not self.count['market-list']
+        if not m.get('business') or not m.get('digest'):
+            return
+        self.visit(desk, '[data-bs-count]')
+        if m.get('buckets'):
+            assert self.count['market-list'] == 1 and not self.count['market-research']
+            assert not any(x.startswith('market-detail-') for x in self.count)
+        summary = m['business']
+        loc('.bs-dist summary').click()
+        with p.expect_download() as download:
+            loc('[data-csv="bs-sectors"]').click()
+        with download.value.path().open(encoding='utf-8-sig') as handle:
+            sectors = list(csv.DictReader(handle))
+        assert sum(int(x['기업']) for x in sectors) == m['total']
+        assert sum(int(x['동종 비교']) for x in sectors) == summary['comparable']
+        assert sum(int(x['중복 제외']) for x in sectors) == summary['selected']
+        loc('[data-bs-sector]').first.click()
+        assert loc('[data-bs-primary]').is_checked()
+        assert loc('[data-bs-scope=all]').get_attribute('aria-pressed') == 'true'
+        if loc('.bs-why summary').count():
+            loc('.bs-why summary').click()
+            assert '저평가' in loc('.bs-why').inner_text()
+            self.check()
+        loc('[data-bs-reset]').click()
+        for k, n in summary['counts'].items():
+            loc(f'[data-bs-lane={k}]').click()
+            assert f"{n:,}곳" in loc('[data-bs-count]').inner_text()
+            self.check()
+        loc('[data-bs-reset]').click()
+        if summary['selected']:
+            with p.expect_download() as download:
+                loc('[data-csv="bs-rows"]').click()
+            with download.value.path().open(encoding='utf-8-sig') as handle:
+                picks = list(csv.DictReader(handle))
+            assert len(picks) == len({x['CIK'] for x in picks}) == summary['selected']
+            assert all(x['선정 목록'] and x['주력 사업'] for x in picks)
+        loc('[data-bs-field=query]').fill('Q99Z')
+        assert loc('[data-bs-widen]').count()
+        loc('[data-bs-widen]').click()
+        loc('[data-bs-scope=all]').click()
+        t = loc('[data-bs-company]').first.get_attribute('data-bs-company')
+        loc('[data-bs-field=query]').fill(t.lower())
+        loc(f'[data-bs-company={t}]').click()
+        loc('[data-bs-checks]').wait_for()
+        assert 'undefined' not in loc('#mk').inner_text()
+        if m.get('buckets'):
+            assert sum(v for k,v in self.count.items() if k.startswith('market-detail-')) == 1
+        loc('#mk details').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+        self.check()
+        loc(f'.mk-back a[href="#{desk}"]').click()
+        loc('[data-bs-field=query]').wait_for()
+        assert loc('[data-bs-field=query]').input_value() == t.lower()
+        loc(f'[data-bs-company={t}]').click()
+        loc('.bs-context a[href*="/line/"]').first.click()
+        loc('[data-bs-field=line]').wait_for()
+        assert p.url.endswith('/line/'+loc('[data-bs-field=line]').input_value())
+        self.check()
+
+        # The first published snapshot may be delayed. Exercise populated
+        # alerts, an exit reason, and a tracked position in a local overlay.
+        book = json.loads((self.folder / ('market-list.json' if m.get('buckets') else 'market-research.json')).read_bytes())
+        row = book['rows'][t]
+        day = m['asof']
+        choice = dict(t=t, cik=row['cik'], acc=row['acc'], industry='사업 예시',
+                      lanes=['value','early'], priceMetric='pe', priceGap=-12)
+        track = dict(observed=day, reference=day, expected=day, marked=day, selected=[choice],
+                     positions={t:dict(entry=100, start=day, gain=5, drawdown=-4, observations=3, gaps=0),
+                                'SPY':dict(start=day, gain=2), 'QQQ':dict(start=day, gain=1)})
+        event = dict(day=day, t=t, cik=row['cik'], before=['value'], after=[], lost={'value':'hurdle'})
+        simulated = dict(m, businessLedger={day[:7]:track}, businessChanges=[event])
+        self.override['dashboard'] = {**self.data, 'marketResearch':simulated}
+        p.reload()
+        alert = '[data-part=alerts] .alert a[href$="/business/follow"]'
+        self.visit('home/market', alert)
+        loc(alert).click()
+        loc('[data-bh-read]').wait_for()
+        assert '필요 성장률 미달' in loc('[data-bh-events]').inner_text()
+        loc('[data-bh=lane]').select_option('early')
+        with p.expect_download() as download:
+            loc('[data-csv="bs-follow"]').click()
+        with download.value.path().open(encoding='utf-8-sig') as handle:
+            history = list(csv.DictReader(handle))
+        assert [x['종목'] for x in history] == [t,'SPY','QQQ']
+        assert 'PER' in history[0]['선정 근거'] and float(history[0]['가격 변화 %']) == 5
+        loc('[data-bh-read]').click()
+        assert not loc('[data-bh-read]').count()
+        p.reload()
+        loc('[data-bh-events] details').wait_for()
+        assert not loc('[data-bh-read]').count()
+        self.check()
+        del self.override['dashboard']
 
     def peers(self):
         p, loc = self.page, self.page.locator
@@ -1618,6 +1762,9 @@ def main():
             market = Snapshot(browser,args.data,width)
             market.market_discovery()
             market.page.context.close()
+            by_business = Snapshot(browser, args.data, width)
+            by_business.business_discovery()
+            by_business.page.context.close()
             home = Snapshot(browser, args.data, width)
             home.overview()
             home.saved()

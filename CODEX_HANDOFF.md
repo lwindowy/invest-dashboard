@@ -1,10 +1,23 @@
 # 투자 대시보드 | Codex Cloud 개발 인수인계
 
-2026-12-22 한국 시간 수집본 기준 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [병합된 PR #67](https://github.com/lwindowy/invest-dashboard/pull/67) · [5~9차 변경](https://github.com/lwindowy/invest-dashboard/compare/main...feature/market-discovery)
+2026-12-22 한국 시간 운영본 대조 · [저장소](https://github.com/lwindowy/invest-dashboard) · [운영 사이트](https://lwindowy.github.io/invest-dashboard/) · [병합된 PR #68](https://github.com/lwindowy/invest-dashboard/pull/68) · [사업별 발굴 변경](https://github.com/lwindowy/invest-dashboard/compare/main...feature/business-discovery)
 
 > 문서는 확인 시점의 기록이다. 새 작업 전 현재 브랜치와 PR 병합, 실제 배포 시각을 따로 확인한다.
 
-## 지금 이어갈 곳 · 전 산업 저평가 성장주 발굴과 과거·실전 검증
+## 지금 이어갈 곳 · 발굴 목록의 산업 분류와 편중
+
+[작업 보고서와 산업별 결과](docs/business-report.md) → [자료와 재현 명령](docs/market-sources.md) → [기존 SIC 기준](docs/market-report.md). PR #68의 전 산업 기능은 `main`의 `77cdd3a`에 병합됐다. [10시 41분](https://github.com/lwindowy/invest-dashboard/actions/runs/50946692956)과 [12시 1분](https://github.com/lwindowy/invest-dashboard/actions/runs/50959075258) 한국 시간 Pages 배포 산출물의 해시, 정적 자원 66개와 버전 접미사를 확인했다. 운영본은 12월 20일 공시 묶음과 18일 종가로 지연 중이었다. 전 산업의 첫 장부는 비어 있었고 별도 SEC·FRED 요청 각 3개의 오류가 남았다. 아래는 `feature/business-discovery`에서 검증한 변경으로 이 배포에는 포함되지 않았다. 요청 시 PR을 만들고 사용자가 병합한다.
+
+1. **사업 기준** · `scripts/business_taxonomy.py`와 `config/business_*.csv`는 매출로 확인한 주력 사업, 기업별 분류, 회사명과 종가가 맞는 보조표, SEC 업종코드를 순서대로 적용한다. 산업 15개, 사업 280개 중 이번 자료에서 주력 사업으로 264개를 확인했다. 전체 3,890곳, 분류 3,700곳, 관련 사업도 있는 기업 180곳, 두 분기 매출 합계 대조 528곳, 제품별 사업 비중 직접 연결 49곳이다. 기업별 분류표는 편집 판단이다. 새 공시와 다른 과거 비중을 재사용하지 않는다.
+2. **선정과 화면** · `business_discovery.py`와 `business_signals.py`가 같은 사업·회계 유형으로 다시 계산한다. 기초 검토 1,525곳, 비교사 5곳 이상 1,164곳에서 저평가 23곳이다. 비교사가 부족해도 실적과 현금으로 평가할 수 있는 초기 성장 19곳, 흑자 전환 관찰 3곳, 병목 수혜 단서 3곳을 구분한다. 중복 제외 9개 산업 46곳이다. 금융사 성장에 자본 상한을 넣었다. 지역 은행은 기존 저평가 56곳 중 19곳, 새 기준 23곳 중 4곳이다. `#opportunities/review/market`에서 산업별 분포와 이유를 보고 `/sic`에서 기존 목록을 연다. 기존 점수·순위와 관심기업 보고서를 보존한다.
+3. **과거 검증** · `#opportunities/history/market/business`와 `/records`에서 20개 시점 21,361건을 조회한다. 당시 공시·SIC만 적용했다. 병목 수혜와 현재 기업별 분류·매출 비중은 소급하지 않는다. 최근 3년 표본에서 저평가의 SPY 대비 +12.4%p, 세 유형 합산 −11.2%p, 이전 3년 저평가 −21.4%p다. 기업별 첫 비교일에 5배 기업을 포착한 수는 최근 3년 1/21곳, 이전 5년 0/21곳이다. 사후 설계와 미확인 상장 종료 등 한계가 크다. 과거 결과를 보고 조건을 바꾸면 변경 전 결과와 이유를 남긴다.
+4. **자동 갱신** · `market_refresh.py`가 `business_observations.py`를 호출한다. `marketResearch` 아래 `businessLedger`, `businessChanges`, `businessBase`, `businessRevision`은 기존 기록과 별개다. `/business/follow`는 월별 첫 명단·가격과 후보 변경 사유를 보여 준다. 지연·장애 중 실전 이력을 만들지 않는다. 분류 개정 때 과거 장부와 알림은 보존하고 새 비교 기준만 다시 잡는다.
+5. **확인한 범위** · 공개 보관본의 가격·공시 재수집과 두 배포본 복사본의 전환 결과를 대조했다. 직접 SEC와 Yahoo를 포함한 모든 수집 경로의 정상 응답은 확인하지 못했다. Python 3.12·3.13 각 590개, Node 124개, PC 1280px·휴대폰 390px 전체 탐색·CSV·복구, axe-core 4.14.1 각각 112·115개 조합과 갱신 장애 재생을 통과했다. 320px·태블릿도 확인했다. Chromium에서 3,890개 회사의 두 기준 상세 화면 7,780개를 생성해 표시 오류와 표 열 수를 검사했다. 기존 실전 추적 재생의 가격 만기 437건·4,267건, 추가 제품·사업 내역 62건과 오프라인 연구 결과 파일 9개의 재현 절차는 [자료 설명](docs/market-sources.md)에 있다.
+6. **다음 확인** · 병합 후 Pages 정적 자원과 `market-list.json`·상세 묶음의 해시, 지연 해소 후 양쪽 첫 명단과 다음 미국 거래일의 진입 가격을 확인한다. 새 분기 부문 매출·사업 전환과 미확인 정산액, 경영진 최초 목표 및 은행·리츠 전용 재무 지표를 보강한다. 신규 관심기업의 24시간 분석은 운영에서 실제 등록 후 점검한다. FRED는 후순위다.
+
+## 이전 작업 · PR #68의 전 산업 발굴과 과거·실전 검증
+
+아래 내용은 병합 전 기록이다. 현재 상태는 위의 12월 22일 배포 대조를 따른다.
 
 [작업 보고서](docs/market-report.md) → [산업별 결과](docs/market-industries.md) → [규칙과 가정](docs/market-validation.md) → [자료와 재현 명령](docs/market-sources.md). 이번 작업에서 5~9차의 범위는 가치평가, 전 산업 후보 발굴, 심층 검토, 성과 검증, 자동 갱신·알림으로 잡았다.
 

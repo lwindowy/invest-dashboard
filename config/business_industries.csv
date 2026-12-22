@@ -1,0 +1,283 @@
+id,sector,industry,peer,sic,industryFeed,buyer
+gpu,AI·데이터센터,AI·GPU 클라우드,gpu,,,
+dc,AI·데이터센터,데이터센터 운영·임대,dc,,,
+servers,AI·데이터센터,서버·기업용 컴퓨팅,servers,,,compute
+storage,AI·데이터센터,데이터 저장장치,storage,3572,,compute
+networks,AI·데이터센터,네트워크 장비,networks,3576,,compute
+optics,AI·데이터센터,광통신·광모듈,optics,,,compute
+cooling,AI·데이터센터,데이터센터 냉각·전원,cooling,,,compute
+cloud,AI·데이터센터,범용 클라우드,cloud,,,
+accelerator,반도체,AI 가속기·GPU,logic,,,compute
+logic,반도체,프로세서·주문형 칩 설계,logic,,,compute
+analog,반도체,아날로그·전력 반도체,analog,,,
+connect,반도체,통신·연결 반도체,connect,,,compute
+embedded,반도체,차량·임베디드 반도체,embedded,,,auto
+dram,반도체,DRAM·HBM,memory,,,compute
+flash,반도체,낸드플래시,memory,,,compute
+memory,반도체,메모리 반도체,memory,,,compute
+foundry,반도체,파운드리,foundry,,,compute
+equipment,반도체,반도체 제조 장비,equipment,,,fab
+testchip,반도체,반도체 검사·계측,testchip,,,fab
+packaging,반도체,반도체 후공정·패키징,packaging,,,fab
+wafer,반도체,반도체 소재·웨이퍼,wafer,,,fab
+eda,반도체,설계 자동화·IP,eda,,,fab
+chip,반도체,반도체 제조·설계 (세부 미확인),-,3674,Semiconductors,
+fabtools,반도체,장비·소재 (세부 미확인),-,,Semiconductor Equipment & Materials,
+agents,소프트웨어,AI 에이전트,agents,,,
+analytics,소프트웨어,AI·데이터 분석,analytics,,,
+saas,소프트웨어,기업용 SaaS,saas,,,
+hr,소프트웨어,인사·급여 관리,hr,,,
+designsoft,소프트웨어,설계·건설 소프트웨어,designsoft,,,
+finsoft,소프트웨어,금융 서비스용 소프트웨어,finsoft,,,
+phonecloud,소프트웨어,클라우드 통신,phonecloud,,,
+security,소프트웨어,사이버보안,security,,,
+databases,소프트웨어,데이터베이스·데이터 관리,databases,,,
+devops,소프트웨어,개발 도구·운영 자동화,devops,,,
+apps,소프트웨어,응용 소프트웨어,apps,,Software - Application,
+edtech,소프트웨어,온라인 교육 소프트웨어,edtech,,,
+infra,소프트웨어,시스템 소프트웨어,infra,,Software - Infrastructure,
+it,소프트웨어,IT 서비스·시스템 통합,it,7371 7373,Information Technology Services,
+processing,소프트웨어,전산·정보 처리,processing,7374,,
+software,소프트웨어,소프트웨어 (세부 미확인),-,7370 7372,,
+robot,로봇·자동화,서비스·산업용 로봇,robot,,,
+humanoid,로봇·자동화,휴머노이드,humanoid,,,
+reducer,로봇·자동화,감속기·정밀 구동,reducer,,,
+sensor,로봇·자동화,센서·머신비전,sensor,,,
+factory,로봇·자동화,공장 자동화·제어,factory,3823,,
+warehouse,로봇·자동화,물류 자동화,warehouse,,,
+motion,로봇·자동화,구동·제어 장치,motion,,,
+space,우주·방산,우주 시스템·위성 제작,space,,,
+launch,우주·방산,우주 발사체,launch,,,
+satcom,우주·방산,위성통신,satcom,,,
+earth,우주·방산,지구 관측·위성 영상,earth,,,
+drone,우주·방산,드론·무인 방어,drone,,,
+missile,우주·방산,미사일·유도 무기,defense,,,
+defense,우주·방산,종합 방위산업,defense,,,
+govtech,우주·방산,국방·공공 기술 서비스,govtech,,,
+radar,우주·방산,방산 전자·항법 장비,radar,3812,,
+arms,우주·방산,치안·무기 장비,arms,3480,,
+aerospace,우주·방산,항공우주·방산 (세부 미확인),-,3760,Aerospace & Defense,
+defcomponent,우주·방산,항공우주·방산 부품,defcomponent,,,
+nuclear,전력·에너지,원자력 발전·기자재,nuclear,,,
+smr,전력·에너지,소형 모듈 원전 (SMR),smr,,,
+transformer,전력·에너지,변압기·배전 장비,transformer,3613,,grid
+grid,전력·에너지,전력망·인프라 시공,grid,1623,,grid
+fuelretail,전력·에너지,주유소·편의점 운영,fuelretail,,,
+engpower,전력·에너지,발전소 설계·건설,engpower,,,grid
+sitepower,전력·에너지,데이터센터 전력 인프라,sitepower,,,
+powerbuild,전력·에너지,전기·기계 설비 공사,powerbuild,1731,,grid
+electrics,전력·에너지,전기 장비·부품,electrics,3620 3621,Electrical Equipment & Parts,grid
+generation,전력·에너지,발전 설비·터빈,generation,,,grid
+storagegrid,전력·에너지,에너지 저장 장치 (ESS),storagegrid,,,grid
+solar,전력·에너지,태양광,solar,,Solar,grid
+wind,전력·에너지,풍력 발전 설비,wind,,,grid
+fuelcell,전력·에너지,연료전지·수소,fuelcell,,,
+power,전력·에너지,규제 전력 회사,power,4911,Utilities - Regulated Electric,
+utility,전력·에너지,종합 공익사업,utility,4900 4931 4932,Utilities - Diversified,
+independent,전력·에너지,민간 발전,independent,,Utilities - Independent Power Producers,
+green,전력·에너지,재생에너지 발전,green,,Utilities - Renewable,
+gas,전력·에너지,가스 공급,gas,4923 4924,Utilities - Regulated Gas,
+oil,전력·에너지,석유·가스 탐사와 생산,oil,1311,Oil & Gas E&P,
+drilling,전력·에너지,유전 시추,drilling,1381,Oil & Gas Drilling,oil
+oilfield,전력·에너지,유전 장비·서비스,oilfield,1382 1389 3533,Oil & Gas Equipment & Services,oil
+integrated,전력·에너지,종합 석유회사,integrated,,Oil & Gas Integrated,
+pipeline,전력·에너지,송유관·가스 운송,pipeline,4610 4922,Oil & Gas Midstream,
+fueltrade,전력·에너지,연료 유통·도매,fueltrade,,,
+refinery,전력·에너지,정유·연료 유통,refinery,2911 2990 5171 5172,Oil & Gas Refining & Marketing,
+thermal,전력·에너지,발전용 석탄,thermal,,Thermal Coal,
+ev,모빌리티,전기차,ev,,,
+auto,모빌리티,자동차 제조,auto,3711,Auto Manufacturers,
+av,모빌리티,자율주행·운전자 보조,av,,,auto
+batteries,모빌리티,이차전지·배터리,batteries,,,auto
+charging,모빌리티,충전망,charging,,,
+uam,모빌리티,도심항공교통 (UAM),uam,,,
+parts,모빌리티,자동차 부품·타이어,parts,3011 3714 5010 5013,Auto Parts,auto
+dealers,모빌리티,자동차 판매·정비,dealers,5500 5531 7500,Auto & Truck Dealerships,
+trucks,모빌리티,상용차·버스·트레일러,trucks,3713 3715,,freight
+partsdist,모빌리티,차량 부품 유통,partsdist,,,
+rv,모빌리티,레저용 차량·이륜차,rv,3716 3751 3790,Recreational Vehicles,
+aircraft,모빌리티,항공기·엔진·부품,aircraft,3720 3721 3724 3728,,air
+airline,모빌리티,항공 운송,airline,4512,Airlines,
+airport,모빌리티,공항·항공 서비스,airport,4522 4581,Airports & Air Services,
+rides,모빌리티,차량 공유·호출,rides,,,
+rentalcar,모빌리티,차량 임대,rentalcar,7510,,
+biotech,바이오·헬스케어,바이오 신약,biotech,2836,Biotechnology,
+pharma,바이오·헬스케어,종합 제약,pharma,,Drug Manufacturers - General,
+specialdrug,바이오·헬스케어,전문·복제 의약품,specialdrug,,Drug Manufacturers - Specialty & Generic,
+drug,바이오·헬스케어,의약품 (세부 미확인),-,2833 2834,,
+gene,바이오·헬스케어,세포·유전자 치료,gene,,,
+medicalai,바이오·헬스케어,의료 AI·정밀의학,medicalai,,,
+devices,바이오·헬스케어,의료기기,devices,3841 3845,Medical Devices,health
+surgery,바이오·헬스케어,수술 로봇,surgery,,,health
+supplies,바이오·헬스케어,의료 소모품·도구,supplies,3842,Medical Instruments & Supplies,health
+optical,바이오·헬스케어,안과·시력 장비,optical,3851,,health
+dental,바이오·헬스케어,치과 기기,dental,3843,,health
+imaging,바이오·헬스케어,영상 진단 장비,imaging,3844,,health
+diagnosis,바이오·헬스케어,진단·검사·연구 장비,diagnosis,2835 8071,Diagnostics & Research,health
+lab,바이오·헬스케어,생명과학 연구 장비,lab,3826,,health
+cdmo,바이오·헬스케어,위탁 개발·생산 (CDMO),cdmo,,,
+digital,바이오·헬스케어,디지털 헬스케어,digital,,Health Information Services,
+clinic,바이오·헬스케어,병원·진료 서비스,clinic,8000 8011 8060 8062 8090 8093,Medical Care Facilities,
+animal,바이오·헬스케어,동물 의약품·진단,animal,,,
+contractmed,바이오·헬스케어,임상 시험·연구 지원,contractmed,,,
+care,바이오·헬스케어,요양·방문 간호,care,8050 8051 8082,,
+distribution,바이오·헬스케어,의료·의약품 유통,distribution,5047 5122,Medical Distribution,
+pharmacy,바이오·헬스케어,약국,pharmacy,5912,Pharmaceutical Retailers,
+plans,바이오·헬스케어,건강보험·의료 관리,plans,6324,Healthcare Plans,
+rare,자원·소재,희토류·영구자석,rare,,,
+copper,자원·소재,구리,copper,,Copper,
+uranium,자원·소재,우라늄·핵연료,uranium,,Uranium,
+lithium,자원·소재,리튬·전지 소재,lithium,,,
+royalties,자원·소재,자원 로열티·광권,royalties,,,
+gold,자원·소재,금,gold,,Gold,
+silver,자원·소재,은,silver,,Silver,
+precious,자원·소재,귀금속 채굴,precious,1040,Other Precious Metals & Mining,
+ores,자원·소재,산업 금속·광물,ores,1000 1090 1400,Other Industrial Metals & Mining,
+coal,자원·소재,제철용 석탄,coal,,Coking Coal,
+allcoal,자원·소재,석탄 (세부 미확인),-,1220 1221,,
+steel,자원·소재,철강,steel,3310 3312 3317,Steel,
+aluminum,자원·소재,알루미늄,aluminum,3334,Aluminum,
+metals,자원·소재,비철금속·제련,metals,3330 3341 3350 3360 3390,,
+carbon,자원·소재,산업용 흑연·탄소 소재,carbon,,,
+specialty,자원·소재,특수화학·코팅,specialty,2851 2890 2891,Specialty Chemicals,
+gaschem,자원·소재,산업 가스,gaschem,,,
+coat,자원·소재,건축·산업용 도료,coat,,,
+chem,자원·소재,기초화학,chem,2800 2810 2860 5160,Chemicals,
+plastic,자원·소재,플라스틱·합성 소재,plastic,2820 2821 3050 3060 3080 3081 3086 3089,,
+agri,자원·소재,비료·종자·농자재,agri,2870,Agricultural Inputs,
+wood,자원·소재,목재·가공,wood,2400 2421,Lumber & Wood Production,housing
+paper,자원·소재,제지·펄프,paper,2611 2621 2631,Paper & Paper Products,
+containers,자원·소재,포장재·용기,containers,2650 2670 2673 3221 3411 3412,Packaging & Containers,
+mineral,자원·소재,유리·세라믹,mineral,3211 3231 3260,,
+build,산업재·인프라,종합 건설·토목·플랜트,build,1540 1600 1700 8711,Engineering & Construction,
+technical,산업재·인프라,기술 검사·엔지니어링 자문,technical,,,
+cement,산업재·인프라,시멘트·건설 소재,cement,3241 3272 3290,Building Materials,housing
+fixtures,산업재·인프라,건축 자재·설비,fixtures,2430 3430 3433 3442 5030 5031,Building Products & Equipment,housing
+heavy,산업재·인프라,건설·광산 중장비,heavy,3531 3537,,mining
+farmmachine,산업재·인프라,농업 기계,farmmachine,3523 3524,,
+heavymix,산업재·인프라,농기계·중장비 (세부 미확인),-,,Farm & Heavy Construction Machinery,
+machinery,산업재·인프라,특수 산업 기계,machinery,3540 3541 3550,Specialty Industrial Machinery,
+equipmentmix,산업재·인프라,기계·설비 (세부 미확인),-,3510 3530 3559 3560 3567 3569 3590,,
+industrial,산업재·인프라,산업 부품·동력 전달,industrial,3490 3561 3562,,
+tools,산업재·인프라,공구·철물,tools,3420,Tools & Accessories,
+metalwork,산업재·인프라,금속 가공,metalwork,3440 3443 3460 3470,Metal Fabrication,
+instruments,산업재·인프라,과학·계측 장비,instruments,3821 3824 3825 3827 3829,Scientific & Technical Instruments,
+hvac,산업재·인프라,냉난방·공조,hvac,3585 3822,,housing
+cable,산업재·인프라,전선·케이블,cable,3357,,network
+electrodist,산업재·인프라,전기·배선 자재 유통,electrodist,,,
+electronic,산업재·인프라,전자 부품,electronic,3670 3672 3678 3679,Electronic Components,
+ems,산업재·인프라,전자제품 위탁 제조,ems,,,
+laser,산업재·인프라,레이저·광학 장비,laser,,,
+hardmix,산업재·인프라,전자·전기 설비 (세부 미확인),-,3577 3578 3580 3600 3690,,
+office,산업재·인프라,사무기기·비품,office,3579,Business Equipment & Supplies,
+computers,산업재·인프라,컴퓨터 하드웨어 (세부 미확인),-,3570 3571,Computer Hardware,
+printers,산업재·인프라,PC·인쇄 장비,printers,,,
+peripheral,산업재·인프라,입출력·주변기기,peripheral,,,
+telequip,산업재·인프라,통신 장비,telequip,3661 3663 3669,Communication Equipment,network
+telecom,산업재·인프라,통신망·통신 서비스,telecom,4812 4813 4822 4899,Telecom Services,
+wholesale,산업재·인프라,산업재 유통,wholesale,5000 5040 5051 5063 5070 5072 5080 5084,Industrial Distribution,
+itdist,산업재·인프라,전자·컴퓨터 유통,itdist,5045 5065,Electronics & Computer Distribution,
+water,산업재·인프라,상수도,water,4941,Utilities - Regulated Water,
+waste,산업재·인프라,폐기물 처리,waste,4953 4955,Waste Management,
+treatment,산업재·인프라,환경·오염 방지,treatment,3564,Pollution & Treatment Controls,
+shipyard,산업재·인프라,조선·선박 부품,shipyard,3730,,
+railcar,산업재·인프라,철도 차량,railcar,3743,,freight
+rail,산업재·인프라,철도 운송,rail,4011,Railroads,
+marine,산업재·인프라,해운,marine,4400 4412,Marine Shipping,
+trucking,산업재·인프라,육상 화물 운송,trucking,4213,Trucking,
+freight,산업재·인프라,화물·물류·창고,freight,4210 4220 4513 4731,Integrated Freight & Logistics,shipping
+rent,산업재·인프라,장비 임대,rent,7350 7359,Rental & Leasing Services,
+consulting,산업재·인프라,전문 서비스·자문,consulting,8111 8741 8742,Consulting Services,
+protection,산업재·인프라,물리 보안,protection,7381,Security & Protection Services,
+workwear,산업재·인프라,유니폼·시설 지원,workwear,,,
+staffing,산업재·인프라,인력 서비스,staffing,7361 7363,Staffing & Employment Services,
+biz,산업재·인프라,기업 서비스 (세부 미확인),-,7330 7340 7380 7389 7600 8700 8734 8744,Specialty Business Services,
+conglomerate,산업재·인프라,복합기업,-,,Conglomerates,
+banks,금융,대형·종합 은행,banks,,Banks - Diversified,
+regional,금융,지역 은행,regional,,Banks - Regional,
+bank,금융,상업 은행 (규모 미확인),bank,6021 6022 6029,,
+savings,금융,저축기관,savings,6035 6036,,
+capital,금융,증권·투자은행,capital,6211,Capital Markets,
+asset,금융,자산 운용,asset,6282,Asset Management,
+exchange,금융,거래소·시장 운영,exchange,,,
+findata,금융,금융 정보·신용 평가,findata,7320,,
+marketmix,금융,금융 정보·거래소 (세부 미확인),-,,Financial Data & Stock Exchanges,
+broker,금융,보험 중개,broker,6411,Insurance Brokers,
+life,금융,생명·상해 보험,life,6311 6321,Insurance - Life,
+casualty,금융,손해 보험,casualty,6331,Insurance - Property & Casualty,
+specialins,금융,특수·보증 보험,specialins,6351 6361,Insurance - Specialty,
+insurance,금융,종합 보험,insurance,6399,Insurance - Diversified,
+reinsurance,금융,재보험,reinsurance,,Insurance - Reinsurance,
+lending,금융,대출·소비자 신용,lending,6141 6153 6159,Credit Services,
+fintech,금융,핀테크·온라인 금융,fintech,,,
+payments,금융,결제·송금,payments,6099,,
+crypto,금융,디지털 자산 거래·보관,crypto,,,
+treasury,금융,디지털 자산 보유,-,,,
+mortgage,금융,주택 금융,mortgage,6111 6162 6163,Mortgage Finance,
+holding,금융,금융지주·복합금융,-,,Financial Conglomerates,
+farm,소비재,농축산·수산물,farm,0100 0200 0700 0900 2092 5150,Farm Products,food
+meat,소비재,육가공,meat,2011 2013 2015,,food
+food,소비재,가공 식품,food,2000 2020 2024 2030 2033 2040 2070 2090,Packaged Foods,food
+snacks,소비재,제과·간식,snacks,2052 2060,Confectioners,food
+drink,소비재,비알코올 음료,drink,2086,Beverages - Non-Alcoholic,food
+beer,소비재,맥주,beer,2082,Beverages - Brewers,food
+spirits,소비재,주류·와인,spirits,,Beverages - Wineries & Distilleries,food
+beverages,소비재,음료 (세부 미확인),-,2080,,
+tobacco,소비재,담배,tobacco,2100 2111,Tobacco,
+fabric,소비재,섬유 제조,fabric,2200 2211 2221 2273 2390,Textile Manufacturing,stores
+clothing,소비재,의류 제조,clothing,2300 2320 2330 5130,Apparel Manufacturing,stores
+fashion,소비재,의류·신발 소매,fashion,5600 5621 5651 5661,Apparel Retail,
+shoes,소비재,신발·액세서리,shoes,3021 3100 3140,Footwear & Accessories,stores
+luxury,소비재,명품·시계·귀금속,luxury,3873 3910 5094 5944,Luxury Goods,
+home,소비재,가구·가전,home,2510 2511 2520 2522 2531 3630 3634 3640 5712,"Furnishings, Fixtures & Appliances",stores
+electronics,소비재,소비자 전자기기,electronics,3651,Consumer Electronics,
+household,소비재,생활용품·화장품,household,2840 2842 2844,Household & Personal Products,stores
+toys,소비재,완구·취미·레저용품,toys,3942 3944 3949,,stores
+restaurants,소비재,외식·프랜차이즈,restaurants,5810 5812,Restaurants,
+foodtrade,소비재,식품 유통,foodtrade,5140 5141,Food Distribution,food
+grocery,소비재,식료품점·편의점,grocery,5400 5411 5412,Grocery Stores,
+discount,소비재,할인점·창고형 유통,discount,5331,Discount Stores,
+dept,소비재,백화점,dept,5311,Department Stores,
+diy,소비재,주택 개선용품 판매,diy,5200 5211,Home Improvement Retail,
+retail,소비재,전문 소매,retail,5700 5731 5734 5940 5945 5990,Specialty Retail,
+online,소비재,전자상거래,online,5960 5961,Internet Retail,
+hotel,소비재,호텔·숙박,hotel,7000 7011,Lodging,
+resort,소비재,리조트·카지노,resort,,Resorts & Casinos,
+travel,소비재,여행·예약 서비스,travel,,Travel Services,
+cruise,소비재,크루즈 운항,cruise,,,
+leisure,소비재,레저·여가 시설,leisure,,,
+leisures,소비재,여가 (세부 미확인),-,,Leisure,
+personal,소비재,개인 생활 서비스,personal,7200 7997,Personal Services,
+education,소비재,교육·돌봄,education,8200 8351,Education & Training Services,
+ads,미디어·플랫폼,광고·마케팅 기술,ads,7310 7311 7331,Advertising Agencies,
+social,미디어·플랫폼,소셜 네트워크 (SNS),social,,,
+games,미디어·플랫폼,게임·인터랙티브 미디어,games,,Electronic Gaming & Multimedia,
+stream,미디어·플랫폼,스트리밍,stream,7841,,
+internet,미디어·플랫폼,인터넷 검색·정보 서비스,internet,,Internet Content & Information,
+broadcast,미디어·플랫폼,방송·케이블,broadcast,4832 4833 4841,Broadcasting,
+publish,미디어·플랫폼,출판·인쇄,publish,2711 2721 2731 2741 2750 2761 2780,Publishing,
+media,미디어·플랫폼,영화·공연·엔터테인먼트,media,7812 7819 7822 7830,Entertainment,
+betting,미디어·플랫폼,스포츠 베팅·도박,betting,7948,Gambling,
+realty,부동산,상업용 부동산·임대,realty,6510 6512 6513 6519,Real Estate - Diversified,
+developers,부동산,부동산 개발,developers,6552,Real Estate - Development,
+property,부동산,부동산 중개·관리,property,6531,Real Estate Services,
+realdata,부동산,부동산 정보 플랫폼,realdata,,,
+residential,부동산,주택 건설·분양,residential,1520 1531 2451,Residential Construction,
+reit,부동산,리츠 (유형 미확인),-,6798,,
+reitmixed,부동산,복합 리츠,reitmixed,,REIT - Diversified,
+reitcare,부동산,의료시설 리츠,reitcare,,REIT - Healthcare Facilities,
+reithotel,부동산,숙박 리츠,reithotel,,REIT - Hotel & Motel,
+reitlogistics,부동산,물류센터·산업 리츠,reitlogistics,,REIT - Industrial,
+reitdebt,부동산,모기지 리츠,reitdebt,,REIT - Mortgage,
+reitoffice,부동산,오피스 리츠,reitoffice,,REIT - Office,
+reithome,부동산,주거 리츠,reithome,,REIT - Residential,
+reitretail,부동산,상업시설 리츠,reitretail,,REIT - Retail,
+reitspecial,부동산,특수 목적 리츠,reitspecial,,REIT - Specialty,
+mining,차세대 기술,비트코인 채굴,mining,,,
+quantum,차세대 기술,양자컴퓨팅,quantum,,,
+qnet,차세대 기술,양자통신·센싱,qnet,,,
+fusion,차세대 기술,핵융합,fusion,,,
+advanced,차세대 기술,차세대 소재,advanced,,,
+printing,차세대 기술,3D 프린팅,printing,,,
+unresolved,분류 보류,복합·근거 부족,-,3861 3990 4700 5090 5099 5190 5900 6199 6200 6500 6792 6794 6795 6799 7900 7990 8731 8900,,
+excluded,분류 보류,특수목적법인·펀드 등,-,6221 6770 9995 9999,Exchange Traded Fund|Shell Companies,

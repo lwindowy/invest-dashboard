@@ -8,10 +8,11 @@
 
 ## 새 대화에서 이어가기
 
-**2026-12-22 한국 시간 기준** · [개발 인수인계](CODEX_HANDOFF.md) → [전 산업 발굴과 성과](docs/market-report.md) → [24개 산업의 성공·실패](docs/market-industries.md) → [규칙](docs/market-validation.md) → [자료와 재현](docs/market-sources.md) → [관심 기업 자동 분석](docs/watch-research.md) → [남은 일](#나중에-할-일) 순서로 읽으세요. [PR #67](https://github.com/lwindowy/invest-dashboard/pull/67)은 `64e378f`로 병합됐고 [06시 01분 수집본](https://github.com/lwindowy/invest-dashboard/actions/runs/50897905544)에서 확인했습니다. [5~9차 변경](https://github.com/lwindowy/invest-dashboard/compare/main...feature/market-discovery)은 그 자료의 복사본에서 검증했으며 확인 시점의 운영 사이트에는 포함되지 않았습니다.
+**2026-12-22 한국 시간 기준** · [개발 인수인계](CODEX_HANDOFF.md) → [산업별 발굴과 검증 결과](docs/business-report.md) → [기존 분류의 결과](docs/market-report.md)와 [24개 산업의 성공·실패](docs/market-industries.md) → [규칙](docs/market-validation.md) → [자료와 재현](docs/market-sources.md) → [남은 일](#나중에-할-일) 순서로 읽으세요. [PR #68](https://github.com/lwindowy/invest-dashboard/pull/68)은 `77cdd3a`로 병합됐고 [12시 1분 수집본](https://github.com/lwindowy/invest-dashboard/actions/runs/50959075258)에서 확인했습니다. [사업별 분류 변경](https://github.com/lwindowy/invest-dashboard/compare/main...feature/business-discovery)은 그 운영본의 복사본에서 검증했습니다. 이 시점에는 운영 사이트에 배포되지 않았습니다.
 
-- **전 산업 성장주 발굴** · 기회 발굴 → 기업 검토에서 저평가, 실적 전환, 연속 성장으로 나눠 봅니다. 전체 → 세 목록 합산은 같은 회사의 중복을 제거합니다. 종목별 상세에서 필요한 이익 성장과 희석, 업종·계약·경영진의 근거, 1년 내 자금 부족 위험을 비교합니다. 화면은 `#opportunities/review/market`에서 엽니다.
-- **저평가 성장주 검증** · 기회 발굴 → 검증 기록에서 과거 판단과 실전 기록을 구분합니다. `#opportunities/history/market/union`은 세 목록의 과거 성과, `/vintage`는 이전 표본 5년, `/portfolio`는 분기별 모의 운용, `/follow`는 배포 뒤 첫 관측과 월별 명단입니다. 합산 3년 평균이 SPY를 앞섰지만 다른 시기의 5년은 뒤처졌습니다. 처음 비교했을 때 5배 상승 기업을 찾아낸 수는 두 시기 각각 21곳 중 1곳입니다.
+- **산업별 성장주 발굴** · 기회 발굴 → 기업 검토 → 전 산업 성장주 발굴(`#opportunities/review/market`)에서 주력·관련 사업, 산업별 분포와 보류 사유를 확인합니다. 저평가 우량 성장주, 고성장 초기 기업, 흑자 전환 관찰, 병목 수혜 단서를 구분합니다. 현재 기준 저평가 23곳, 나머지 관찰 유형을 합치면 중복 제외 46곳입니다. 기존 업종코드 기준은 `/sic`에 남겨 두었습니다.
+- **사업별 검증 기록** · `#opportunities/history/market/business`는 당시 공시로 확인 가능한 세 유형의 사후 비교입니다. `/records`에서 기업의 첫 비교일과 유형별 첫 판단을 나눠 보고 `/follow`에서 실제 선정과 공시 변동을 봅니다. 최근 3년 표본에서 처음 비교한 날 5배 기업 21곳 중 1곳만 포착했습니다. 이전 5년 표본은 21곳을 모두 놓쳤습니다. 병목 수혜는 앞으로의 자료로 검증합니다.
+- **기존 방식** · [전 산업 기준](docs/market-report.md)의 저평가·실적 전환·연속 성장, 합산 결과와 분산 추적을 유지합니다. `#opportunities/history/market/union`은 세 목록의 과거 성과, `/vintage`는 이전 표본 5년, `/portfolio`는 분기별 모의 운용, `/follow`는 최초 관찰과 월별 명단입니다.
 
 - **관심 기업 자동 분석** · 종목 → 기업 심층 분석에서 종목을 누르면 첫 분기 분석, 근거별 확인 상태와 이전 분석에서 달라진 점이 열립니다. 새로 등록한 시점부터 24시간 안에 첫 분석과 주요 10항목을 각각 얼마나 확보했는지 기록합니다. 공개 자료가 부족하면 확인된 내용과 빠진 항목부터 보여 주고 계속 재확인합니다. 아이렌·로켓랩 등에 직접 작성한 투자 논리 점검판은 그대로 둡니다.
 
@@ -104,6 +105,10 @@ config/glossary.json    지표 이름 옆 물음표 설명
 scripts/fetch_data.py   설정을 읽어 데이터를 받고 site/data/dashboard.json 으로 저장
 scripts/return_bridge.py 성장률·희석·배수로 3년 뒤 주당 가치와 필요한 이익 계산
 scripts/market_refresh.py 공개 공시·종가 대조, 전 산업 목록과 월별·기업별 추적
+scripts/business_discovery.py  주력 사업·동종 비교·구매 업종·네 가지 판정과 산업 내 순위
+config/business_industries.csv  사업 분류표. 기업별 근거는 business_profiles.csv와 business_products.json
+site/business-screen.js  사업별 목록·산업 필터. 상세는 business-company.js, 검증은 business-study.js
+site/studies/business-*.json  두 표본의 사업별 판정과 검증 요약
 scripts/reproduce_market.sh 과거 공시·가격에서 검증 자료를 다시 계산하고 보관본과 대조
 site/studies/market-*.json 시점을 고정한 검증 결과와 종목별 판정, 모의 운용
 scripts/refresh_check.py 배포 전 이력·차트·종목 파일 검사
@@ -146,7 +151,7 @@ scripts/thesis.py       투자 논리 점검판의 숫자(시가총액 대비 �
 | --- | --- | --- |
 | 홈 | 구현 | 이번 주 요약에서 주요 지수와 환율, 검토 대기·최종 선정, 7일 일정, 산업 변화·가설·공부를 확인. 개인 공부·보류와 재점검, 심사 중단·전주까지의 누적 대기 표시 |
 | 시장 | 구현 | 전체 시장과 뉴스, 거시경제, 큰손·유동성, 산업 지도와 업종별 지표 |
-| 기회 발굴 | 구현 | 기업 검토·기업 분석·직접 탐색·보관함·검증 기록. [전 산업 성장주 발굴](docs/market-report.md), [가치·성장](docs/industry-scan.md), [일곱 가지 기업 분석](docs/research-method.md), 보조 공시, 수요·계약과 전망 이행. 156주 검증, 6개월~5년 관측, 상장 종료와 놓친 기업, 분기 운용, 실전 추적·변경 알림과 CSV |
+| 기회 발굴 | 구현 | 기업 검토·기업 분석·직접 탐색·보관함·검증 기록. [사업별 네 가지 발굴 기준과 산업별 누락·손실](docs/business-report.md), [기존 전 산업 분석](docs/market-report.md), [가치·성장](docs/industry-scan.md), [일곱 가지 기업 분석](docs/research-method.md), 보조 공시, 수요·계약과 전망 이행. 156주 검증, 6개월~5년 관측, 상장 종료와 놓친 기업, 분기 운용, 실전 추적·변경 알림과 CSV |
 | 종목 | 구현 | 관심 종목, [등록 후 심층 분석](docs/watch-research.md), 24시간 진행 상황, 변경 이력과 다음 분기 기준, 업종 대조, 이익·희석·PER 가정을 바꾸는 3년 시나리오, 한 장 요약, 상세 재무와 가치평가 도구 |
 | 캘린더 | 구현 | 월간 달력, 날짜별 일정, 촉매 추적, 실적과 발표 후 주가, 거시 발표, 만기일, 발사 예정, 직접 등록하는 IPO·PDUFA·임상 발표, 필터에 맞는 iCalendar 파일 |
 | 내 기록 | 구현 | 가설 복기와 주간 결정. 기업·결정 이유·남은 질문 검색과 재점검. 가설과 주간 결정은 각각 JSON 백업·복원 |
@@ -276,10 +281,10 @@ AI 분석용 파일: 종목마다 `data/ai/티커.json`(가격, 5년 주간 종�
 
 ## 나중에 할 일
 
-1. 전 산업 변경 병합 후 [갱신 기록](https://github.com/lwindowy/invest-dashboard/actions/workflows/update.yml)에서 배포 파일을 대조합니다. 이후 정상 수집에서 첫 관측 유지, 다음 미국 거래일의 지정 종가, 공시 지연 시 알림 보류, 신규 관심기업 등록 후 첫 분석과 10항목 확인 시각을 점검합니다. 외부 소개와 국내 공시의 실제 반영은 별도로 봅니다. SEC 정상화 후 대조하고 FRED 개선은 후순위로 둡니다.
+1. 사업별 분류 변경 병합 후 [갱신 기록](https://github.com/lwindowy/invest-dashboard/actions/workflows/update.yml)에서 목록·상세·검증 파일을 대조합니다. 첫 사업별 명단과 제외 사유, 분류 기준 변경 시 이력 보존을 확인합니다. 이후 정상 수집에서 첫 관측 유지, 다음 미국 거래일의 지정 종가, 공시 지연 시 알림 보류, 신규 관심기업 등록 후 첫 분석과 10항목 확인 시각을 점검합니다. 외부 소개와 국내 공시의 실제 반영은 별도로 봅니다. SEC 정상화 후 대조하고 FRED 개선은 후순위로 둡니다.
 2. [보관 자료 갱신 방법](docs/research-method.md)을 따라 10개 산업의 근거와 계약 잔액 후속 표본, 34개사의 새 실적 발표, NVDA·PLTR 미대조 9건을 보완합니다. IREN은 장비 지출과 가동 실적, 고객 검수, 증자와 주당 수치를 갱신합니다. 새 분기의 제품 매출·자본변동표·위임장·비교사와 뉴스 중복·빈 패널도 확인합니다.
 3. 운영 환경에서 SEC 정정본·N-PORT, 발사 일정과 외부 차트가 열리는지 봅니다. ECOS와 DART는 선택한 키가 있는 경우만 확인합니다. 모바일 Safari·Excel의 파일 가져오기, 화면 낭독기에서 메뉴와 지도 탐색도 확인합니다.
-4. 미국의 증권별 상장·정지·폐지 이력과 대가, 한국의 공시 시각·수정주가·시장별 마감 차이를 대조합니다. [미확인 결과](docs/market-industries.md)와 경영진의 과거 목표, 리츠의 FFO·순자산가치를 보완합니다. 첫 관측·실전에서의 실패를 축적하고 기존 공백을 소급 선별하지 않습니다.
+4. [사업별 검증](docs/business-report.md)에서 놓친 기업과 손실을 함께 검토합니다. 사업 전환과 제품 매출, 과거 계약과 구매 업종 자료를 보강합니다. 미국의 증권별 상장·정지·폐지 이력과 대가, 한국의 공시 시각·수정주가·시장별 마감 차이를 대조합니다. [미확인 결과](docs/market-industries.md)와 경영진의 과거 목표, 리츠의 FFO·순자산가치를 보완합니다. 첫 관측·실전에서의 실패를 축적하고 기존 공백을 소급 선별하지 않습니다.
 5. [추가 대조가 필요한 공시](docs/flows.md)와 구형 재무 자료의 차입금을 원문과 확인합니다. 출처별 누락 범위와 승인 기준을 합의하기 전에는 배점과 자동 승인을 붙이지 않습니다.
 
 ### 정해 둔 것

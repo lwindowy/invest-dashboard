@@ -46,6 +46,7 @@ market_stage market_units "$quotes" "$past" "$units"
 market_stage market_selection "$panel" "$quotes" "$lists/sec-2021.json" "$lists/sec-2023.json" \
   "$lists/sec-2024.json" "$frozen" --units "$units"
 market_stage market_vintages "$panel" "$enriched" "$lists" "$sealed"
+market_stage business_freeze "$out" "$out/business-decisions.jsonl.gz"
 market_stage market_demand_inputs "$panel" "$frozen" "$out/demand.jsonl.gz"
 market_stage market_pairs "$frozen" "$sealed" "$controls"
 market_stage market_scope "$frozen" "$sealed" "$enriched" "$cash" "$out/scope.json"
@@ -59,12 +60,13 @@ market_stage market_summary "$out/trials.jsonl.gz" "$out/business.json" "$study"
   --panel "$panel" --frozen "$frozen" --demand "$out/demand.jsonl.gz"
 market_stage market_five "$sealed" "$panel" "$past" "$quotes" "$units" "$sec" "$exits" "$study"
 market_stage market_compare "$controls" "$study" --spending "$out/scope.json" --recovery "$out/recovery.json"
+market_stage business_study "$out/business-decisions.jsonl.gz" "$study"
 market_stage market_portfolio "$frozen" "$controls" "$quotes" "$panel" "$sec" "$exits" "$units" "$study/market-portfolio.json"
 
 market_stage market_continuity "$panel" "$past" "$quotes" "$units" "$sec" "$exits" "$study" "$study/market-continuity.json"
 
-for name in validation records vintages vintage-records portfolio continuity; do
-  file=market-$name.json
+for name in market-{validation,records,vintages,vintage-records,portfolio,continuity} business-{validation,recent,older}; do
+  file=$name.json
   cmp "$scripts/../site/studies/$file" "$study/$file"
   printf '%s matches\n' "$file"
 done

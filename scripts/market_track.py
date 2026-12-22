@@ -10,6 +10,7 @@ from copy import deepcopy
 from datetime import date, timedelta
 from functools import lru_cache
 
+import business_taxonomy
 import market_sessions
 from market_basis import keep
 from market_sources import NY
@@ -27,6 +28,16 @@ def due(start, months):
 
 
 def snapshot(row, mode="basket"):
+    if mode == "business":
+        b = row["business"]
+        line = business_taxonomy.taxonomy()[0][b["id"]]
+        return keep(
+            t=row["t"], cik=row["cik"], acc=row["acc"], business=b["id"],
+            sector=line["sector"], industry=line["industry"],
+            lanes=list(b["lanes"]), ranks=dict(b["ranks"]), quote=row["price"],
+            score=b.get("score"), growth=row["growth"], priceMetric=b.get("priceMetric"),
+            priceGap=b.get("priceGap"), demand=b.get("demand"),
+        )
     case = (row.get("model", {}).get("cases") or [{}, {}])[1]
     profit = case.get("mode") == "profit"
     reference = row.get("reference", {})
@@ -119,6 +130,8 @@ def first_month(now, day, rows, mode="basket"):
         )
     elif mode == "room":
         chosen = sorted([r for r in rows.values() if r.get("step") == "pass"], key=lambda r: r["cik"])
+    elif mode == "business":
+        chosen = sorted([r for r in rows.values() if r.get("business", {}).get("lanes")], key=lambda r: r["cik"])
     else:
         raise ValueError("unknown tracking rule")
     if not chosen:
