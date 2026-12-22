@@ -7,6 +7,7 @@ for the list and relevant buckets, never paginates by fetching remote stocks.
 import json
 from collections import defaultdict
 
+import business_discovery
 from market_sources import LISTING
 from review_prices import recent
 
@@ -65,6 +66,12 @@ def sp_reference(path, today):
 
 def concise(r):
     item = {k: r[k] for k in FIELDS if k in r}
+    if business := r.get("business"):
+        item["business"] = business_discovery.concise(business)
+        if business.get("lanes"):
+            for k in ("perShare", "prior", "improvement"):
+                if k in r:
+                    item[k] = r[k]
     if r.get("discrepancy"):
         item.pop("growth", None)
     if r.get("step") and "net" in r:
@@ -109,6 +116,7 @@ def files(report, fingerprint):
             channels=report.get("channels", {}),
             skipped=report.get("skipped", {}),
             spReference=report.get("spReference"),
+            business=report.get("business"),
             rows=index,
         ),
     )

@@ -1,6 +1,6 @@
 # 전 산업 발굴의 자료 출처와 재현 방법
 
-[결과와 읽는 법](market-report.md) · [선정 규칙과 가정](market-validation.md) · [관심기업 분석](watch-research.md)
+[사업별 발굴과 검증](business-report.md) · [기존 결과와 읽는 법](market-report.md) · [선정 규칙과 가정](market-validation.md) · [관심기업 분석](watch-research.md)
 
 ## 현재 기업 자료
 
@@ -16,6 +16,20 @@
 
 [배포 검사](../scripts/refresh_check.py)는 비교 기준, 신규·이탈 이력, 신규 명단과 이미 끝난 평가, 산업 편중·중복, 저장 파일의 전체 내용을 대조한다. 최초 관측과 추적 기록은 `dashboard.json`의 `marketResearch`에 있다. `market-research.json`은 다음 수집에서 재사용하는 파일이다. 브라우저는 목록 진입 시 `market-list.json`, 개별 기업을 열면 해당 묶음 `market-detail-00.json`~`market-detail-31.json` 중 하나를 읽는다. 과거 검증은 그 화면을 열 때만 필요한 자료를 읽는다. 원본과 따로 받은 파일의 기준이 다르면 혼합해서 쓰지 않는다. 분석용 전체 파일이 사라져도 지난 대시보드 안의 관찰 기록과 비교 기준은 유지한다.
 
+### 세부 사업과 매출 비중
+
+주력 사업의 근거와 한계는 [사업별 보고서](business-report.md)에 있다. [분류표](../config/business_industries.csv)의 SIC와 업종명은 중복 없이 연결한다. [개별 분류](../config/business_profiles.csv)의 `accession`은 기준 공시 번호이며 `filed`는 적용 시작 시점이다. 새로 확인한 기업의 CIK, 종목 코드, 회사명, SIC와 공시 시점을 대조한다. 확인하지 못한 매출 비중과 점수는 넣지 않는다.
+
+[보완용 10-Q 자료](https://github.com/w91474575-cloud/Stock-database/tree/127e4286e050e5630678a744990add4a05c2b488)에서 기업 번호별 폴더와 분기 parquet 파일이 있는 상위 경로를 `FILINGS`로 둔다. 아래 명령은 이번 보고서의 12월 20일 공시 묶음으로 [추가 62건](../config/business_products.json)을 재현하는 예다. 이 작업에는 아래의 DuckDB가 필요하다. 다른 분기로 갱신할 때는 이번 파일과 달라질 수 있다.
+
+```bash
+target=$(mktemp -d)
+python scripts/business_products.py "$FILINGS" "$PAGES_DATA/market-research.json" "$target/products.json"
+cmp "$target/products.json" config/business_products.json
+```
+
+[가져오기 코드](../scripts/business_products.py)는 제품과 부문 원문이 겹치는 기업에 공시별로 고정한 표시 기준을 사용한다. 새 공시에서도 같은 구조라고 추정하지 않는다. [기존 매출 내역](../config/revenue_drivers.json)과 합쳐 최신 분기의 연결 매출과 전년 동기 매출 양쪽이 일치하는 경우만 표시한다. 분류나 계산 규칙을 바꾸면 `business_discovery.revision()`의 버전 접두사를 올린다. 분류표·공시 자료 파일의 내용 변경은 자동으로 감지된다.
+
 ### 배포 전 기존 자료로 시험하기
 
 정상 배포본의 `data` 디렉터리를 원본으로 둔다. 작업용 복사본에서 실행한다. 날짜가 오래된 파일은 현재 인터넷 자료와 맞지 않을 수 있다. 같은 날짜의 정상 캐시가 있으면 수집을 생략한다. 이전 대시보드를 편집하거나 실제 운영 이력을 초기화하지 않는다.
@@ -27,7 +41,10 @@ cp -R "$PAGES_DATA" "$target/data"
 python scripts/market_refresh.py --folder "$target/data"
 python scripts/refresh_check.py --folder "$target/data" --prev "$PAGES_DATA/dashboard.json"
 bash scripts/check.sh --data "$target/data" --chromium /usr/bin/chromium
+python tests/business_views.py --data "$target/data" --chromium /usr/bin/chromium
 ```
+
+마지막 명령은 새 분류와 상세 묶음이 생성된 경우의 추가 검사다. 기업별로 새 화면과 기존 기준 화면을 각각 생성해 목록과의 일치, 수치 표시 오류와 CSV의 열 수를 대조한다. 화면 폭·버튼·파일 다운로드 확인은 앞의 `check.sh`가 담당한다.
 
 ## 과거 자료를 고정한 범위
 
@@ -80,6 +97,9 @@ bash scripts/reproduce_market.sh "$FSDS" "$CASH" "$LISTS" "$DAILY" "$OLD_PRICES"
 | 판정 | 2022~2025년 분기별 `frozen.jsonl.gz`와 2020~2021년 4회 `sealed.jsonl.gz`. 두 자료의 검증 방식이 달라 아래 명령으로 각각 확인한다. 구매 업종, 규모 대조군, 투자비 범위 및 적자기업 조건도 별도로 남긴다. |
 | 결과 | `studies` 아래 [주 검증](../site/studies/market-validation.json), [개별 건](../site/studies/market-records.json), [장기 검증](../site/studies/market-vintages.json), [장기 개별 건](../site/studies/market-vintage-records.json), [모의 운용](../site/studies/market-portfolio.json), [종목 변경과 교환](../site/studies/market-continuity.json)을 저장소와 바이트 단위로 비교한다. |
 | 실전 장부 시험 | 마지막에 월별 추적과 회사별 첫 판단 기록을 과거 가격으로 재생한다. 게시 뒤 실제 발생한 수익과 구분한다. |
+| 사업 기준 검증 | [판정 저장](../scripts/business_freeze.py)에서 두 표본을 결합해 `business-decisions.jsonl.gz`를 먼저 만든다. [결과 대조](../scripts/business_study.py)는 판정과 기존 결과의 해시를 확인한 뒤 [요약](../site/studies/business-validation.json)·[최근 표본](../site/studies/business-recent.json)·[이전 표본](../site/studies/business-older.json)을 만든다. 이 세 파일을 포함해 총 9개 결과 파일을 비교한다. |
+
+사업별 과거 검증은 제출 당시의 SIC와 재무 자료를 사용한다. 현재의 기업별 분류와 외부 업종명, 제품 매출표와 계약 잔액을 소급하지 않는다. 과거 근거가 없는 병목 수혜의 탈락 사유도 저장하지 않는다. 판정 파일의 압축 해제 후 SHA-256은 `bde96023b6010f6d2524d733bf1ef536794fda53f0b45e7f645e80ed9028e5b3`이다. 판정 규칙 변경 시 저장된 결과에 맞추기 위해 해시만 교체하지 않는다. 변경 전후의 대상과 분류, 선정 사유, 미확인 수와 성과를 비교해 새 보고서에 남긴다.
 
 첫 자료는 [주 검증 코드](../scripts/market_trials.py)와 같이 각 줄의 JSON 키를 정렬하고 공백·줄바꿈을 뺀 뒤 순서대로 합친 값을 검사한다. 두 번째 자료는 [장기 검증 코드](../scripts/market_five.py)와 같이 압축을 푼 원본 바이트를 그대로 검사한다.
 

@@ -7,6 +7,8 @@ from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
 
+import business_discovery
+import business_observations
 import market_demand
 import market_evidence
 import market_publication
@@ -174,7 +176,8 @@ def overview(rows):
     )
 
 
-def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None, growth=None, firsts=None):
+def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None, growth=None, firsts=None,
+          prior_meta=None, prior_panel=None):
     today = now.date()
     day = batch["day"]
     if (
@@ -210,6 +213,7 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
     turns = turns or {}
     growth = growth or {}
     firsts = firsts or {}
+    history = {}
     if not lag:
         if previous:
             base = previous.get("coverage") or overview(previous["rows"])
@@ -252,6 +256,8 @@ def build(inputs, batch, scan, previous, ledger, now, *, events=None, turns=None
     )
     if not lag:
         meta["checkpoint"] = checkpoint(report, stats)
+    meta["business"] = business_discovery.apply(report, labels=batch.get("industries"), previous=prior_panel)
+    business_observations.observe(report, meta, prior_meta or {}, batch, history, now)
     return report, meta
 
 
@@ -293,6 +299,9 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
     try:
         if prior_path:
             cached = read_cache(prior_path, old)
+        if cached:
+            old = dict(old)
+            business_observations.upgrade(cached, old, allow_network=prices is None)
         ready = cached and ("initialLedger" in old or old.get("lag") or old.get("failed"))
         if (ready or old.get("failed") and not old.get("digest")) and not collect_due(old, now):
             meta = data["marketResearch"] = dict(old, **publish_files(folder, cached)) if cached else dict(old)
@@ -316,7 +325,7 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
             and prices is None
             and batch["day"] == session
             and recent(inputs["day"], now.date(), 4)
-            and any(old.get(k) for k in ("ledger", "turnLedger", "growthLedger", "initialLedger"))
+            and any(old.get(k) for k in ("ledger", "turnLedger", "growthLedger", "initialLedger", "businessLedger"))
         ):
             batch["recovered"] = market_sources.recover_prices(prior["asof"], batch["day"])
         panel, meta = build(
@@ -330,6 +339,8 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
             turns=old.get("turnLedger"),
             growth=old.get("growthLedger"),
             firsts=old.get("initialLedger"),
+            prior_meta=old,
+            prior_panel=cached,
         )
         if cached and meta["lag"]:
             # A delayed partial update must not silently become the next
@@ -364,6 +375,8 @@ def _collect(data, previous, scan, folder, prior_path, warn=None, *, accounts=No
             fallback = dict(fallback, **publish_files(folder, cached))
         elif old.get("checkpoint"):
             fallback["checkpoint"] = old["checkpoint"]
+        if not cached:
+            business_observations.preserve(fallback, old)
         data["marketResearch"] = dict(fallback, failed=True, attempt=attempted, session=session)
 
 
@@ -515,11 +528,12 @@ def verify(folder, previous, current):
         return
     if meta.get("version") != VERSION:
         raise ValueError("전 산업 자료 버전 누락")
-    for key in ("ledger", "turnLedger", "growthLedger"):
+    for key in ("ledger", "turnLedger", "growthLedger", "businessLedger"):
         verify_observations(old.get(key, {}), meta.get(key, {}))
     if (meta.get("lag") or meta.get("failed")) and meta.get("checkpoint") != old.get("checkpoint"):
         raise ValueError("지연 중 전 산업 비교 기준 변경")
     if not meta.get("digest") and meta.get("failed"):
+        business_observations.verify(None, meta, old)
         verify_firsts(old, meta)
         return
     report = read_cache(folder / FILENAME, meta)
@@ -528,6 +542,7 @@ def verify(folder, previous, current):
     if not meta.get("failed") and not meta.get("lag") and meta.get("checkpoint") != checkpoint(report, meta):
         raise ValueError("전 산업 비교 기준 불일치")
     market_publication.verify(folder, report, meta, encode)
+    business_observations.verify(report, meta, old)
     rows = report["rows"]
     verify_firsts(old, meta, rows)
     if meta.get("watch", {}) != watch_links(current, rows):

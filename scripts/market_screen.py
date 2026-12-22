@@ -191,8 +191,18 @@ def path(f, peers):
     return dict(result, margin=round(margin, 3), growth=round(clip(growth, -70, 50), 2))
 
 
-def valuation(f, p):
+def valuation(f, p, *, business_line=False):
     model = path(f, p)
+    # A lender's rebound in net income need not represent repeatable
+    # growth in earning assets. At constant ROE and without fresh capital,
+    # even full earnings retention supports only ROE in annual book growth.
+    # Stress the base case at the lower of that and observed equity growth.
+    # Never increase the operating estimate or change the historic SIC model.
+    if business_line and f["family"] == "finance" and finite(model.get("growth")):
+        if not all(finite(f.get(k)) for k in ("roe", "bookGrowth")):
+            return {k: v for k, v in model.items() if k != "growth"}
+        limit = round(max(0.0, min(f["roe"], f["bookGrowth"])), 2)
+        model.update(capitalCap=limit, beforeCap=model["growth"], growth=min(limit, model["growth"]))
     if not positive(p.get("pe")) or not model or f["family"] == "reit":
         return model
     special = f["family"] == "finance"
@@ -376,12 +386,24 @@ def categories(f, p, gaps):
     return tags
 
 
-def evaluate(f, p):
-    if not p["code"].isdigit():
+def discount_basis(gaps, finance):
+    """A discount and its displayed evidence must follow the same branch."""
+    if gaps.get("pe", 1000) <= -10:
+        return "pe"
+    if gaps.get("pe", 1000) <= 10:
+        capital = "pb" if finance else "ps"
+        if gaps.get(capital, 1000) <= -15:
+            return capital
+        if not finance and gaps.get("cashYield", 0) >= 1:
+            return "cashYield"
+
+
+def evaluate(f, p, *, business_line=False):
+    if not business_line and not p["code"].isdigit():
         return dict(status="hold", reason="broad", peer=p, flags=[], tags=[])
     if f["family"] == "reit":
         return dict(status="hold", reason="reit", peer=p, flags=[], tags=[])
-    model = valuation(f, p)
+    model = valuation(f, p, business_line=business_line)
     gaps = compare(f, p)
     marks = scores(f, p, model, gaps)
     flags = issues(f, model)
@@ -406,14 +428,10 @@ def evaluate(f, p):
         if finance
         else positive(f.get("op")) and positive(f.get("opMargin")) and positive(f.get("fcf"))
     )
-    affordable = (
-        gaps.get("pe", 1000) <= -10
-        or gaps.get("pe", 1000) <= 10
-        and (gaps.get("pb" if finance else "ps", 1000) <= -15 or not finance and gaps.get("cashYield", 0) >= 1)
-    )
+    affordable = discount_basis(gaps, finance)
     # Missing cash evidence never upgrades a name. A separate track surfaces
     # inflections without a defensible profit valuation. No forced picks.
-    if f["sic"] in {"6199", "6799", "6792", "6795"}:
+    if not business_line and f["sic"] in {"6199", "6799", "6792", "6795"}:
         return dict(result, status="hold", reason="mixed")
     if not positive(f.get("net")):
         return dict(result, status="turn" if recovering else "observe", reason="loss")

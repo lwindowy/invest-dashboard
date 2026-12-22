@@ -359,11 +359,12 @@ def daily(payload, day, minimum=4000):
     return valid
 
 
-def cross_check(data, quotes):
+def cross_check(data, quotes, *, industries=None):
     """The second table is undated. Admit it only as corroboration of the same close."""
     source = csv.DictReader(io.StringIO(data))
     seen = Counter()
     matches = {}
+    labels = {}
     for r in source:
         t = r["Ticker"]
         if t not in quotes:
@@ -380,7 +381,14 @@ def cross_check(data, quotes):
             and r.get("Exchange") in {"NMS", "NYQ", "NGM", "NCM", "ASE", "BTS", "PCX"}
         ):
             matches[t] = cap
-    return {t: v for t, v in matches.items() if seen[t] == 1}
+            label = r.get("Industry")
+            issuer = company_key(r.get("Company Name"))
+            if issuer and isinstance(label, str) and 0 < len(label) <= 100:
+                labels[t] = (issuer, label.strip())
+    valid = {t: v for t, v in matches.items() if seen[t] == 1}
+    if industries is not None:
+        industries.update({t: label for t, label in labels.items() if t in valid})
+    return valid
 
 
 def company_key(name):
@@ -393,6 +401,18 @@ def company_key(name):
         for w in words
         if w not in {"THE", "CORPORATION", "CORP", "INC", "INCORPORATED", "LTD", "LIMITED", "PLC"}
     )
+
+
+def migration_labels(rows):
+    """Best-effort labels on a pre-business cache. No replacement prices."""
+    quotes = {t: r for t, r in rows.items() if positive(r.get("price"))}
+    labels = {}
+    try:
+        with download(CAPS, 6_000_000, time.monotonic() + 8) as file:
+            cross_check(file.read().decode("utf-8-sig"), quotes, industries=labels)
+    except (ValueError, TypeError, KeyError, OSError, csv.Error, requests.RequestException):
+        return {}
+    return labels
 
 
 def forward_data(text, quotes):
@@ -484,14 +504,15 @@ def live_prices(now, get=download):
                 quotes = daily(json.load(file), day)
         except (ValueError, TypeError, KeyError, IndexError, OverflowError, OSError, requests.RequestException):
             continue
+        industries = {}
         try:
             with get(CAPS, 6_000_000, deadline) as file:
-                market = cross_check(file.read().decode("utf-8-sig"), quotes)
+                market = cross_check(file.read().decode("utf-8-sig"), quotes, industries=industries)
             for t, cap in market.items():
                 quotes[t]["market"] = cap
         except (ValueError, TypeError, KeyError, OSError, csv.Error, requests.RequestException):
             pass
-        result = dict(day=str(day), quotes=quotes)
+        result = dict(day=str(day), quotes=quotes, industries=industries)
         try:
             with get(FORWARD, 2_000_000, deadline) as file:
                 result["estimates"] = forward_data(file.read().decode("utf-8-sig"), quotes)
