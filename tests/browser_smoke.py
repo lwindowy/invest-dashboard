@@ -167,7 +167,13 @@ class Snapshot:
         self.check()
         assert "24시간" in loc("#wr-note").inner_text()
         assert loc("#wr-note .wr-version").count() == len(book["items"][ticker]["history"])
-        assert loc("#wr-note a").evaluate_all("els=>els.every(a=>a.protocol==='https:' && a.rel.includes('noopener'))")
+        inside = loc('#wr-note a[href^="#"]')
+        cik = self.data.get("marketResearch", {}).get("watch", {}).get(ticker)
+        assert inside.count() == int(bool(cik))
+        if cik:
+            assert inside.get_attribute("href") == f"#opportunities/review/market/company/{ticker}/{cik}"
+        assert loc('#wr-note a:not([href^="#"])').evaluate_all(
+            "els=>els.every(a=>a.protocol==='https:' && a.rel.includes('noopener'))")
         calc = loc("#wr-note .wr-calc")
         if calc.count():
             fields = calc.locator("input")
@@ -660,6 +666,287 @@ class Snapshot:
         loc("[data-od-view=explore]").click()
         loc("[data-scan-view=old]").click()
         loc("#opportunities").wait_for()
+        self.check()
+
+    def market_discovery(self):
+        p, loc = self.page, self.page.locator
+        m = self.data.get("marketResearch", {})
+        lab = 'opportunities/history/market'
+        desk = 'opportunities/review/market'
+        self.visit(lab, '#mk [data-m-stats] h3')
+        assert not self.count['market-research'] and not self.count['market-list']
+        for months in (6,12,36):
+            loc(f'[data-m-horizon="{months}"]').click()
+            for group in ('discountTurn','sustained','room','union','candidate','basket'):
+                loc('[data-m-cohort]').select_option(group)
+                self.check()
+        loc('.mk-flow summary').click()
+        for group in ('peers','selected','grid','slower'):
+            loc('[data-m-group]').select_option(group)
+            self.check()
+        loc('[data-m-demand-study] a[href*="slower/expanding/36"]').click()
+        loc('[data-m-record]').first.wait_for()
+        assert loc('[data-m-filter=flow]').input_value()=='slower'
+        assert loc('[data-m-filter=cycle]').input_value()=='expanding'
+        loc('[data-m-record] summary').first.click()
+        assert '매출 성장 10% 미만' in loc('.mk-case[open]').inner_text()
+        self.visit(lab, '#mk [data-m-stats] h3')
+        loc('[data-m-first]').evaluate("el=>el.closest('details').open=true")
+        loc('[data-m-first] a[href*="/paired/"]').click()
+        loc('[data-m-record]').first.wait_for()
+        assert loc('[data-m-filter=timing]').input_value()=='paired'
+        loc('[data-m-record] summary').first.click()
+        assert loc('.mk-case[open] [data-m-pair]').count()
+        assert loc('.mk-case[open] .mk-table a[href*="sec.gov"]').count()>=4
+        self.check()
+        self.visit(lab,'#mk [data-m-stats] h3')
+        loc('[data-m-first]').evaluate("el=>el.closest('details').open=true")
+        loc('[data-m-spending] a[href*="/first/extra"]').click()
+        loc('[data-m-record]').first.wait_for()
+        assert loc('[data-m-filter=scope]').input_value()=='extra'
+        loc('[data-m-record] summary').first.click()
+        assert loc('.mk-case[open] [data-m-outlay]').count() and '잉여현금' in loc('.mk-case[open]').inner_text()
+        self.check()
+        self.visit(lab+'/recovery','[data-m-recovery-study]')
+        loc('[data-m-recovery-study] a[href$="/later-turn"]').click()
+        loc('[data-m-record]').first.wait_for()
+        assert loc('[data-m-filter=result]').input_value()=='later-turn'
+        loc('[data-m-record] summary').first.click()
+        assert loc('.mk-case[open] [data-m-recovery]').count() and '흑자 전환' in loc('.mk-case[open]').inner_text()
+        self.check()
+        self.visit(lab,'#mk [data-m-stats] h3')
+        loc('[data-m-kind]').select_option('loss')
+        loc('.mk-case summary').first.click()
+        assert loc('.mk-case[open] a[href*="sec.gov"]').count()
+        loc('#mk .mk-sheet').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+        self.check()
+        loc('.mk-audit-link').click()
+        loc('[data-m-record]').first.wait_for()
+        loc('[data-m-filter=result]').select_option('missed')
+        loc('[data-m-filter=sort]').select_option('high')
+        assert loc('[data-m-record]').count()
+        loc('[data-m-record] summary').first.click()
+        assert loc('.mk-case[open] a[href*="sec.gov"]').count()
+        with p.expect_download() as download:
+            loc('[data-csv="mk-records"]').click()
+        with download.value.path().open(encoding='utf-8-sig') as handle:
+            rows = list(csv.DictReader(handle))
+        assert len(rows)>0 and all(float(r["수익률 %"])>=400 and not r["저평가 순위"] for r in rows)
+        loc('[data-m-filter=q]').fill(rows[0]["CIK"])
+        self.check()
+        loc('[data-m-switch]').click()
+        loc('[data-m-filter=months] option[value="60"]').wait_for(state="attached")
+        assert loc('[data-m-filter=months]').input_value() == "60"
+        loc('[data-m-filter=result]').select_option("missing")
+        assert loc('[data-m-record]').count()
+        loc('.mk-nav a[href$="/vintage"]').click()
+        loc('[data-m-horizon="60"][aria-pressed="true"]').wait_for()
+        loc('[data-m-horizon="36"]').click()
+        loc('[data-m-kind]').select_option("miss")
+        loc('.mk-case summary').first.click()
+        assert loc('.mk-case[open] a[href$="index.html"]').count()
+        loc('[data-m-switch]').click()
+        loc('[data-m-horizon="6"]').wait_for()
+        assert loc('[data-m-horizon="36"]').get_attribute("aria-pressed")=="true"
+        self.check()
+        loc('[data-m-transitions]').evaluate("e=>e.closest('details').open=true")
+        loc('[data-m-transition]').select_option("2")
+        assert "ETRN → EQT" in loc('[data-m-transition-case]').inner_text()
+        assert loc('[data-m-transition-case] a[href*="sec.gov"]').count()==4
+        with p.expect_download() as download:
+            loc('[data-csv="mk-transitions"]').click()
+        with download.value.path().open(encoding='utf-8-sig') as handle:
+            additions=list(csv.DictReader(handle))
+        assert len(additions)==75 and sum(bool(x["세 목록"]) for x in additions)==4
+        self.check()
+        loc('.mk-nav a[href$="/portfolio"]').click()
+        loc('[data-m-account]').select_option('union')
+        assert '$195.10' in loc('.mk-balance').inner_text()
+        loc('[data-m-quarter]').select_option('0')
+        loc('[data-m-assume]').select_option('loss')
+        assert '$184.35' in loc('.mk-balance').inner_text()
+        loc('.mk-account .mk-refine summary').click()
+        assert "ATRS" in loc('.mk-account .mk-refine').inner_text()
+        loc('[data-m-inspect] details').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+        self.check()
+        for kind,n in (('positions',637),('account',16)):
+            with p.expect_download() as download:
+                loc(f'[data-csv="mk-{kind}"]').click()
+            with download.value.path().open(encoding='utf-8-sig') as handle:
+                rows=list(csv.DictReader(handle))
+            assert len(rows)==n
+            if kind=='account':
+                assert round(float(rows[-1]['잔액 USD']),2)==184.35
+        loc('.mk-nav a[href$="/follow"]').click()
+        loc('[data-m-track]').wait_for()
+        for k in ("ledger","turnLedger","growthLedger"):
+            loc(f'[data-m-strategy="{k}"]').click()
+            assert loc(f'[data-m-strategy="{k}"]').get_attribute("aria-pressed")=="true"
+            self.check()
+        if m.get("initialLedger"):
+            loc('.mk-initial summary').click()
+            with p.expect_download() as download:
+                loc('[data-csv="mk-first"]').click()
+            with download.value.path().open(encoding='utf-8-sig') as handle:
+                initial=list(csv.DictReader(handle))
+            first=[x for run in m["initialLedger"].values() for x in run["selected"]]
+            assert len(initial)==len(first)==len({x["CIK"] for x in initial})
+            assert {int(x["CIK"]) for x in initial if x["첫 판정"]!="미선정"}=={
+                x["cik"] for x in first if x["flags"] & 15
+            }
+            assert all(not x["가격 수익률 %"] for x in initial if x["상태"]!="확인")
+            loc('[data-initial-term]').select_option("36")
+            loc('[data-initial-scope]').select_option('miss')
+            loc('[data-initial-industry]').select_option(index=1)
+            self.check()
+        if not m.get("digest"):
+            self.visit(desk,'[data-m-retry]')
+            return
+        self.visit(desk,"#mk .mk-controls")
+        if loc(".mk-demand").count():
+            loc(".mk-demand summary").click()
+            self.check()
+            with p.expect_download() as download:
+                loc('[data-csv="mk-drivers"]').click()
+            with download.value.path().open(encoding='utf-8-sig') as handle:
+                links=list(csv.DictReader(handle))
+            assert len(links)==loc('.mk-demand li').count()
+            loc('[data-m-demand=slower]').click()
+            assert loc('[data-m-mode=all]').get_attribute('aria-pressed')=='true'
+            if loc('[data-m-ticker]').count():
+                with p.expect_download() as download:
+                    loc('[data-csv="mk-current"]').click()
+                with download.value.path().open(encoding='utf-8-sig') as handle:
+                    cases=list(csv.DictReader(handle))
+                assert cases and all(x["구매 흐름"]=="확장" and x["자체 매출 성장 10% 미만 확인"] for x in cases)
+            loc('[data-m-reset]').first.click()
+        loc(".mk-distribution summary").click()
+        self.check()
+        assert loc("[data-m-target=all]").count()==m["sectors"]
+        if loc("[data-m-coverage]").count():
+            with p.expect_download() as download:
+                loc('[data-csv="mk-coverage"]').click()
+            with download.value.path().open(encoding='utf-8-sig') as handle:
+                reference=list(csv.DictReader(handle))
+            assert 450<=len(reference)<=550
+            assert len({r["CIK"] for r in reference})==len(reference)
+            assert all(r["같은 종목 확인"]=="확인" or
+                       (r["기본 비교"]=="보류" and not r["저평가 순위"]) for r in reference)
+        with p.expect_download() as download:
+            loc('[data-csv="mk-industries"]').click()
+        with download.value.path().open(encoding='utf-8-sig') as handle:
+            sector_rows=list(csv.DictReader(handle))
+        for title, expected in (("저평가",m["count"].get("candidate",0)),("전환",m["relative"]),("전체",m["total"]),
+                                ("비교",m["comparable"]),("성장",m["room"]),("중복 제외",m["unique"])):
+            assert sum(int(x[title]) for x in sector_rows)==expected
+        sector=loc("[data-m-target=all]").first
+        name=sector.get_attribute("data-m-sector")
+        sector.click()
+        assert loc("[data-m-field=sector]").input_value()==name
+        assert loc('[data-m-mode=all]').get_attribute('aria-pressed')=='true'
+        loc('[data-m-reset]').first.click()
+        if m.get("buckets"):
+            assert self.count['market-list']==1 and not self.count['market-research']
+            assert not any(x.startswith('market-detail-') for x in self.count)
+        if m.get("unique"):
+            loc('[data-m-field=type]').select_option('union')
+            with p.expect_download() as download:
+                loc('[data-csv="mk-current"]').click()
+            with download.value.path().open(encoding='utf-8-sig') as handle:
+                combined=list(csv.DictReader(handle))
+            assert len(combined)==m["unique"]==len({r["종목"] for r in combined})
+            assert all(r["선정 목록"] for r in combined)
+            loc('[data-m-combined]').click()
+            loc('[data-m-stats] h3').wait_for()
+            assert loc('[data-m-cohort]').input_value()=='union'
+            assert '265건' in loc('[data-m-stats]').inner_text()
+            loc('[data-m-switch]').click()
+            loc('[data-m-horizon="60"]').click()
+            assert '188건' in loc('[data-m-stats]').inner_text()
+            self.check()
+            self.visit(desk,"#mk .mk-controls")
+        loc('[data-m-mode=early]').click()
+        loc('[data-m-more]').click()
+        self.check()
+        loc('[data-m-losses]').click()
+        assert loc('[data-m-field=type]').input_value()=='preProfit'
+        loc('[data-m-field=type]').select_option('belowSales')
+        assert loc('[data-m-mode=all]').get_attribute('aria-pressed')=='true'
+        self.check()
+        loc('[data-m-mode=all]').click()
+        loc('[data-m-field=query]').fill("Z.Q9N")
+        assert loc('[data-m-skipped="Z-Q9N"]').count()==1
+        loc('[data-m-field=query]').fill("")
+        loc('[data-m-page="1"]').click()
+        row = loc('[data-m-ticker]').first
+        t=row.get_attribute("data-m-ticker")
+        loc('[data-m-field=query]').fill(t.lower())
+        loc(f'[data-m-ticker="{t}"]').click()
+        loc('[data-m-save]').wait_for()
+        if m.get("buckets"):
+            assert sum(n for k,n in self.count.items() if k.startswith('market-detail-'))==1
+        before=loc('[data-m-save]').get_attribute('aria-pressed')
+        loc('[data-m-save]').click()
+        assert before!=loc('[data-m-save]').get_attribute('aria-pressed')
+        loc('#mk .mk-sheet').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+        self.check()
+        loc(f'.mk-back a[href="#{desk}"]').click()
+        loc('[data-m-field=query]').wait_for()
+        assert loc('[data-m-field=query]').input_value()==t.lower()
+        self.visit(desk+'/company/'+t+'/0','#mk .mk-block a')
+        assert not loc('[data-m-save]').count()
+        if m.get("buckets"):
+            self.override['market-list']={"version":1,"digest":"wrong"}
+            p.reload()
+            loc('[data-m-retry]').wait_for()
+            del self.override['market-list']
+            loc('[data-m-retry]').click()
+            loc('[data-m-retry]').wait_for(state="detached")
+            loc(f'#mk .mk-block a[href="#{desk}"]').wait_for()
+            assert not loc('[data-m-retry]').count()
+        if m.get("watch"):
+            ticker,cik=next(iter(m["watch"].items()))
+            card=f"{desk}/company/{ticker}/{cik}"
+            self.visit(f"stocks/{ticker}/research","#wr-note[open] .wr-cross a")
+            assert loc(".wr-cross a").first.get_attribute("href")=="#"+card
+            loc(".wr-cross a").first.click()
+            loc(f'#mk a[href="#stocks/{ticker}/research"]').wait_for()
+            loc('#mk .mk-sheet').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            self.check()
+            event=dict(day=m["asof"],t=ticker,cik=cik,kind="caution",added=["4.01","4.02"],reason="notice")
+            alerts=[event,dict(event,kind="left",reason="passed"),dict(event,kind="turn",stage="relative",signal="step")]
+            self.override["dashboard"]={**self.data,"marketResearch":dict(m,events=alerts)}
+            p.reload()
+            self.visit("home/market",'[data-part=alerts] .alert a[href$="market/follow"]')
+            loc('[data-part=alerts] .alert a[href$="market/follow"]').click()
+            loc('[data-m-read]').wait_for()
+            events=loc('[data-m-events]')
+            assert '감사인 변경' in events.inner_text() and '순위나' in events.inner_text()
+            loc('[data-m-read]').click()
+            assert not loc('[data-m-read]').count()
+            p.reload()
+            events.wait_for()
+            assert not loc('[data-m-read]').count()
+            events.locator('a.ui-link').first.click()
+            loc('.mk-issuer').wait_for()
+            assert p.url.endswith(card)
+            del self.override["dashboard"]
+        self.visit(desk,'[data-m-mode=room]')
+        loc('[data-m-mode=room]').click()
+        loc('[data-m-field=type]').select_option("operatingLoss")
+        if loc('[data-m-ticker]').count():
+            loc('[data-m-ticker]').first.click()
+            loc('.mk-issuer').wait_for()
+            loc('#mk .mk-sheet').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            box=loc('#mk [data-bridge=margin]')
+            if box.count():
+                assert box.locator('[name=margin]').input_value()=='0'
+                assert '3년 누적' not in box.locator("output").inner_text()
+                box.locator('[name=margin]').fill('4')
+                assert '3년 누적' in box.locator("output").inner_text()
+                box.locator('[data-rb-reset]').click()
+                assert '3년 누적' not in box.locator("output").inner_text()
+            self.check()
         self.check()
 
     def peers(self):
@@ -1328,6 +1615,9 @@ def main():
     with sync_playwright() as engine:
         browser = engine.chromium.launch(executable_path=args.chromium)
         for width in args.widths:
+            market = Snapshot(browser,args.data,width)
+            market.market_discovery()
+            market.page.context.close()
             home = Snapshot(browser, args.data, width)
             home.overview()
             home.saved()

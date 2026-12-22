@@ -44,6 +44,7 @@ import review_prices
 import industry_inputs
 import industry_history
 import industry_scan
+import market_refresh
 import filing_backup
 import sector_demand
 import management_review
@@ -1983,6 +1984,8 @@ def main():
                                                      extras=missing, warn=warn)
     except Exception as exc:
         warn("관심 기업 분석", type(exc).__name__)
+    market_refresh.publish(data, prev, scan, out.parent,
+                           Path(args.prev).with_name(market_refresh.FILENAME) if args.prev else None, warn)
     data["sourceHealth"] = source_health(ctx, data, fin, universe, fred_ids)
     try:
         n_ai = ai_export.write(data, fin, out.parent / "ai", extras=missing)

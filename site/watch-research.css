@@ -60,15 +60,15 @@
 .wr-table th { color:var(--ink); background:var(--card); font-weight:650; text-align:left; position:sticky; left:0; }
 .wr-table thead th { background:var(--soft); font-size:13px; color:var(--sub); top:0; left:auto; z-index:1; text-align:right; }
 .wr-table thead th:first-child { text-align:left; left:0; z-index:2; }
-.wr-calc { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:16px 0 8px; padding:14px; border:1px solid var(--line); border-radius:12px; min-width:0; }
-.wr-calc legend { font-weight:700; color:var(--ink); }
-.wr-calc label { font-size:13px; color:var(--body); display:flex; gap:6px; flex-direction:column; justify-content:space-between; min-width:0; }
-.wr-calc input { font:inherit; font-size:16px; padding:8px; width:100%; min-width:0; color:var(--ink); background:var(--card); border:1px solid var(--sub); border-radius:8px; }
-.wr-calc output { grid-column:1/-1; background:var(--accent-bg); color:var(--accent-ink); padding:10px 12px; border-radius:8px; font-weight:650; }
+.wr-bridge { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:16px 0 8px; padding:14px; border:1px solid var(--line); border-radius:12px; min-width:0; }
+.wr-bridge legend { font-weight:700; color:var(--ink); }
+.wr-bridge label { font-size:13px; color:var(--body); display:flex; gap:6px; flex-direction:column; justify-content:space-between; min-width:0; }
+.wr-bridge input { font:inherit; font-size:16px; padding:8px; width:100%; min-width:0; color:var(--ink); background:var(--card); border:1px solid var(--sub); border-radius:8px; }
+.wr-bridge output { grid-column:1/-1; background:var(--accent-bg); color:var(--accent-ink); padding:10px 12px; border-radius:8px; font-weight:650; }
 @media(max-width:700px) {
-  .wr-calc { grid-template-columns:1fr; padding:10px; gap:8px; }
-  .wr-calc label { flex-direction:row; align-items:center; }
-  .wr-calc input { width:40%; }
+  .wr-bridge { grid-template-columns:1fr; padding:10px; gap:8px; }
+  .wr-bridge label { flex-direction:row; align-items:center; }
+  .wr-bridge input { width:40%; }
   .wr-table table { font-size:13px; }
   .wr-table :is(th,td) { padding:9px; }
 }
@@ -133,4 +133,22 @@
 @media(max-width:900px) {
   .wr-overview { grid-template-columns:1fr; gap:5px; }
   .wr-pulse { display:none; }
+}
+
+.wr-bridge { font-size:14px; align-items:end; }
+.wr-bridge .rb-origin, .rb-grid { grid-column:1/-1; margin:0; color:var(--sub); }
+.wr-bridge output { display:flex; flex-direction:column; gap:3px; line-height:1.55; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.wr-bridge output span { font-weight:550; }
+.wr-bridge output strong { font-size:23px; letter-spacing:-.03em; }
+.wr-bridge .btn { min-height:38px; justify-content:center; }
+.rb-grid { min-width:0; }
+.rb-grid summary { color:var(--ink); font-weight:640; cursor:pointer; }
+.rb-grid table { table-layout:fixed; width:100%; text-align:right; font-size:13px; font-variant-numeric:tabular-nums; border-collapse:collapse; color:var(--ink); overflow-wrap:anywhere; }
+.rb-grid :is(td,th) { border-bottom:1px solid var(--rule); padding:8px 3px; }
+.rb-grid th { font-weight:550; color:var(--sub); }
+.rb-grid b { color:var(--accent-ink); }
+.rb-grid p { line-height:1.6; }
+@media(max-width:440px) {
+  .rb-grid table { font-size:12px; }
+  .rb-grid :is(td,th) { padding-inline:1px; }
 }

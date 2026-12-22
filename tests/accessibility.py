@@ -72,6 +72,13 @@ def audit(snapshot, axe, ticker, theme):
     ]
     if (snapshot.folder / "industry-scan.json").is_file():
         routes.append(("opportunities/explore/value", "#ig-scope"))
+    study = "opportunities/history/market"
+    desk = "opportunities/review/market"
+    routes.extend([(study,"#mk [data-m-stats] h3"),(study+"/records","[data-m-record]"),
+                   (study+"/vintage","#mk [data-m-horizon='60']"), (study+"/vintage-records","[data-m-record]"),
+                   (study+"/portfolio","[data-m-account]"),(study+"/follow","[data-m-track]")])
+    if snapshot.data.get("marketResearch",{}).get("digest"):
+        routes.append((desk,"[data-m-field=query]"))
     if snapshot.data.get("sectorDemand", {}).get("groups"):
         routes.append(("opportunities/explore/sectors", "#sector-content"))
     kr = snapshot.data["watchlist"]["kr"]
@@ -83,7 +90,59 @@ def audit(snapshot, axe, ticker, theme):
     for route, ready in routes:
         snapshot.visit(route, ready)
         check(route)
-        if route == "stocks":
+        if route in (study,study+"/records",study+"/vintage",study+"/vintage-records"):
+            loc(".mk-case summary").first.click()
+            loc("#mk .mk-sheet").evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            if loc("[data-m-transitions]").count():
+                loc("[data-m-transition]").wait_for()
+            check("market research expanded "+route)
+            if route in (study,study+"/vintage"):
+                loc('[data-m-cohort]').select_option("room")
+                check("sustained growth historical outcomes")
+        elif route == study+"/portfolio":
+            loc("[data-m-account]").select_option("union")
+            loc("[data-m-assume]").select_option("loss")
+            loc("#mk details").evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            check("market portfolio and constituents")
+        elif route == study+"/follow" and loc(".mk-initial").count():
+            loc(".mk-initial summary").click()
+            loc("[data-initial-term]").select_option("36")
+            loc("[data-initial-scope]").select_option("miss")
+            check("first observation for every issuer")
+        elif route == desk:
+            loc('[data-m-mode=all]').click()
+            loc('[data-m-field=type]').select_option('union')
+            check("combined market results")
+            loc('[data-m-mode=early]').click()
+            loc('[data-m-losses]').click()
+            loc('[data-m-field=type]').select_option("belowSales")
+            check("operating funding and sales multiples")
+            loc('[data-m-mode=picks]').click()
+            if loc(".mk-demand").count():
+                loc(".mk-demand summary").click()
+                check("buyer industry signals")
+                loc(".mk-demand summary").click()
+            loc('.mk-distribution summary').click()
+            check("industry coverage")
+            loc('.mk-distribution summary').click()
+            loc('[data-m-mode=room]').click()
+            loc('[data-m-field=type]').select_option("operatingLoss")
+            check("newly profitable and loss making companies")
+            if loc('[data-m-ticker]').count():
+                loc('[data-m-ticker]').first.click()
+                loc('[data-m-save]').wait_for()
+                loc('#mk .mk-sheet').evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+                check("newly profitable and loss making details")
+                loc('.mk-back a[href="#'+desk+'"]').click()
+                loc('[data-m-mode=picks]').wait_for()
+            loc('[data-m-mode=picks]').click()
+            if not loc('[data-m-ticker]').count():
+                loc('[data-m-mode=all]').click()
+            loc('[data-m-ticker]').first.click()
+            loc('[data-m-save]').wait_for()
+            loc("#mk .mk-sheet").evaluate_all("xs=>xs.forEach(x=>x.open=true)")
+            check("market candidate detail")
+        elif route == "stocks":
             if loc("#wr-queue summary").count():
                 loc("#wr-queue summary").click()
                 check("watch research queue")

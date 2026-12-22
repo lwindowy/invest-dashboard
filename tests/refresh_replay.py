@@ -62,6 +62,8 @@ def replay(source, temp, when=None, *, prepare=None, public=None):
     shutil.copyfile(source / "dashboard.json", temp / "prev.json")
     for name in ("financials", "history", "screener", "map"):
         shutil.copyfile(source / (name + ".json"), temp / (name + ".json"))
+    if (source / "market-research.json").exists():
+        shutil.copyfile(source / "market-research.json", temp / "market-research.json")
     universe = read(source / "hidden.json")
     fred_calls = []
     index_calls = []
@@ -104,6 +106,8 @@ def replay(source, temp, when=None, *, prepare=None, public=None):
         for name in ("Ticker", "Search", "download"):
             stack.enter_context(patch.object(yfinance, name, offline))
         stack.enter_context(patch.object(requests, "get", refused))
+        stack.enter_context(patch.object(fetch.market_refresh.market_sources, "live_accounts", offline))
+        stack.enter_context(patch.object(fetch.market_refresh.market_sources, "live_prices", offline))
         stack.enter_context(patch.object(fetch, "fetch_yahoo", lambda symbols: {}))
         stack.enter_context(patch.object(fetch, "errors", []))
         stack.enter_context(patch.object(fetch.hidden, "read",
@@ -123,6 +127,16 @@ def replay(source, temp, when=None, *, prepare=None, public=None):
             raise
 
     after = read(data / "dashboard.json")
+    prior_market = before.get("marketResearch", {})
+    market = after["marketResearch"]
+    for key in ("ledger", "turnLedger", "growthLedger", "events"):
+        assert prior_market.get(key, [] if key == "events" else {}) == market[key], key
+    if prior_market.get("digest") and (source / "market-research.json").exists():
+        assert market.get("digest") == prior_market["digest"], "대체 자료 중단 뒤 분석 본문 손실"
+        assert (data / "market-research.json").read_bytes() == (source / "market-research.json").read_bytes()
+        assert read(data / "market-list.json")["digest"] == prior_market["digest"]
+        assert len(list(data.glob("market-detail-*.json"))) <= market["buckets"]
+        fetch.market_refresh.verify(data, before, after)
     scan = read(data / "industry-scan.json")
     assert scan["generated_at"] == after["generated_at"] and scan["stats"]["count"] == len(scan["rows"])
     if not scan["fresh"]:
